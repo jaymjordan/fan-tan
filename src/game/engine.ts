@@ -10,7 +10,7 @@ import { dayById, DAYS } from "../content/days"
 import { scriptFor } from "../content/scripts"
 import type { Action, Dir, Pos, Save, Summary } from "../content/types"
 import { loadDogModel, loadHeroModel, loadWorldAssets, type RiggedDog, type RiggedHero } from "../world/assets"
-import { isInsideFoodCourt, nearestFoodCourtSeat, type FoodCourtSeat } from "../world/foodCourt"
+import { isInsideFoodCourt, nearestFoodCourtSeat, FOOD_COURT_SEATS, type FoodCourtSeat } from "../world/foodCourt"
 import { NpcManager, type NpcTalkHit } from "../npcs/manager"
 import {
   applyNpcTalk,
@@ -482,6 +482,9 @@ export function boot(root: HTMLElement): void {
   let dogFollowing = false
   let ridingBus: "north" | "south" | null = null
   let seatedAt: FoodCourtSeat | null = null
+  let watchingRain = false
+  let watchRainElapsed = 0
+  let holdETimer = 0
   let lowEnergyHintShown = false
   const busDoorVec = new THREE.Vector3()
   const npcsManager = new NpcManager(scene)
@@ -551,6 +554,20 @@ export function boot(root: HTMLElement): void {
         dogX = -588.4
         dogZ = -2672.6
         dogYaw = -2.4
+        return
+      }
+      if (shotParam === "rain_watch") {
+        const seat = FOOD_COURT_SEATS[0]
+        seatedAt = seat
+        px = seat.x
+        py = seat.y
+        pz = seat.z
+        yaw = seat.yaw
+        cameraYaw = seat.yaw
+        dogX = seat.x - 1.1
+        dogZ = seat.z - 0.6
+        dogYaw = seat.yaw
+        startRainWatch()
         return
       }
       const home = data.spawn_points.find((s) => s.id === "hero_home_chinatown")
@@ -771,6 +788,22 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 5.2, py + 2.35, pz + Math.cos(behind) * 5.2)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "rain_watch") {
+      const seat = FOOD_COURT_SEATS[0]
+      seatedAt = seat
+      px = seat.x
+      py = seat.y
+      pz = seat.z
+      yaw = seat.yaw
+      cameraYaw = yaw
+      camExtra = 0
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      camera.position.set(px, py + 1.55, pz - 1.0)
+      cameraLook.set(seat.windowLookPos[0], seat.windowLookPos[1], seat.windowLookPos[2])
+      startRainWatch()
       return
     }
     const spawnPos =
@@ -1378,9 +1411,38 @@ export function boot(root: HTMLElement): void {
     return bestSpot ? { kind: "spot", spot: bestSpot } : null
   }
 
+  function startRainWatch(): void {
+    if (watchingRain || !seatedAt) return
+    watchingRain = true
+    watchRainElapsed = 0
+    rainOn = true
+    root.querySelector(".screen.play")?.classList.add("rain-watch")
+  }
+
+  function endRainWatch(): void {
+    if (!watchingRain) return
+    watchingRain = false
+    root.querySelector(".screen.play")?.classList.remove("rain-watch")
+    if (save) {
+      setEveningStep(save, "catch_bus_south")
+      worldAssets.snapBusToStop("south")
+      pushToast("The rain eases a little. Time to catch the bus home.")
+      persist()
+      sync()
+    }
+  }
+
   function interact(): void {
     if (!save || screen !== "play") return
     unlockAudio()
+    if (watchingRain) {
+      endRainWatch()
+      return
+    }
+    if (seatedAt) {
+      startRainWatch()
+      return
+    }
     if (bubble?.kind === "say") {
       bubble = null
       pump()
@@ -1798,11 +1860,11 @@ export function boot(root: HTMLElement): void {
       const rate = targetX || targetZ ? feel.acceleration : feel.braking
       walkX = easeVelocity(walkX, targetX, dt, rate)
       walkZ = easeVelocity(walkZ, targetZ, dt, rate)
-      if (seatedAt && (Math.abs(fwd) > 0.1 || Math.abs(strafe) > 0.1)) {
+      if (seatedAt && !watchingRain && (Math.abs(fwd) > 0.1 || Math.abs(strafe) > 0.1)) {
         seatedAt = null
         py = 0
       }
-      if (locked || ridingBus || seatedAt) { walkX = 0; walkZ = 0 }
+      if (locked || ridingBus || seatedAt || watchingRain) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
       let moved = 0
@@ -1911,8 +1973,12 @@ export function boot(root: HTMLElement): void {
         raining: rainOn,
         sheltered: !!ridingBus || inFoodCourt,
         seated: !!ridingBus || !!seatedAt,
-        watchingRain: false,
+        watchingRain,
       })
+      if (watchingRain) {
+        watchRainElapsed += dt
+        if (watchRainElapsed >= 60) endRainWatch()
+      }
       if (statTick.lowEnergyHint && !lowEnergyHintShown) {
         lowEnergyHintShown = true
         pushToast("Getting tired — grab a bite or head home soon.")
@@ -1946,7 +2012,21 @@ export function boot(root: HTMLElement): void {
       clock += dt * 0.003
       if (clock > 21.5) clock = 7.6
       applyClock()
-      if (ridingBus) {
+      if (watchingRain && seatedAt) {
+        const drift = Math.min(1, watchRainElapsed / 14)
+        const sway = Math.sin(watchRainElapsed * 0.16) * 0.28
+        const winDest = new THREE.Vector3(
+          lerp(seatedAt.x, seatedAt.windowLookPos[0] + sway, drift * 0.45),
+          lerp(1.55, 1.85, drift),
+          lerp(seatedAt.z - 0.8, seatedAt.z + 1.15, drift),
+        )
+        camera.position.lerp(winDest, 1 - Math.exp(-dt * 1.4))
+        cameraLook.lerp(
+          new THREE.Vector3(seatedAt.windowLookPos[0] + sway * 0.6, seatedAt.windowLookPos[1], seatedAt.windowLookPos[2]),
+          1 - Math.exp(-dt * 1.4),
+        )
+        camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
+      } else if (ridingBus) {
         const seat = worldAssets.getBusSeatPose()
         if (seat) {
           camera.position.lerp(seat.camPos, 1 - Math.exp(-dt * 8))
@@ -2032,11 +2112,11 @@ export function boot(root: HTMLElement): void {
       rimLight.target.position.set(px, 1.2, pz)
       rimLight.target.updateMatrixWorld()
       rimLight.intensity = 0.62 * nightW + 0.25 * duskW
-      rainBlend = smoothMotion(rainBlend, rainOn ? 1 : 0, dt, 1.1)
+      rainBlend = smoothMotion(rainBlend, watchingRain ? 1 : rainOn ? 1 : 0, dt, watchingRain ? 0.6 : 1.1)
       const indoors = isInsideFoodCourt(px, pz)
-      const drizzle = rainBlend > 0.02 && !indoors
+      const drizzle = rainBlend > 0.02 && (!indoors || watchingRain)
       rain.visible = drizzle
-      rainMat.opacity = 0.5 * rainBlend
+      rainMat.opacity = (watchingRain ? 0.72 : 0.5) * rainBlend
       const wetAmt = quality === "low" ? rainBlend * 0.6 : rainBlend
       for (const mesh of scenery.wet) {
         const mat = mesh.material as THREE.MeshStandardMaterial
@@ -2058,7 +2138,7 @@ export function boot(root: HTMLElement): void {
         ;(scenery.water.material.uniforms.uSkyColor.value as THREE.Color).copy(skyColor)
       }
       if (drizzle) {
-        rain.position.set(px, 0, pz)
+        rain.position.set(watchingRain && seatedAt ? seatedAt.windowLookPos[0] : px, 0, watchingRain && seatedAt ? seatedAt.windowLookPos[2] : pz)
         const arr = rainGeo.attributes.position as THREE.BufferAttribute
         for (let i = 0; i < rainCount; i++) {
           let y = arr.getY(i) - dt * 11
@@ -2176,6 +2256,22 @@ export function boot(root: HTMLElement): void {
       return
     }
     const control = controlFrom(event.code, event.key)
+    if (watchingRain) {
+      if (watchRainElapsed > 0.9) {
+        event.preventDefault()
+        endRainWatch()
+      }
+      return
+    }
+    if (seatedAt && control === "interact" && !event.repeat) {
+      event.preventDefault()
+      window.clearTimeout(holdETimer)
+      holdETimer = window.setTimeout(() => {
+        holdETimer = 0
+        startRainWatch()
+      }, 450)
+      return
+    }
     if (bubble?.kind === "choice" && /^[1-9]$/.test(event.key)) {
       const option = bubble.choices?.[Number(event.key) - 1]
       if (!option) return
@@ -2225,6 +2321,10 @@ export function boot(root: HTMLElement): void {
   }
   const onKeyUp = (event: KeyboardEvent) => {
     const control = controlFrom(event.code, event.key)
+    if (control === "interact" && holdETimer) {
+      window.clearTimeout(holdETimer)
+      holdETimer = 0
+    }
     if (control === "w" || control === "a" || control === "s" || control === "d") keys.delete(control)
   }
   document.addEventListener("keydown", onKeyDown, true)
