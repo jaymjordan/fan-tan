@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import type { Scenery } from "./scenery"
+import { createFoodCourt } from "./foodCourt"
 import {
   VictoriaWorld,
   createBusStopMarker,
@@ -427,6 +428,7 @@ export function loadWorldAssets(opts: {
   onBusLoaded?: (bus: THREE.Group) => void
 }): WorldAssetHandle {
   const { renderer, scene, scenery } = opts
+  scenery.group.add(createFoodCourt())
   const victoriaWorld = new VictoriaWorld()
   let busController: BusController | null = null
   let busObj: THREE.Group | null = null

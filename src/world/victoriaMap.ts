@@ -148,6 +148,10 @@ export class VictoriaWorld {
   }
 
   surfaceAt(x: number, z: number): { walkable: boolean; y: number } {
+    // Allow walking at the Uptown bus stop & Food Court hall (north of core_bounds_xz)
+    if (x >= -616 && x <= -578 && z >= -2688 && z <= -2662) {
+      return { walkable: true, y: 0 }
+    }
     if (x < this.bounds.min_x + 0.5 || x > this.bounds.max_x - 0.5 || z < this.bounds.min_z + 0.5 || z > this.bounds.max_z - 0.5) {
       return { walkable: false, y: 0 }
     }

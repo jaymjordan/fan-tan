@@ -65,12 +65,12 @@ export const NPC_CAST: NpcConfig[] = [
     hipsM: 0.906,
     defaultClip: "idle_counter",
     roleClip: "idle_counter",
-    yaw: Math.PI,
+    yaw: 0,
     anchor: {
       landmark: "Uptown (mall)",
       anchorName: "uptown_food_court",
-      offset: [0, 0, 0],
-      fallbackPos: [-536.45, 0, -2883.7],
+      offset: [-54.05, 0, 203.2],
+      fallbackPos: [-590.5, 0, -2680.5],
     },
     prop: "counter",
     dialogue: [

@@ -10,11 +10,13 @@ import { dayById, DAYS } from "../content/days"
 import { scriptFor } from "../content/scripts"
 import type { Action, Dir, Pos, Save, Summary } from "../content/types"
 import { loadDogModel, loadHeroModel, loadWorldAssets, type RiggedDog, type RiggedHero } from "../world/assets"
+import { isInsideFoodCourt, nearestFoodCourtSeat, type FoodCourtSeat } from "../world/foodCourt"
 import { NpcManager, type NpcTalkHit } from "../npcs/manager"
 import {
   applyNpcTalk,
   applyPetDog,
   BUS_FARE,
+  FOOD_COST,
   getEveningStep,
   getEveningStepLabel,
   setEveningStep,
@@ -479,6 +481,7 @@ export function boot(root: HTMLElement): void {
   let riggedDog: RiggedDog | null = null
   let dogFollowing = false
   let ridingBus: "north" | "south" | null = null
+  let seatedAt: FoodCourtSeat | null = null
   let lowEnergyHintShown = false
   const busDoorVec = new THREE.Vector3()
   const npcsManager = new NpcManager(scene)
@@ -536,6 +539,18 @@ export function boot(root: HTMLElement): void {
         dogX = 217.8
         dogZ = 171.2
         dogYaw = 0.45
+        return
+      }
+      if (shotParam === "food_court") {
+        px = -587.2
+        py = 0
+        pz = -2673.2
+        yaw = -2.4
+        cameraYaw = -2.4
+        camDist = 5.2
+        dogX = -588.4
+        dogZ = -2672.6
+        dogYaw = -2.4
         return
       }
       const home = data.spawn_points.find((s) => s.id === "hero_home_chinatown")
@@ -740,6 +755,21 @@ export function boot(root: HTMLElement): void {
       hero.group.rotation.y = yaw
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 4.6, py + 2.2, pz + Math.cos(behind) * 4.6)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "food_court") {
+      px = -587.2
+      py = 0
+      pz = -2673.2
+      yaw = -2.4
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 5.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.2, py + 2.35, pz + Math.cos(behind) * 5.2)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
@@ -1289,12 +1319,13 @@ export function boot(root: HTMLElement): void {
 
   type TargetHit =
     | { kind: "bus"; leg: "north" | "south"; dist: number }
+    | { kind: "seat"; seat: FoodCourtSeat; dist: number }
     | { kind: "dog"; dist: number }
     | { kind: "npc"; npc: NpcTalkHit }
     | { kind: "spot"; spot: Spot }
 
   function target(): TargetHit | null {
-    if (!save || ridingBus) return null
+    if (!save || ridingBus || seatedAt) return null
     let best: TargetHit | null = null
     let bestDist = Number.POSITIVE_INFINITY
 
@@ -1304,6 +1335,12 @@ export function boot(root: HTMLElement): void {
       if (busDist < 4.8) {
         return { kind: "bus", leg: busState.leg, dist: busDist }
       }
+    }
+
+    const seatHit = nearestFoodCourtSeat(px, pz, 2.0)
+    if (seatHit && seatHit.dist < bestDist) {
+      best = { kind: "seat", seat: seatHit.seat, dist: seatHit.dist }
+      bestDist = seatHit.dist
     }
 
     const npcHit = npcsManager.nearestTalkable(px, pz, yaw, 2.8)
@@ -1401,10 +1438,50 @@ export function boot(root: HTMLElement): void {
       }
       return
     }
+    if (hit.kind === "seat") {
+      seatedAt = hit.seat
+      walkX = 0
+      walkZ = 0
+      px = hit.seat.x
+      py = hit.seat.y
+      pz = hit.seat.z
+      yaw = hit.seat.yaw
+      cameraYaw = hit.seat.yaw
+      if (getEveningStep(save) === "walk_to_food_court" || getEveningStep(save) === "sit_and_eat") {
+        setEveningStep(save, "watch_rain")
+      }
+      playChime("choice")
+      persist()
+      sync()
+      return
+    }
     if (hit.kind === "npc") {
       applyNpcTalk(save)
-      if (hit.npc.id === "arjun_gill" && save.activeDay === 7 && save.flags["d7.bus"] && !save.flags["d7.food"]) {
-        run(scriptFor("uptown_food"))
+      if (hit.npc.id === "arjun_gill") {
+        freezeInput()
+        bubble = {
+          kind: "choice",
+          speaker: "Arjun Gill",
+          text: "Warm broth and a fresh bun just came off the pass. Want something to eat?",
+          token: ++token,
+          choices: [
+            {
+              label: `Order warm meal ($${FOOD_COST})`,
+              actions: save.money >= FOOD_COST
+                ? [
+                    { type: "stat", money: -FOOD_COST, energy: 32, mood: 12 },
+                    { type: "toast", text: "Warm meal — +Energy, +Mood" },
+                    { type: "say", speaker: "Arjun Gill", text: "Here you go — still steaming. Take a window seat and watch the rain." },
+                  ]
+                : [{ type: "say", speaker: "Arjun Gill", text: `Looks like you're a little short on cash for $${FOOD_COST}, friend — grab a seat anytime.` }],
+            },
+            {
+              label: "Just saying hello",
+              actions: [{ type: "say", speaker: "Arjun Gill", text: npcsManager.nextDialogue("arjun_gill")?.text ?? "Good to see you." }],
+            },
+          ],
+        }
+        sync()
         return
       }
       const line = npcsManager.nextDialogue(hit.npc.id)
@@ -1448,20 +1525,31 @@ export function boot(root: HTMLElement): void {
   }
 
   function walkHud(current: Save, year: number): WalkHud {
+    if (seatedAt) {
+      const hour = Math.floor(clock)
+      const minute = Math.floor((clock % 1) * 60)
+      return {
+        place: "Uptown Food Court",
+        when: `${current.activeDay ? `Dec ${current.activeDay} · ${weekdayFor(current.activeDay, year)}` : ""} · ${hour}:${minute.toString().padStart(2, "0")}${debug ? ` · ${px.toFixed(0)},${pz.toFixed(0)}` : ""}`,
+        prompt: "Hold E to watch the rain · Move to stand",
+      }
+    }
     const hit = bubble ? null : target()
     const prompt = hit
       ? hit.kind === "bus"
         ? `Press E to board · 30 ${hit.leg === "north" ? "Uptown" : "Downtown"} ($2.50)`
-        : hit.kind === "npc"
-          ? `Press E to talk · ${hit.npc.name}`
-          : hit.kind === "dog"
-            ? `Press E to pet ${current.dogName}`
-            : `Look · ${hit.spot.label}`
+        : hit.kind === "seat"
+          ? "Press E to sit"
+          : hit.kind === "npc"
+            ? `Press E to talk · ${hit.npc.name}`
+            : hit.kind === "dog"
+              ? `Press E to pet ${current.dogName}`
+              : `Look · ${hit.spot.label}`
       : null
     const hour = Math.floor(clock)
     const minute = Math.floor((clock % 1) * 60)
     return {
-      place: zoneAt(px, pz).name,
+      place: isInsideFoodCourt(px, pz) ? "Uptown Food Court" : zoneAt(px, pz).name,
       when: `${current.activeDay ? `Dec ${current.activeDay} · ${weekdayFor(current.activeDay, year)}` : ""} · ${hour}:${minute.toString().padStart(2, "0")}${debug ? ` · ${px.toFixed(0)},${pz.toFixed(0)}` : ""}`,
       prompt,
     }
@@ -1710,12 +1798,25 @@ export function boot(root: HTMLElement): void {
       const rate = targetX || targetZ ? feel.acceleration : feel.braking
       walkX = easeVelocity(walkX, targetX, dt, rate)
       walkZ = easeVelocity(walkZ, targetZ, dt, rate)
-      if (locked || ridingBus) { walkX = 0; walkZ = 0 }
+      if (seatedAt && (Math.abs(fwd) > 0.1 || Math.abs(strafe) > 0.1)) {
+        seatedAt = null
+        py = 0
+      }
+      if (locked || ridingBus || seatedAt) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
       let moved = 0
       let dogMoved = 0
-      if (ridingBus) {
+      if (seatedAt) {
+        px = seatedAt.x
+        py = seatedAt.y
+        pz = seatedAt.z
+        yaw = seatedAt.yaw
+        hero.group.position.set(px, py, pz)
+        hero.group.rotation.y = yaw
+        if (riggedHero) riggedHero.updateMotion(0, true, dt)
+        if (riggedDog) riggedDog.updateMotion(0, dt, furOn && camera.position.distanceTo(dog.group.position) <= 8)
+      } else if (ridingBus) {
         const seat = worldAssets.getBusSeatPose()
         if (seat) {
           px = seat.heroPos.x
@@ -1800,12 +1901,16 @@ export function boot(root: HTMLElement): void {
       if (getEveningStep(save) === "leave_home" && Math.hypot(px - 219.51, pz - 173.5) < 22) {
         setEveningStep(save, "catch_bus_north")
       }
+      if (getEveningStep(save) === "walk_to_food_court" && isInsideFoodCourt(px, pz)) {
+        setEveningStep(save, "sit_and_eat")
+      }
+      const inFoodCourt = isInsideFoodCourt(px, pz)
       const statTick = tickEveningStats(save, {
         dt,
         walking: moved > 0.0001,
         raining: rainOn,
-        sheltered: !!ridingBus,
-        seated: !!ridingBus,
+        sheltered: !!ridingBus || inFoodCourt,
+        seated: !!ridingBus || !!seatedAt,
         watchingRain: false,
       })
       if (statTick.lowEnergyHint && !lowEnergyHintShown) {
@@ -1928,7 +2033,7 @@ export function boot(root: HTMLElement): void {
       rimLight.target.updateMatrixWorld()
       rimLight.intensity = 0.62 * nightW + 0.25 * duskW
       rainBlend = smoothMotion(rainBlend, rainOn ? 1 : 0, dt, 1.1)
-      const indoors = false
+      const indoors = isInsideFoodCourt(px, pz)
       const drizzle = rainBlend > 0.02 && !indoors
       rain.visible = drizzle
       rainMat.opacity = 0.5 * rainBlend
