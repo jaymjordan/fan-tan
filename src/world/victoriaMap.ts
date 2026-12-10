@@ -49,7 +49,8 @@ type BuildingCollider = {
 
 const WHEEL_RADIUS = 0.499
 const BUS_SPEED = 11.0
-const STOP_DWELL = 4.0
+const BUS_RIDE_SPEED = 48.0
+const STOP_DWELL = 14.0
 
 function buildColliders(buildings: MapBuilding[]): BuildingCollider[] {
   const out: BuildingCollider[] = []
@@ -178,10 +179,30 @@ export class VictoriaWorld {
   }
 }
 
+export type BusState = {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  leg: "north" | "south"
+  dwelling: boolean
+  doorsOpen: number
+}
+
 export type BusController = {
   update(dt: number): void
-  getState(): { x: number; y: number; z: number; yaw: number }
+  getState(): BusState
+  getDoorWorldPos(out: THREE.Vector3): THREE.Vector3
+  getSeatWorldPose(): {
+    heroPos: THREE.Vector3
+    dogPos: THREE.Vector3
+    yaw: number
+    camPos: THREE.Vector3
+    camLook: THREE.Vector3
+  }
+  startRide(onArrive: (arrivedLeg: "north" | "south") => void): boolean
   snapToStart(): void
+  snapToStop(leg: "north" | "south"): void
 }
 
 export function createDouglasBusController(bus: THREE.Object3D, paths: MapBusPath[]): BusController | null {
@@ -199,14 +220,21 @@ export function createDouglasBusController(bus: THREE.Object3D, paths: MapBusPat
   const northCurve = makeCurve(northData.points_kerb_lane)
   const southCurve = southData?.points_kerb_lane?.length ? makeCurve(southData.points_kerb_lane) : null
   const wheels: THREE.Object3D[] = []
+  let doorFrontA: THREE.Object3D | null = null
+  let doorFrontB: THREE.Object3D | null = null
   bus.traverse((obj) => {
     const nm = (obj as unknown as { name?: string }).name ?? ""
     if (nm.startsWith("wheel_")) wheels.push(obj)
+    else if (nm === "door_front_a") doorFrontA = obj
+    else if (nm === "door_front_b") doorFrontB = obj
   })
 
   let leg: "north" | "south" = "north"
   let dist = 0
   let dwell = STOP_DWELL
+  let doorsOpen = 1
+  let riding = false
+  let onArriveCb: ((arrivedLeg: "north" | "south") => void) | null = null
   const northLen = Math.max(1, northCurve.getLength())
   const southLen = southCurve ? Math.max(1, southCurve.getLength()) : 1
   const pos = new THREE.Vector3()
@@ -224,37 +252,101 @@ export function createDouglasBusController(bus: THREE.Object3D, paths: MapBusPat
     }
     bus.position.set(pos.x, -0.15, pos.z)
     bus.lookAt(ahead.x, -0.15, ahead.z)
+    bus.updateMatrixWorld()
+  }
+
+  const updateDoors = (dt: number, wantOpen: boolean) => {
+    const target = wantOpen ? 1 : 0
+    doorsOpen += (target - doorsOpen) * (1 - Math.exp(-dt * 6))
+    if (doorFrontA) (doorFrontA as THREE.Object3D).position.z = 0.57 + doorsOpen * 0.48
+    if (doorFrontB) (doorFrontB as THREE.Object3D).position.z = -0.57 - doorsOpen * 0.48
+  }
+
+  const toWorld = (lx: number, ly: number, lz: number, out = new THREE.Vector3()): THREE.Vector3 => {
+    bus.updateMatrixWorld()
+    return bus.localToWorld(out.set(lx, ly, lz))
   }
 
   applyPose(northCurve, northLen, 0)
+  updateDoors(1, true)
 
   return {
     update(dt: number) {
       const activeLen = leg === "north" ? northLen : southLen
-      if (dwell > 0) {
+      if (dwell > 0 && !riding) {
         dwell = Math.max(0, dwell - dt)
+        updateDoors(dt, true)
         return
       }
-      const step = BUS_SPEED * dt
+      updateDoors(dt, false)
+      const speed = riding ? BUS_RIDE_SPEED : BUS_SPEED
+      const step = speed * dt
       dist += step
       for (const w of wheels) w.rotation.x += step / WHEEL_RADIUS
       if (dist >= activeLen) {
+        const finishedLeg = leg
         dist = 0
         dwell = STOP_DWELL
         if (southCurve) leg = leg === "north" ? "south" : "north"
+        const arrivedCurve = leg === "north" ? northCurve : (southCurve ?? northCurve)
+        const arrivedLen = leg === "north" ? northLen : southLen
+        applyPose(arrivedCurve, arrivedLen, 0)
+        if (riding) {
+          riding = false
+          const cb = onArriveCb
+          onArriveCb = null
+          cb?.(finishedLeg)
+        }
+        return
       }
       const nextCurve = leg === "north" ? northCurve : (southCurve ?? northCurve)
       const nextLen = leg === "north" ? northLen : southLen
       applyPose(nextCurve, nextLen, dist)
     },
-    getState() {
-      return { x: bus.position.x, y: bus.position.y, z: bus.position.z, yaw: bus.rotation.y }
+    getState(): BusState {
+      return {
+        x: bus.position.x,
+        y: bus.position.y,
+        z: bus.position.z,
+        yaw: bus.rotation.y,
+        leg,
+        dwelling: dwell > 0 && !riding,
+        doorsOpen,
+      }
+    },
+    getDoorWorldPos(out: THREE.Vector3): THREE.Vector3 {
+      return toWorld(-1.65, 0, 1.85, out)
+    },
+    getSeatWorldPose() {
+      return {
+        heroPos: toWorld(-0.78, 0.48, -1.2),
+        dogPos: toWorld(-0.78, 0.48, -0.35),
+        yaw: bus.rotation.y - Math.PI / 2,
+        camPos: toWorld(-0.2, 2.05, -1.65),
+        camLook: toWorld(-3.5, 1.65, 1.2),
+      }
+    },
+    startRide(onArrive: (arrivedLeg: "north" | "south") => void): boolean {
+      if (riding || dwell <= 0) return false
+      riding = true
+      dwell = 0
+      onArriveCb = onArrive
+      return true
     },
     snapToStart() {
-      leg = "north"
+      this.snapToStop("north")
+    },
+    snapToStop(targetLeg: "north" | "south") {
+      riding = false
+      onArriveCb = null
+      leg = targetLeg === "south" && southCurve ? "south" : "north"
       dist = 0
       dwell = STOP_DWELL
-      applyPose(northCurve, northLen, 0)
+      doorsOpen = 1
+      const c = leg === "north" ? northCurve : (southCurve ?? northCurve)
+      const len = leg === "north" ? northLen : southLen
+      applyPose(c, len, 0)
+      updateDoors(1, true)
     },
   }
 }

@@ -11,6 +11,16 @@ import { scriptFor } from "../content/scripts"
 import type { Action, Dir, Pos, Save, Summary } from "../content/types"
 import { loadDogModel, loadHeroModel, loadWorldAssets, type RiggedDog, type RiggedHero } from "../world/assets"
 import { NpcManager, type NpcTalkHit } from "../npcs/manager"
+import {
+  applyNpcTalk,
+  applyPetDog,
+  BUS_FARE,
+  getEveningStep,
+  getEveningStepLabel,
+  setEveningStep,
+  spendCash,
+  tickEveningStats,
+} from "./eveningLoop"
 import { createDog, createGhost, createHero, createNpc, smoothMotion } from "../world/hero"
 import { AdaptivePixelRatio, loadQuality, nextQuality, storeQuality, type Quality } from "../world/quality"
 import { paintPoster, createScenery } from "../world/scenery"
@@ -468,6 +478,9 @@ export function boot(root: HTMLElement): void {
   let riggedHero: RiggedHero | null = null
   let riggedDog: RiggedDog | null = null
   let dogFollowing = false
+  let ridingBus: "north" | "south" | null = null
+  let lowEnergyHintShown = false
+  const busDoorVec = new THREE.Vector3()
   const npcsManager = new NpcManager(scene)
   const worldAssets = loadWorldAssets({
     renderer,
@@ -510,6 +523,19 @@ export function boot(root: HTMLElement): void {
         dogX = 225.4
         dogZ = 165.4
         dogYaw = -0.32
+        return
+      }
+      if (shotParam === "bus_board") {
+        worldAssets.snapBusToStop("north")
+        px = 219.0
+        py = 0
+        pz = 171.5
+        yaw = 0.45
+        cameraYaw = 0.45
+        camDist = 4.6
+        dogX = 217.8
+        dogZ = 171.2
+        dogYaw = 0.45
         return
       }
       const home = data.spawn_points.find((s) => s.id === "hero_home_chinatown")
@@ -698,6 +724,22 @@ export function boot(root: HTMLElement): void {
       hero.group.rotation.y = yaw
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 6.0, py + 2.35, pz + Math.cos(behind) * 6.0)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "bus_board") {
+      worldAssets.snapBusToStop("north")
+      px = 219.0
+      py = 0
+      pz = 171.5
+      yaw = 0.45
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.6
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.6, py + 2.2, pz + Math.cos(behind) * 4.6)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
@@ -1245,15 +1287,43 @@ export function boot(root: HTMLElement): void {
     requestAnimationFrame(() => loader.classList.remove("show"))
   }
 
-  function target(): { kind: "dog" } | { kind: "npc"; npc: NpcTalkHit } | { kind: "spot"; spot: Spot } | null {
-    if (!save) return null
-    const npcHit = npcsManager.nearestTalkable(px, pz, yaw, 2.8)
-    if (npcHit) return { kind: "npc", npc: npcHit }
-    if (Math.hypot(dogX - px, dogZ - pz) < 1.8) {
-      const ahead = Math.cos(yaw) * (dogZ - pz) + Math.sin(yaw) * (dogX - px)
-      if (ahead > -0.2) return { kind: "dog" }
+  type TargetHit =
+    | { kind: "bus"; leg: "north" | "south"; dist: number }
+    | { kind: "dog"; dist: number }
+    | { kind: "npc"; npc: NpcTalkHit }
+    | { kind: "spot"; spot: Spot }
+
+  function target(): TargetHit | null {
+    if (!save || ridingBus) return null
+    let best: TargetHit | null = null
+    let bestDist = Number.POSITIVE_INFINITY
+
+    const busState = worldAssets.getBusState()
+    if (busState?.dwelling && worldAssets.getBusDoorPos(busDoorVec)) {
+      const busDist = Math.hypot(busDoorVec.x - px, busDoorVec.z - pz)
+      if (busDist < 4.8) {
+        return { kind: "bus", leg: busState.leg, dist: busDist }
+      }
     }
-    let best: Spot | null = null
+
+    const npcHit = npcsManager.nearestTalkable(px, pz, yaw, 2.8)
+    if (npcHit && npcHit.distance < bestDist) {
+      best = { kind: "npc", npc: npcHit }
+      bestDist = npcHit.distance
+    }
+
+    const dogDist = Math.hypot(dogX - px, dogZ - pz)
+    if (dogDist < 2.0 && dogDist < bestDist) {
+      const ahead = Math.cos(yaw) * (dogZ - pz) + Math.sin(yaw) * (dogX - px)
+      if (ahead > -0.25) {
+        best = { kind: "dog", dist: dogDist }
+        bestDist = dogDist
+      }
+    }
+
+    if (best) return best
+
+    let bestSpot: Spot | null = null
     let bestScore = 99
     for (const spot of SPOTS) {
       if (!spotVisible(spot, save.activeDay ?? 0, save.flags)) continue
@@ -1264,11 +1334,11 @@ export function boot(root: HTMLElement): void {
       const ahead = Math.cos(yaw) * dz + Math.sin(yaw) * dx
       const score = dist - (ahead > 0 ? 0.4 : 0)
       if (score < bestScore) {
-        best = spot
+        bestSpot = spot
         bestScore = score
       }
     }
-    return best ? { kind: "spot", spot: best } : null
+    return bestSpot ? { kind: "spot", spot: bestSpot } : null
   }
 
   function interact(): void {
@@ -1290,17 +1360,66 @@ export function boot(root: HTMLElement): void {
       sync()
       return
     }
+    if (hit.kind === "bus") {
+      if (!spendCash(save, BUS_FARE)) {
+        pushToast("Need $2.50 for the bus fare.")
+        sync()
+        return
+      }
+      const started = worldAssets.boardBusRide((arrivedLeg) => {
+        ridingBus = null
+        if (!save) return
+        if (worldAssets.getBusDoorPos(busDoorVec)) {
+          const exit = worldAssets.victoriaWorld.slide(busDoorVec.x, busDoorVec.z, 0, 0, RADIUS)
+          px = exit.x
+          py = exit.y
+          pz = exit.z
+          dogX = exit.x + 1.0
+          dogY = exit.y
+          dogZ = exit.z + 0.6
+        }
+        if (arrivedLeg === "north") {
+          setEveningStep(save, "walk_to_food_court")
+          pushToast("Uptown stop — head into the food court.")
+        } else {
+          setEveningStep(save, "home_dry_sleep")
+          pushToast("Back downtown — walk home to Chinatown.")
+        }
+        persist()
+        sync()
+      })
+      if (started) {
+        ridingBus = hit.leg
+        playChime("door")
+        const line =
+          hit.leg === "north"
+            ? "Tap your $2.50 fare and grab a window seat — we'll be up Douglas shortly."
+            : "Welcome back aboard — $2.50 fare, heading straight down Douglas."
+        run([{ type: "say", speaker: "Denise Okada", text: line }])
+        persist()
+        sync()
+      }
+      return
+    }
     if (hit.kind === "npc") {
+      applyNpcTalk(save)
       if (hit.npc.id === "arjun_gill" && save.activeDay === 7 && save.flags["d7.bus"] && !save.flags["d7.food"]) {
         run(scriptFor("uptown_food"))
         return
       }
       const line = npcsManager.nextDialogue(hit.npc.id)
       if (line) run([{ type: "say", speaker: line.speaker, text: line.text }])
+      persist()
+      sync()
       return
     }
     if (hit.kind === "dog") {
+      applyPetDog(save)
+      playChime("hearts")
+      ui.hearts()
       run(scriptFor("apt_dog"))
+      persist()
+      sync()
       return
     }
     if (hit.spot.id === "apt_board") {
@@ -1331,9 +1450,13 @@ export function boot(root: HTMLElement): void {
   function walkHud(current: Save, year: number): WalkHud {
     const hit = bubble ? null : target()
     const prompt = hit
-      ? hit.kind === "npc"
-        ? `Press E to talk · ${hit.npc.name}`
-        : `Look · ${hit.kind === "dog" ? current.dogName : hit.spot.label}`
+      ? hit.kind === "bus"
+        ? `Press E to board · 30 ${hit.leg === "north" ? "Uptown" : "Downtown"} ($2.50)`
+        : hit.kind === "npc"
+          ? `Press E to talk · ${hit.npc.name}`
+          : hit.kind === "dog"
+            ? `Press E to pet ${current.dogName}`
+            : `Look · ${hit.spot.label}`
       : null
     const hour = Math.floor(clock)
     const minute = Math.floor((clock % 1) * 60)
@@ -1416,7 +1539,7 @@ export function boot(root: HTMLElement): void {
       mood: save.mood,
       money: save.money,
       jittery: isJittery(save),
-      lead: currentLead(save),
+      lead: save.activeDay === 7 ? getEveningStepLabel(save) : currentLead(save),
       toasts: toasts.map((toast) => toast.text),
       dialogue: bubble
         ? { token: bubble.token, speaker: bubble.speaker, text: bubble.text, choices: bubble.choices?.map((choice) => choice.label), jitter: isJittery(save) }
@@ -1587,71 +1710,107 @@ export function boot(root: HTMLElement): void {
       const rate = targetX || targetZ ? feel.acceleration : feel.braking
       walkX = easeVelocity(walkX, targetX, dt, rate)
       walkZ = easeVelocity(walkZ, targetZ, dt, rate)
-      if (locked) { walkX = 0; walkZ = 0 }
+      if (locked || ridingBus) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
-      const next = worldAssets.victoriaWorld.slide(px, pz, walkX * dt, walkZ * dt, RADIUS)
-      const moved = Math.hypot(next.x - px, next.z - pz)
-      if (moved > 0.0001) {
-        yaw = Math.atan2(next.x - px, next.z - pz)
-        px = next.x
-        pz = next.z
-      }
-      py = next.y
-      const moving = moved > 0.0001
-      const currentZone = zoneAt(px, pz)
-      if (currentZone.id !== lastZoneId) {
-        lastZoneId = currentZone.id
-        setTune(currentZone.music)
-      }
-      if (!dragging && now > dragUntil) camExtra *= Math.exp(-dt * feel.recenter)
-      const yawDelta = Math.atan2(Math.sin(yaw - cameraYaw), Math.cos(yaw - cameraYaw))
-      if (shouldFollowCamera(fwd, strafe, moving, dragging || now <= dragUntil, camExtra)) {
-        cameraYaw += yawDelta * (1 - Math.exp(-dt * feel.follow))
-      }
-      hero.group.position.set(px, py, pz)
-      hero.group.rotation.y = yaw
-      if (debug) {
-        canvas.dataset.pos = `${px.toFixed(2)},${pz.toFixed(2)}`
-        ;(window as unknown as { __held?: string }).__held = [...keys].join(",")
-      }
-      if (!riggedHero) hero.tick(moving, dt)
-      if (riggedHero) {
-        const speedNorm = Math.hypot(walkX, walkZ) / Math.max(0.1, feel.speed * speedScale)
-        const atFoodSeat = Math.hypot(px - 66, pz - 66) < 2.4 && speedNorm < 0.1
-        riggedHero.updateMotion(speedNorm, atFoodSeat, dt)
-      }
-      const ddx = px - dogX
-      const ddz = pz - dogZ
-      const dd = Math.hypot(ddx, ddz)
+      let moved = 0
       let dogMoved = 0
-      if (dd > 1.55) dogFollowing = true
-      else if (dd <= 1.15) dogFollowing = false
-      if (dogFollowing && dd > 0.05) {
-        const targetSpeed = Math.min(4.0, 1.35 + Math.max(0, dd - 1.15) * 2.0)
-        const step = Math.min(targetSpeed * dt, Math.max(0, dd - 1.1))
-        const slid = worldAssets.victoriaWorld.slide(dogX, dogZ, (ddx / dd) * step, (ddz / dd) * step, 0.24)
-        dogMoved = Math.hypot(slid.x - dogX, slid.z - dogZ)
-        if (dogMoved > 0.0005) {
-          const targetYaw = Math.atan2(slid.x - dogX, slid.z - dogZ)
-          const yawDiff = Math.atan2(Math.sin(targetYaw - dogYaw), Math.cos(targetYaw - dogYaw))
-          dogYaw += yawDiff * (1 - Math.exp(-dt * 10))
-          dogX = slid.x
-          dogZ = slid.z
+      if (ridingBus) {
+        const seat = worldAssets.getBusSeatPose()
+        if (seat) {
+          px = seat.heroPos.x
+          py = seat.heroPos.y
+          pz = seat.heroPos.z
+          yaw = seat.yaw
+          cameraYaw = seat.yaw
+          dogX = seat.dogPos.x
+          dogY = seat.dogPos.y
+          dogZ = seat.dogPos.z
+          dogYaw = seat.yaw
+          hero.group.position.set(px, py, pz)
+          hero.group.rotation.y = yaw
+          dog.group.position.set(dogX, dogY, dogZ)
+          dog.group.rotation.y = dogYaw
+          if (riggedHero) riggedHero.updateMotion(0, true, dt)
+          if (riggedDog) riggedDog.updateMotion(0, dt, furOn && camera.position.distanceTo(dog.group.position) <= 8)
+        }
+      } else {
+        const next = worldAssets.victoriaWorld.slide(px, pz, walkX * dt, walkZ * dt, RADIUS)
+        moved = Math.hypot(next.x - px, next.z - pz)
+        if (moved > 0.0001) {
+          yaw = Math.atan2(next.x - px, next.z - pz)
+          px = next.x
+          pz = next.z
+        }
+        py = next.y
+        const moving = moved > 0.0001
+        const currentZone = zoneAt(px, pz)
+        if (currentZone.id !== lastZoneId) {
+          lastZoneId = currentZone.id
+          setTune(currentZone.music)
+        }
+        if (!dragging && now > dragUntil) camExtra *= Math.exp(-dt * feel.recenter)
+        const yawDelta = Math.atan2(Math.sin(yaw - cameraYaw), Math.cos(yaw - cameraYaw))
+        if (shouldFollowCamera(fwd, strafe, moving, dragging || now <= dragUntil, camExtra)) {
+          cameraYaw += yawDelta * (1 - Math.exp(-dt * feel.follow))
+        }
+        hero.group.position.set(px, py, pz)
+        hero.group.rotation.y = yaw
+        if (debug) {
+          canvas.dataset.pos = `${px.toFixed(2)},${pz.toFixed(2)}`
+          ;(window as unknown as { __held?: string }).__held = [...keys].join(",")
+        }
+        if (!riggedHero) hero.tick(moving, dt)
+        if (riggedHero) {
+          const speedNorm = Math.hypot(walkX, walkZ) / Math.max(0.1, feel.speed * speedScale)
+          const atFoodSeat = Math.hypot(px - 66, pz - 66) < 2.4 && speedNorm < 0.1
+          riggedHero.updateMotion(speedNorm, atFoodSeat, dt)
+        }
+        const ddx = px - dogX
+        const ddz = pz - dogZ
+        const dd = Math.hypot(ddx, ddz)
+        if (dd > 1.55) dogFollowing = true
+        else if (dd <= 1.15) dogFollowing = false
+        if (dogFollowing && dd > 0.05) {
+          const targetSpeed = Math.min(4.0, 1.35 + Math.max(0, dd - 1.15) * 2.0)
+          const step = Math.min(targetSpeed * dt, Math.max(0, dd - 1.1))
+          const slid = worldAssets.victoriaWorld.slide(dogX, dogZ, (ddx / dd) * step, (ddz / dd) * step, 0.24)
+          dogMoved = Math.hypot(slid.x - dogX, slid.z - dogZ)
+          if (dogMoved > 0.0005) {
+            const targetYaw = Math.atan2(slid.x - dogX, slid.z - dogZ)
+            const yawDiff = Math.atan2(Math.sin(targetYaw - dogYaw), Math.cos(targetYaw - dogYaw))
+            dogYaw += yawDiff * (1 - Math.exp(-dt * 10))
+            dogX = slid.x
+            dogZ = slid.z
+          } else {
+            dogFollowing = false
+          }
+        }
+        dogY = worldAssets.victoriaWorld.slide(dogX, dogZ, 0, 0, 0.24).y
+        dog.group.position.set(dogX, dogY, dogZ)
+        dog.group.rotation.y = dogYaw
+        if (riggedDog) {
+          const dogSpeedNorm = dt > 0 ? Math.min(1, dogMoved / (4.0 * dt)) : 0
+          const showFur = furOn && camera.position.distanceTo(dog.group.position) <= 8
+          riggedDog.updateMotion(dogMoved > 0.0005 ? dogSpeedNorm : 0, dt, showFur)
         } else {
-          dogFollowing = false
+          dog.tick(dogMoved > 0.0005, save.mood >= 85 ? dt * 1.25 : dt)
         }
       }
-      dogY = worldAssets.victoriaWorld.slide(dogX, dogZ, 0, 0, 0.24).y
-      dog.group.position.set(dogX, dogY, dogZ)
-      dog.group.rotation.y = dogYaw
-      const dogDt = save.mood >= 85 ? dt * 1.25 : dt
-      if (riggedDog) {
-        const dogSpeedNorm = dt > 0 ? Math.min(1, dogMoved / (4.0 * dt)) : 0
-        const showFur = furOn && camera.position.distanceTo(dog.group.position) <= 8
-        riggedDog.updateMotion(dogMoved > 0.0005 ? dogSpeedNorm : 0, dt, showFur)
-      } else {
-        dog.tick(dogMoved > 0.0005, dogDt)
+      if (getEveningStep(save) === "leave_home" && Math.hypot(px - 219.51, pz - 173.5) < 22) {
+        setEveningStep(save, "catch_bus_north")
+      }
+      const statTick = tickEveningStats(save, {
+        dt,
+        walking: moved > 0.0001,
+        raining: rainOn,
+        sheltered: !!ridingBus,
+        seated: !!ridingBus,
+        watchingRain: false,
+      })
+      if (statTick.lowEnergyHint && !lowEnergyHintShown) {
+        lowEnergyHintShown = true
+        pushToast("Getting tired — grab a bite or head home soon.")
       }
       const ghostSpot = SPOTS.find((spot) => spot.id === "pace_ghost")
       const ghostOn = !!ghostSpot && spotVisible(ghostSpot, save.activeDay ?? 0, save.flags)
@@ -1682,40 +1841,49 @@ export function boot(root: HTMLElement): void {
       clock += dt * 0.003
       if (clock > 21.5) clock = 7.6
       applyClock()
-      const camA = cameraYaw + Math.PI + camExtra
-      let safe = 1.2
-      const cameraLimit = camDist
-      const cameraObstructed = (x: number, z: number) => worldAssets.victoriaWorld.blocked(x, z, 0.28)
-      for (let d = 1.2; d <= cameraLimit; d += 0.35) {
-        const tx = px + Math.sin(camA) * d
-        const tz = pz + Math.cos(camA) * d
-        if (cameraObstructed(tx, tz)) {
-          let lo = safe
-          let hi = d
-          for (let n = 0; n < 4; n++) {
-            const mid = (lo + hi) / 2
-            if (cameraObstructed(px + Math.sin(camA) * mid, pz + Math.cos(camA) * mid)) hi = mid
-            else lo = mid
-          }
-          safe = lo
-          break
+      if (ridingBus) {
+        const seat = worldAssets.getBusSeatPose()
+        if (seat) {
+          camera.position.lerp(seat.camPos, 1 - Math.exp(-dt * 8))
+          cameraLook.lerp(seat.camLook, 1 - Math.exp(-dt * 8))
+          camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
         }
-        safe = d
+      } else {
+        const camA = cameraYaw + Math.PI + camExtra
+        let safe = 1.2
+        const cameraLimit = camDist
+        const cameraObstructed = (x: number, z: number) => worldAssets.victoriaWorld.blocked(x, z, 0.28)
+        for (let d = 1.2; d <= cameraLimit; d += 0.35) {
+          const tx = px + Math.sin(camA) * d
+          const tz = pz + Math.cos(camA) * d
+          if (cameraObstructed(tx, tz)) {
+            let lo = safe
+            let hi = d
+            for (let n = 0; n < 4; n++) {
+              const mid = (lo + hi) / 2
+              if (cameraObstructed(px + Math.sin(camA) * mid, pz + Math.cos(camA) * mid)) hi = mid
+              else lo = mid
+            }
+            safe = lo
+            break
+          }
+          safe = d
+        }
+        const cameraHeight = py + lerp(1.98, 3.1, smoothstep(safe, 3.0, 7.2))
+        const dest = new THREE.Vector3(px + Math.sin(camA) * safe, cameraHeight, pz + Math.cos(camA) * safe)
+        const faceX = Math.sin(cameraYaw)
+        const faceZ = Math.cos(cameraYaw)
+        camera.position.lerp(dest, 1 - Math.pow(0.0004, dt))
+        const lookDistance = lerp(0.9, 3.8, smoothstep(safe, 3.0, 7.2))
+        const lookHeight = py + lerp(1.28, 1.65, smoothstep(safe, 3.0, 7.2))
+        const lookEase = 1 - Math.exp(-dt * 12)
+        cameraLook.set(
+          lerp(cameraLook.x, px + faceX * lookDistance, lookEase),
+          lerp(cameraLook.y, lookHeight, lookEase),
+          lerp(cameraLook.z, pz + faceZ * lookDistance, lookEase),
+        )
+        camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
       }
-      const cameraHeight = py + lerp(1.98, 3.1, smoothstep(safe, 3.0, 7.2))
-      const dest = new THREE.Vector3(px + Math.sin(camA) * safe, cameraHeight, pz + Math.cos(camA) * safe)
-      const faceX = Math.sin(cameraYaw)
-      const faceZ = Math.cos(cameraYaw)
-      camera.position.lerp(dest, 1 - Math.pow(0.0004, dt))
-      const lookDistance = lerp(0.9, 3.8, smoothstep(safe, 3.0, 7.2))
-      const lookHeight = py + lerp(1.28, 1.65, smoothstep(safe, 3.0, 7.2))
-      const lookEase = 1 - Math.exp(-dt * 12)
-      cameraLook.set(
-        lerp(cameraLook.x, px + faceX * lookDistance, lookEase),
-        lerp(cameraLook.y, lookHeight, lookEase),
-        lerp(cameraLook.z, pz + faceZ * lookDistance, lookEase),
-      )
-      camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
       if (quality !== "low" && (Math.hypot(px - shadowX, pz - shadowZ) > 0.35 || !Number.isFinite(shadowX))) {
         shadowX = px
         shadowZ = pz

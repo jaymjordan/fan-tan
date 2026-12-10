@@ -146,9 +146,7 @@ export class NpcManager {
     let best: NpcTalkHit | null = null
     let bestScore = Number.POSITIVE_INFINITY
     for (const entry of this.entries) {
-      if (entry.cfg.attachToBus && this.busObject) {
-        this.busObject.getWorldPosition(entry.worldPos)
-      }
+      if (entry.cfg.attachToBus) continue
       const dx = entry.worldPos.x - heroX
       const dz = entry.worldPos.z - heroZ
       const dist = Math.hypot(dx, dz)

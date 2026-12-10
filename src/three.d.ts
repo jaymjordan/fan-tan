@@ -111,6 +111,7 @@ export const LoopOnce: number
     frustumCulled: boolean
     lookAt(x: number, y: number, z: number): void
     getWorldPosition(target: Vector3): Vector3
+    localToWorld(vector: Vector3): Vector3
     traverse(cb: (obj: Object3D) => void): void
     updateMatrix(): void
     updateMatrixWorld(): void

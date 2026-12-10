@@ -9,6 +9,7 @@ import {
   createFanTanPlaceholder,
   createLandmarkLabels,
   type BusController,
+  type BusState,
   type VictoriaMapData,
 } from "./victoriaMap"
 
@@ -406,8 +407,12 @@ function deriveAoTexture(diff: THREE.CanvasTexture): THREE.CanvasTexture | null 
 export type WorldAssetHandle = {
   victoriaWorld: VictoriaWorld
   updateBus(dt: number): void
-  getBusState(): { x: number; y: number; z: number; yaw: number } | null
+  getBusState(): BusState | null
+  getBusDoorPos(out: THREE.Vector3): THREE.Vector3 | null
+  getBusSeatPose(): ReturnType<BusController["getSeatWorldPose"]> | null
+  boardBusRide(onArrive: (arrivedLeg: "north" | "south") => void): boolean
   snapBusToStart(): void
+  snapBusToStop(leg: "north" | "south"): void
 }
 
 /**
@@ -463,6 +468,10 @@ export function loadWorldAssets(opts: {
       const douglasStop = data.spawn_points.find((s) => s.id === "bus_stop_douglas_northbound")
       if (douglasStop) {
         scenery.group.add(createBusStopMarker(douglasStop.pos))
+      }
+      const uptownStop = data.spawn_points.find((s) => s.id === "uptown_bus_stop_northbound")
+      if (uptownStop) {
+        scenery.group.add(createBusStopMarker(uptownStop.pos))
       }
       opts.onMapDataLoaded?.(data)
       tryInitBus()
@@ -586,8 +595,20 @@ export function loadWorldAssets(opts: {
     getBusState() {
       return busController ? busController.getState() : null
     },
+    getBusDoorPos(out: THREE.Vector3) {
+      return busController ? busController.getDoorWorldPos(out) : null
+    },
+    getBusSeatPose() {
+      return busController ? busController.getSeatWorldPose() : null
+    },
+    boardBusRide(onArrive: (arrivedLeg: "north" | "south") => void) {
+      return busController ? busController.startRide(onArrive) : false
+    },
     snapBusToStart() {
       busController?.snapToStart()
+    },
+    snapBusToStop(leg: "north" | "south") {
+      busController?.snapToStop(leg)
     },
   }
 }
