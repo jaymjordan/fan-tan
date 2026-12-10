@@ -1,0 +1,93 @@
+import type { HuntVisit } from "./hunt"
+
+export type PartySession = { code: string; token: string }
+export type PartyState = { code: string; members: { id: string; name: string; visits: HuntVisit[] }[] }
+
+const ROOM_CODE = /^[A-HJ-NP-Z2-9]{8}$/
+
+export function inviteCodeFromSearch(search: string): string | null {
+  const code = new URLSearchParams(search).get("room")?.trim().toUpperCase() ?? ""
+  return ROOM_CODE.test(code) ? code : null
+}
+
+export function shareableInviteUrl(pageUrl: string, code: string): string | null {
+  if (!ROOM_CODE.test(code)) return null
+  try {
+    const page = new URL(pageUrl)
+    const host = page.hostname.replace(/^\[|\]$/g, "")
+    if (!/^https?:$/.test(page.protocol) || host === "localhost" || host === "127.0.0.1" || host === "::1") return null
+    const invite = new URL(page.pathname, page.origin)
+    invite.searchParams.set("room", code)
+    return invite.href
+  } catch {
+    return null
+  }
+}
+
+export function partyProgress(state: PartyState, stopIds: readonly string[]): { counts: number[]; together: number; finished: boolean } {
+  const counts = stopIds.map((id) => state.members.filter((member) => member.visits.some((visit) => visit.id === id)).length)
+  let together = 0
+  while (together < stopIds.length && state.members.length > 0 && counts[together] === state.members.length) together++
+  return { counts, together, finished: stopIds.length > 0 && together === stopIds.length }
+}
+
+const KEY = "lantern-days-party-v1"
+
+export function loadParty(): PartySession | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(KEY) ?? "null") as PartySession | null
+    if (value && ROOM_CODE.test(value.code) && typeof value.token === "string" && value.token.length >= 24) return value
+  } catch { /* separate devices keep separate rooms */ }
+  return null
+}
+
+export function storeParty(session: PartySession | null): void {
+  try {
+    if (session) localStorage.setItem(KEY, JSON.stringify(session))
+    else localStorage.removeItem(KEY)
+  } catch { /* private browsing */ }
+}
+
+async function request(path: string, body?: object): Promise<unknown> {
+  const response = await fetch(`/api/party/${path}`, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined)
+  const data = await response.json() as { error?: string }
+  if (!response.ok) throw new Error(data.error || "The family room is unavailable.")
+  return data
+}
+
+function stateOf(raw: unknown): PartyState {
+  const data = raw as PartyState
+  if (!data || !ROOM_CODE.test(data.code) || !Array.isArray(data.members)) throw new Error("The family room sent an invalid update.")
+  return {
+    code: data.code,
+    members: data.members.filter((member) => member && typeof member.id === "string" && typeof member.name === "string" && Array.isArray(member.visits))
+      .map((member) => ({ id: member.id, name: member.name.slice(0, 18), visits: member.visits.filter((visit) => visit && typeof visit.id === "string") })),
+  }
+}
+
+export async function createParty(name: string): Promise<{ session: PartySession; state: PartyState }> {
+  const result = await request("create", { name }) as { token: string; state: PartyState }
+  if (typeof result.token !== "string") throw new Error("The family room did not return a player key.")
+  const state = stateOf(result.state)
+  return { session: { code: state.code, token: result.token }, state }
+}
+
+export async function joinParty(code: string, name: string): Promise<{ session: PartySession; state: PartyState }> {
+  const result = await request("join", { code, name }) as { token: string; state: PartyState }
+  if (typeof result.token !== "string") throw new Error("The family room did not return a player key.")
+  const state = stateOf(result.state)
+  return { session: { code: state.code, token: result.token }, state }
+}
+
+export async function partyState(session: PartySession): Promise<PartyState> {
+  const raw = await request(`state?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`)
+  return stateOf(raw)
+}
+
+export async function partyVisit(session: PartySession, visit: HuntVisit): Promise<PartyState> {
+  return stateOf(await request("visit", { ...session, stopId: visit.id, method: visit.method }))
+}
+
+export async function leaveParty(session: PartySession): Promise<void> {
+  await request("leave", session)
+}

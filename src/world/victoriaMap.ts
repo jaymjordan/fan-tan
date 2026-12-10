@@ -1,0 +1,326 @@
+import * as THREE from "three"
+import { labelTexture } from "./textures"
+
+export type MapSpawn = {
+  id: string
+  pos: [number, number, number]
+  yaw: number | null
+  stop_name?: string
+  routes?: string[]
+}
+
+export type MapLandmark = {
+  name: string
+  pos: [number, number, number]
+  osm_id?: string
+}
+
+export type MapBusPath = {
+  id: string
+  points: [number, number][]
+  points_kerb_lane: [number, number][]
+}
+
+export type MapBuilding = {
+  osm_id: string
+  height_m: number
+  min_height_m: number
+  footprint: [number, number][]
+}
+
+export type VictoriaMapData = {
+  meta: {
+    attribution: string
+    core_bounds_xz?: { min_x: number; max_x: number; min_z: number; max_z: number }
+  }
+  landmarks: MapLandmark[]
+  spawn_points: MapSpawn[]
+  bus_paths: MapBusPath[]
+  buildings: MapBuilding[]
+}
+
+type BuildingCollider = {
+  minX: number
+  minZ: number
+  maxX: number
+  maxZ: number
+  ring: [number, number][]
+}
+
+const WHEEL_RADIUS = 0.499
+const BUS_SPEED = 11.0
+const STOP_DWELL = 4.0
+
+function buildColliders(buildings: MapBuilding[]): BuildingCollider[] {
+  const out: BuildingCollider[] = []
+  for (const b of buildings) {
+    if ((b.min_height_m ?? 0) > 2.5 || !b.footprint || b.footprint.length < 3) continue
+    let minX = Infinity
+    let minZ = Infinity
+    let maxX = -Infinity
+    let maxZ = -Infinity
+    for (const [x, z] of b.footprint) {
+      if (x < minX) minX = x
+      if (z < minZ) minZ = z
+      if (x > maxX) maxX = x
+      if (z > maxZ) maxZ = z
+    }
+    out.push({ minX, minZ, maxX, maxZ, ring: b.footprint })
+  }
+  return out
+}
+
+function pointInRing(x: number, z: number, ring: [number, number][]): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, zi] = ring[i]
+    const [xj, zj] = ring[j]
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi || 1e-9) + xi) {
+      inside = !inside
+    }
+  }
+  return inside
+}
+
+function distSqToSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const vx = bx - ax
+  const vz = bz - az
+  const lenSq = vx * vx + vz * vz
+  if (lenSq < 1e-9) return (px - ax) * (px - ax) + (pz - az) * (pz - az)
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / lenSq))
+  const cx = ax + t * vx
+  const cz = az + t * vz
+  return (px - cx) * (px - cx) + (pz - cz) * (pz - cz)
+}
+
+export class VictoriaWorld {
+  colliders: BuildingCollider[] = []
+  bounds = { min_x: -641, max_x: 543, min_z: -348, max_z: 1209 }
+  walkMeshes: THREE.Object3D[] = []
+  waterMeshes: THREE.Object3D[] = []
+  private raycaster = new THREE.Raycaster()
+  private rayOrigin = new THREE.Vector3()
+  private rayDir = new THREE.Vector3(0, -1, 0)
+
+  setMapData(data: VictoriaMapData): void {
+    this.colliders = buildColliders(data.buildings ?? [])
+    if (data.meta?.core_bounds_xz) this.bounds = data.meta.core_bounds_xz
+  }
+
+  setGlbRoot(root: THREE.Object3D): void {
+    this.walkMeshes = []
+    this.waterMeshes = []
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return
+      const name = (obj as unknown as { name?: string }).name?.toLowerCase() ?? ""
+      const parentName = (obj.parent as unknown as { name?: string } | null)?.name?.toLowerCase() ?? ""
+      const matName = ((obj.material as { name?: string } | undefined)?.name ?? "").toLowerCase()
+      const tag = `${name} ${parentName} ${matName}`
+      if (tag.includes("water")) {
+        this.waterMeshes.push(obj)
+      } else if (
+        tag.includes("road") ||
+        tag.includes("sidewalk") ||
+        tag.includes("bridge") ||
+        tag.includes("park") ||
+        tag.includes("green") ||
+        tag.includes("corridor")
+      ) {
+        this.walkMeshes.push(obj)
+      }
+    })
+  }
+
+  buildingBlocked(x: number, z: number, radius = 0.3): boolean {
+    const rSq = radius * radius
+    for (const b of this.colliders) {
+      if (x < b.minX - radius || x > b.maxX + radius || z < b.minZ - radius || z > b.maxZ + radius) continue
+      const ring = b.ring
+      if (pointInRing(x, z, ring)) return true
+      for (let i = 0; i < ring.length; i++) {
+        const [ax, az] = ring[i]
+        const [bx, bz] = ring[(i + 1) % ring.length]
+        if (distSqToSegment(x, z, ax, az, bx, bz) < rSq) return true
+      }
+    }
+    return false
+  }
+
+  surfaceAt(x: number, z: number): { walkable: boolean; y: number } {
+    if (x < this.bounds.min_x + 0.5 || x > this.bounds.max_x - 0.5 || z < this.bounds.min_z + 0.5 || z > this.bounds.max_z - 0.5) {
+      return { walkable: false, y: 0 }
+    }
+    if (!this.walkMeshes.length && !this.waterMeshes.length) return { walkable: true, y: 0 }
+    this.rayOrigin.set(x, 5, z)
+    ;(this.raycaster as unknown as { set(o: THREE.Vector3, d: THREE.Vector3): void }).set(this.rayOrigin, this.rayDir)
+    const waterHits = this.waterMeshes.length ? this.raycaster.intersectObjects(this.waterMeshes, false) : []
+    const walkHits = this.walkMeshes.length ? this.raycaster.intersectObjects(this.walkMeshes, false) : []
+    const waterDist = waterHits.length ? waterHits[0].distance : Infinity
+    const walkDist = walkHits.length ? walkHits[0].distance : Infinity
+    if (waterDist < walkDist) return { walkable: false, y: -0.9 }
+    if (!walkHits.length) return { walkable: false, y: 0 }
+    const hitY = 5 - walkDist
+    return { walkable: true, y: hitY }
+  }
+
+  blocked(x: number, z: number, radius = 0.3): boolean {
+    if (this.buildingBlocked(x, z, radius)) return true
+    return !this.surfaceAt(x, z).walkable
+  }
+
+  slide(x: number, z: number, dx: number, dz: number, radius = 0.3): { x: number; z: number; y: number } {
+    let nx = x
+    let nz = z
+    if (!this.blocked(x + dx, z, radius)) nx = x + dx
+    if (!this.blocked(nx, z + dz, radius)) nz = z + dz
+    const surf = this.surfaceAt(nx, nz)
+    return { x: nx, z: nz, y: surf.walkable ? surf.y : 0 }
+  }
+}
+
+export type BusController = {
+  update(dt: number): void
+  getState(): { x: number; y: number; z: number; yaw: number }
+  snapToStart(): void
+}
+
+export function createDouglasBusController(bus: THREE.Object3D, paths: MapBusPath[]): BusController | null {
+  const northData = paths.find((p) => p.id === "douglas_to_uptown")
+  const southData = paths.find((p) => p.id === "uptown_to_downtown")
+  if (!northData?.points_kerb_lane?.length) return null
+
+  const makeCurve = (pts: [number, number][]) =>
+    new THREE.CatmullRomCurve3(
+      pts.map(([x, z]) => new THREE.Vector3(x, -0.15, z)),
+      false,
+      "centripetal",
+    )
+
+  const northCurve = makeCurve(northData.points_kerb_lane)
+  const southCurve = southData?.points_kerb_lane?.length ? makeCurve(southData.points_kerb_lane) : null
+  const wheels: THREE.Object3D[] = []
+  bus.traverse((obj) => {
+    const nm = (obj as unknown as { name?: string }).name ?? ""
+    if (nm.startsWith("wheel_")) wheels.push(obj)
+  })
+
+  let leg: "north" | "south" = "north"
+  let dist = 0
+  let dwell = STOP_DWELL
+  const northLen = Math.max(1, northCurve.getLength())
+  const southLen = southCurve ? Math.max(1, southCurve.getLength()) : 1
+  const pos = new THREE.Vector3()
+  const ahead = new THREE.Vector3()
+
+  const applyPose = (curve: THREE.CatmullRomCurve3, len: number, d: number) => {
+    const u = Math.max(0, Math.min(1, d / len))
+    const uAhead = Math.min(1, u + 0.004)
+    curve.getPointAt(u, pos)
+    if (u < 0.995) {
+      curve.getPointAt(uAhead, ahead)
+    } else {
+      curve.getPointAt(Math.max(0, u - 0.004), ahead)
+      ahead.sub(pos).multiplyScalar(-1).add(pos)
+    }
+    bus.position.set(pos.x, -0.15, pos.z)
+    bus.lookAt(ahead.x, -0.15, ahead.z)
+  }
+
+  applyPose(northCurve, northLen, 0)
+
+  return {
+    update(dt: number) {
+      const activeLen = leg === "north" ? northLen : southLen
+      if (dwell > 0) {
+        dwell = Math.max(0, dwell - dt)
+        return
+      }
+      const step = BUS_SPEED * dt
+      dist += step
+      for (const w of wheels) w.rotation.x += step / WHEEL_RADIUS
+      if (dist >= activeLen) {
+        dist = 0
+        dwell = STOP_DWELL
+        if (southCurve) leg = leg === "north" ? "south" : "north"
+      }
+      const nextCurve = leg === "north" ? northCurve : (southCurve ?? northCurve)
+      const nextLen = leg === "north" ? northLen : southLen
+      applyPose(nextCurve, nextLen, dist)
+    },
+    getState() {
+      return { x: bus.position.x, y: bus.position.y, z: bus.position.z, yaw: bus.rotation.y }
+    },
+    snapToStart() {
+      leg = "north"
+      dist = 0
+      dwell = STOP_DWELL
+      applyPose(northCurve, northLen, 0)
+    },
+  }
+}
+
+export function createBusStopMarker(pos: [number, number, number]): THREE.Group {
+  const group = new THREE.Group()
+  const postMat = new THREE.MeshStandardMaterial({ color: "#1f4d40", roughness: 0.45, metalness: 0.35 })
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.4, 12), postMat)
+  post.position.y = 1.2
+  post.castShadow = true
+  group.add(post)
+
+  const signTex = labelTexture("Douglas Bus Stop · 30 Uptown", "#1f4d40", "#f8eed6")
+  const sign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 0.42, 0.06),
+    new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 }),
+  )
+  sign.position.y = 2.35
+  sign.castShadow = true
+  group.add(sign)
+
+  const beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.12, 12, 10),
+    new THREE.MeshStandardMaterial({ color: "#f0d78a", emissive: "#f0d78a", emissiveIntensity: 0.85, roughness: 0.3 }),
+  )
+  beacon.position.y = 2.7
+  group.add(beacon)
+
+  group.position.set(pos[0], pos[1], pos[2])
+  return group
+}
+
+export function createLandmarkLabels(landmarks: MapLandmark[]): THREE.Group {
+  const group = new THREE.Group()
+  for (const lm of landmarks) {
+    const tex = labelTexture(lm.name, "rgba(18, 22, 28, 0.86)", "#f7eedb")
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
+    const sprite = new THREE.Sprite(mat)
+    sprite.position.set(lm.pos[0], (lm.pos[1] ?? 0) + 9, lm.pos[2])
+    sprite.scale.set(14, 3.6, 1)
+    group.add(sprite)
+  }
+  return group
+}
+
+export function createFanTanPlaceholder(spawns: MapSpawn[]): THREE.Group {
+  const group = new THREE.Group()
+  for (const id of ["fan_tan_alley_entrance_fisgard", "fan_tan_alley_entrance_pandora"]) {
+    const sp = spawns.find((s) => s.id === id)
+    if (!sp) continue
+    const marker = new THREE.Group()
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.05, 2.1, 10),
+      new THREE.MeshStandardMaterial({ color: "#8d2f2a", roughness: 0.55 }),
+    )
+    post.position.y = 1.05
+    marker.add(post)
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.38, 0.06),
+      new THREE.MeshStandardMaterial({ map: labelTexture("Fan Tan Alley (Coming Soon)", "#8d2f2a", "#f8e7c8"), roughness: 0.45 }),
+    )
+    sign.position.y = 2.15
+    marker.add(sign)
+    marker.position.set(sp.pos[0], sp.pos[1], sp.pos[2])
+    if (typeof sp.yaw === "number") marker.rotation.y = sp.yaw
+    group.add(marker)
+  }
+  return group
+}

@@ -1,0 +1,593 @@
+import * as THREE from "three"
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
+import type { Scenery } from "./scenery"
+import {
+  VictoriaWorld,
+  createBusStopMarker,
+  createDouglasBusController,
+  createFanTanPlaceholder,
+  createLandmarkLabels,
+  type BusController,
+  type VictoriaMapData,
+} from "./victoriaMap"
+
+export type HeroAnimState = "idle" | "walk" | "run" | "sit"
+
+export type RiggedHero = {
+  model: THREE.Group
+  mixer: THREE.AnimationMixer
+  updateMotion(speedNorm: number, atSeat: boolean, dt: number): void
+}
+
+/** Loads `/models/hero_animated.glb` (1.6m, +Z forward) and drives its AnimationMixer without altering materials. */
+export async function loadHeroModel(): Promise<RiggedHero | null> {
+  try {
+    const loader = new GLTFLoader()
+    const gltf = await loader.loadAsync("/models/hero_animated.glb")
+    const model = gltf.scene
+    model.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = true
+        obj.receiveShadow = true
+        obj.frustumCulled = false
+      }
+    })
+    const mixer = new THREE.AnimationMixer(model)
+    const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, c]))
+    const walkClip = clips.walk ?? gltf.animations[0]
+    const walk = walkClip ? mixer.clipAction(walkClip) : null
+    const idle = clips.idle ? mixer.clipAction(clips.idle) : null
+    const run = clips.run ? mixer.clipAction(clips.run) : null
+    const sit = clips.sit ? mixer.clipAction(clips.sit) : null
+    walk?.setLoop(THREE.LoopRepeat, Infinity)
+    idle?.setLoop(THREE.LoopRepeat, Infinity)
+    run?.setLoop(THREE.LoopRepeat, Infinity)
+    sit?.setLoop(THREE.LoopRepeat, Infinity)
+
+    let active: THREE.AnimationAction | null = null
+    let currentState: HeroAnimState = "idle"
+    let walkWeight = 0
+    if (idle) {
+      idle.play()
+      active = idle
+    } else if (walk) {
+      walk.enabled = true
+      walk.play()
+      walk.setEffectiveWeight(0)
+      walk.paused = true
+      walk.time = 0
+      active = walk
+    }
+
+    const crossfadeTo = (next: THREE.AnimationAction | null, state: HeroAnimState) => {
+      if (!next || state === currentState) return
+      next.enabled = true
+      next.paused = false
+      next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
+      if (active && active !== next) active.crossFadeTo(next, 0.2, true)
+      active = next
+      currentState = state
+    }
+
+    return {
+      model,
+      mixer,
+      updateMotion(speedNorm, atSeat, dt) {
+        if (atSeat && sit) {
+          crossfadeTo(sit, "sit")
+        } else if (speedNorm < 0.1) {
+          if (idle) {
+            crossfadeTo(idle, "idle")
+          } else if (walk) {
+            currentState = "idle"
+            walkWeight = Math.max(0, walkWeight - dt / 0.2)
+            walk.enabled = true
+            walk.setEffectiveWeight(walkWeight)
+            if (walkWeight <= 0) {
+              walk.paused = true
+              walk.time = 0
+            }
+          }
+        } else if (speedNorm >= 0.78 && run) {
+          crossfadeTo(run, "run")
+        } else if (walk) {
+          if (idle || sit) {
+            crossfadeTo(walk, "walk")
+          } else {
+            currentState = "walk"
+            walkWeight = Math.min(1, walkWeight + dt / 0.15)
+            walk.enabled = true
+            walk.paused = false
+            walk.setEffectiveWeight(walkWeight)
+          }
+          walk.setEffectiveTimeScale(0.65 + Math.min(1, speedNorm) * 0.75)
+        }
+        mixer.update(dt)
+      },
+    }
+  } catch {
+    return null
+  }
+}
+
+export type RiggedDog = {
+  model: THREE.Group
+  mixer: THREE.AnimationMixer
+  updateMotion(speedNorm: number, dt: number, showFur?: boolean): void
+}
+
+function createFurNoiseTexture(): THREE.DataTexture {
+  const size = 256
+  const cell = 4
+  const grid = size / cell
+  const tuftHeight = new Float32Array(grid * grid)
+  const tuftLength = new Float32Array(grid * grid)
+  for (let i = 0; i < grid * grid; i++) {
+    tuftHeight[i] = Math.random()
+    tuftLength[i] = Math.random()
+  }
+  const data = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    const gy = Math.floor(y / cell)
+    for (let x = 0; x < size; x++) {
+      const gx = Math.floor(x / cell)
+      const gi = gy * grid + gx
+      const jitter = (Math.random() - 0.5) * 0.16
+      const r = Math.min(255, Math.max(0, Math.round((tuftHeight[gi] + jitter) * 255)))
+      const g = Math.min(255, Math.max(0, Math.round(tuftLength[gi] * 255)))
+      const o = (y * size + x) * 4
+      data[o] = r
+      data[o + 1] = g
+      data[o + 2] = r
+      data[o + 3] = 255
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.magFilter = THREE.NearestFilter
+  tex.minFilter = THREE.NearestFilter
+  tex.generateMipmaps = false
+  tex.needsUpdate = true
+  return tex
+}
+
+/** Loads `/models/dog_animated.glb` (0.61m, +Z forward), adds 12 shell-fur layers, and drives its AnimationMixer. */
+export async function loadDogModel(): Promise<RiggedDog | null> {
+  try {
+    const loader = new GLTFLoader()
+    const gltf = await loader.loadAsync("/models/dog_animated.glb?v=2")
+    const model = gltf.scene
+    let baseMesh: THREE.SkinnedMesh | null = null
+    model.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = true
+        obj.receiveShadow = true
+        obj.frustumCulled = false
+        if (!baseMesh && "skeleton" in obj) baseMesh = obj as THREE.SkinnedMesh
+      }
+    })
+
+    const shells: THREE.SkinnedMesh[] = []
+    const headWorldPos = new THREE.Vector3()
+    let headBone: { getWorldPosition(target: THREE.Vector3): THREE.Vector3 } | null = null
+    if (baseMesh) {
+      const mesh = baseMesh as THREE.SkinnedMesh
+      const baseMat = mesh.material as THREE.MeshPhysicalMaterial
+      if (baseMat.specularColor) {
+        baseMat.specularColor.setRGB(
+          Math.min(1, baseMat.specularColor.r),
+          Math.min(1, baseMat.specularColor.g),
+          Math.min(1, baseMat.specularColor.b),
+        )
+      }
+      if (typeof baseMat.specularIntensity === "number") {
+        baseMat.specularIntensity = Math.min(1, baseMat.specularIntensity)
+      }
+      const furNoiseTex = createFurNoiseTexture()
+      headBone = mesh.skeleton.bones.find((b) => b.name === "head") ?? null
+      const parent = mesh.parent ?? model
+      const layers = 12
+      for (let i = 1; i <= layers; i++) {
+        const frac = i / layers
+        const offset = frac * 0.018
+        const shellMat = baseMat.clone()
+        shellMat.transparent = false
+        shellMat.depthWrite = true
+        shellMat.alphaTest = 0
+        shellMat.customProgramCacheKey = () => "dog-fur-shell-v2"
+        shellMat.onBeforeCompile = (shader) => {
+          shader.uniforms.uShellOffset = { value: offset }
+          shader.uniforms.uShellFrac = { value: frac }
+          shader.uniforms.uFurNoise = { value: furNoiseTex }
+          shader.uniforms.uHeadBonePos = { value: headWorldPos }
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              "void main() {",
+              `uniform float uShellOffset;
+uniform float uShellFrac;
+uniform vec3 uHeadBonePos;
+varying float vFurMask;
+void main() {`,
+            )
+            .replace(
+              "#include <skinning_vertex>",
+              `#include <skinning_vertex>
+float furMask = 1.0;
+// 18 mm on head, beard, and legs; ~12 mm on the back/torso (0.67 * 18 mm)
+if (position.y > 0.24 && position.z < 0.25) {
+  furMask *= 0.67;
+}
+float noseDist = length(position - vec3(0.0, 0.462, 0.478));
+furMask *= smoothstep(0.022, 0.042, noseDist);
+float eyeDistL = length(position - vec3(0.036, 0.505, 0.415));
+float eyeDistR = length(position - vec3(-0.036, 0.505, 0.415));
+furMask *= smoothstep(0.016, 0.030, min(eyeDistL, eyeDistR));
+furMask *= mix(0.15, 1.0, smoothstep(0.012, 0.055, position.y));
+if (abs(position.x) > 0.055 && position.y > 0.45 && position.z > 0.22 && position.z < 0.39 && normal.y < -0.1) {
+  furMask *= 0.25;
+}
+vec3 worldPt = (modelMatrix * vec4(transformed, 1.0)).xyz;
+float headDist = length(worldPt - uHeadBonePos);
+float isBeard = step(0.37, position.z) * (1.0 - step(0.45, position.y));
+float isBrow = step(0.36, position.z) * step(0.505, position.y) * (1.0 - step(0.565, position.y)) * step(0.014, abs(position.x));
+if (headDist < 0.16 && position.z > 0.34 && isBeard < 0.5 && isBrow < 0.5) {
+  furMask *= 0.45;
+}
+vFurMask = furMask;
+transformed += objectNormal * (uShellOffset * furMask);
+transformed.y -= pow(uShellFrac, 2.0) * 0.003 * furMask;`,
+            )
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              "void main() {",
+              `uniform float uShellFrac;
+uniform sampler2D uFurNoise;
+varying float vFurMask;
+void main() {`,
+            )
+            .replace(
+              "#include <map_fragment>",
+              `#include <map_fragment>
+vec2 furSample = texture2D(uFurNoise, vMapUv * 18.0).rg;
+float furNoise = furSample.r;
+float tuftLen = mix(0.6, 1.4, furSample.g);
+float effectiveMask = min(1.0, vFurMask * tuftLen);
+if (vFurMask < 0.02 || furNoise < (uShellFrac / max(effectiveMask, 0.001))) discard;
+diffuseColor.rgb *= mix(0.6, 1.0, uShellFrac);`,
+            )
+            .replace(
+              "#include <opaque_fragment>",
+              `float furRim = pow(1.0 - saturate(dot(normalize(normal), normalize(vViewPosition))), 2.5);
+vec3 tipBoost = diffuseColor.rgb * (furRim * 0.15 * uShellFrac);
+outgoingLight = min(outgoingLight + tipBoost, outgoingLight * 1.15);
+#include <opaque_fragment>`,
+            )
+        }
+        const shell = new THREE.SkinnedMesh(mesh.geometry, shellMat)
+        shell.bind(mesh.skeleton, mesh.bindMatrix)
+        shell.frustumCulled = false
+        shell.castShadow = false
+        shell.receiveShadow = true
+        parent.add(shell)
+        shells.push(shell)
+      }
+    }
+
+    const mixer = new THREE.AnimationMixer(model)
+    const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, c]))
+    const idle = clips.idle ? mixer.clipAction(clips.idle) : null
+    const walk = clips.walk ? mixer.clipAction(clips.walk) : null
+    const trot = clips.trot ? mixer.clipAction(clips.trot) : null
+    const sit = clips.sit ? mixer.clipAction(clips.sit) : null
+    const sitDown = clips.sit_down ? mixer.clipAction(clips.sit_down) : null
+    idle?.setLoop(THREE.LoopRepeat, Infinity)
+    walk?.setLoop(THREE.LoopRepeat, Infinity)
+    trot?.setLoop(THREE.LoopRepeat, Infinity)
+    sit?.setLoop(THREE.LoopRepeat, Infinity)
+    if (sitDown) {
+      sitDown.setLoop(THREE.LoopOnce, 1)
+      sitDown.clampWhenFinished = true
+    }
+
+    let active: THREE.AnimationAction | null = null
+    let currentState: "idle" | "walk" | "trot" | "sit_down" | "sit" = "idle"
+    let stillTime = 0
+    if (idle) {
+      idle.play()
+      active = idle
+    } else if (walk) {
+      walk.play()
+      active = walk
+      currentState = "walk"
+    }
+
+    const crossfadeTo = (
+      next: THREE.AnimationAction | null,
+      state: "idle" | "walk" | "trot" | "sit_down" | "sit",
+      fade = 0.2,
+    ) => {
+      if (!next || state === currentState) return
+      next.enabled = true
+      next.paused = false
+      next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
+      if (active && active !== next) active.crossFadeTo(next, fade, true)
+      active = next
+      currentState = state
+    }
+
+    return {
+      model,
+      mixer,
+      updateMotion(speedNorm, dt, showFur = true) {
+        if (speedNorm < 0.08) {
+          stillTime += dt
+          if (currentState === "sit_down" && sitDown) {
+            const dur = sitDown.getClip().duration
+            if (sit && dur > 0 && sitDown.time >= dur - 0.02) {
+              crossfadeTo(sit, "sit", 0.2)
+            }
+          } else if (currentState !== "sit") {
+            if (stillTime >= 3.5 && sitDown) {
+              crossfadeTo(sitDown, "sit_down", 0.2)
+            } else if (stillTime >= 3.5 && sit) {
+              crossfadeTo(sit, "sit", 0.2)
+            } else {
+              crossfadeTo(idle, "idle", 0.2)
+            }
+          }
+        } else {
+          stillTime = 0
+          const fromSit = currentState === "sit" || currentState === "sit_down"
+          if (speedNorm >= 0.72 && trot) {
+            crossfadeTo(trot, "trot", fromSit ? 0.25 : 0.2)
+            trot.setEffectiveTimeScale(0.85 + Math.min(1, speedNorm) * 0.25)
+          } else if (walk) {
+            crossfadeTo(walk, "walk", fromSit ? 0.25 : 0.2)
+            walk.setEffectiveTimeScale(0.85 + Math.min(1, speedNorm) * 0.35)
+          } else if (fromSit && idle) {
+            crossfadeTo(idle, "idle", 0.3)
+          }
+        }
+        mixer.update(dt)
+        if (showFur && headBone) headBone.getWorldPosition(headWorldPos)
+        for (const shell of shells) {
+          if (shell.visible !== showFur) shell.visible = showFur
+        }
+      },
+    }
+  } catch {
+    return null
+  }
+}
+
+type PbrEntry = {
+  diff: THREE.CanvasTexture
+  nor: THREE.CanvasTexture
+  rough: THREE.CanvasTexture
+  ao: THREE.CanvasTexture | null
+}
+
+function configureRepeat(tex: THREE.CanvasTexture, srgb: boolean): THREE.CanvasTexture {
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.anisotropy = 8
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+
+function deriveAoTexture(diff: THREE.CanvasTexture): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null
+  const img = (diff as unknown as { image?: HTMLImageElement | HTMLCanvasElement }).image
+  if (!img || !("width" in img) || !img.width) return null
+  const w = Math.min(256, img.width)
+  const h = Math.min(256, img.height)
+  const canvas = document.createElement("canvas")
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return null
+  ctx.drawImage(img as CanvasImageSource, 0, 0, w, h)
+  const data = ctx.getImageData(0, 0, w, h)
+  const px = data.data
+  for (let i = 0; i < px.length; i += 4) {
+    const lum = (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) / 255
+    const ao = Math.round(Math.min(255, Math.max(95, 110 + lum * 145)))
+    px[i] = ao
+    px[i + 1] = ao
+    px[i + 2] = ao
+  }
+  ctx.putImageData(data, 0, 0)
+  return configureRepeat(new THREE.CanvasTexture(canvas), false)
+}
+
+export type WorldAssetHandle = {
+  victoriaWorld: VictoriaWorld
+  updateBus(dt: number): void
+  getBusState(): { x: number; y: number; z: number; yaw: number } | null
+  snapBusToStart(): void
+}
+
+/**
+ * Asynchronously loads the real downtown Victoria GLB, map_data.json,
+ * Douglas St bus, and external HDRI sky lighting from `/public`.
+ */
+export function loadWorldAssets(opts: {
+  renderer: THREE.WebGLRenderer
+  scene: THREE.Scene
+  scenery: Scenery
+  onMapDataLoaded?: (data: VictoriaMapData) => void
+  onBusLoaded?: (bus: THREE.Group) => void
+}): WorldAssetHandle {
+  const { renderer, scene, scenery } = opts
+  const victoriaWorld = new VictoriaWorld()
+  let busController: BusController | null = null
+  let busObj: THREE.Group | null = null
+  let loadedMapData: VictoriaMapData | null = null
+
+  const gltfLoader = new GLTFLoader()
+
+  const tryInitBus = () => {
+    if (busObj && loadedMapData && !busController) {
+      busController = createDouglasBusController(busObj, loadedMapData.bus_paths)
+      scenery.group.add(busObj)
+    }
+  }
+
+  void gltfLoader
+    .loadAsync("/map/victoria_downtown_merged.glb")
+    .then((gltf) => {
+      const root = gltf.scene
+      root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = true
+          obj.receiveShadow = true
+        }
+      })
+      victoriaWorld.setGlbRoot(root)
+      scenery.group.add(root)
+    })
+    .catch((err) => {
+      console.error("Failed to load victoria_downtown_merged.glb", err)
+    })
+
+  void fetch("/map/map_data.json")
+    .then((res) => res.json() as Promise<VictoriaMapData>)
+    .then((data) => {
+      loadedMapData = data
+      victoriaWorld.setMapData(data)
+      scenery.group.add(createLandmarkLabels(data.landmarks))
+      scenery.group.add(createFanTanPlaceholder(data.spawn_points))
+      const douglasStop = data.spawn_points.find((s) => s.id === "bus_stop_douglas_northbound")
+      if (douglasStop) {
+        scenery.group.add(createBusStopMarker(douglasStop.pos))
+      }
+      opts.onMapDataLoaded?.(data)
+      tryInitBus()
+    })
+    .catch((err) => {
+      console.error("Failed to load map_data.json", err)
+    })
+
+  void gltfLoader
+    .loadAsync("/models/bus.glb")
+    .then((gltf) => {
+      const bus = gltf.scene
+      bus.traverse((obj) => {
+        if ("name" in obj && typeof (obj as { name?: string }).name === "string" && (obj as { name: string }).name.startsWith("wheel_")) {
+          obj.position.x += Math.sign(obj.position.x) * 0.05
+        }
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = true
+          obj.receiveShadow = true
+          obj.frustumCulled = false
+          const mat = obj.material as THREE.MeshStandardMaterial
+          if (mat?.name === "bus_tyre") {
+            mat.color.set("#2f3338")
+            mat.roughness = 0.75
+            mat.side = THREE.DoubleSide
+            mat.needsUpdate = true
+          }
+        }
+      })
+      busObj = bus
+      opts.onBusLoaded?.(bus)
+      tryInitBus()
+    })
+    .catch(() => {
+      /* ignore missing bus model */
+    })
+
+  const rgbe = new RGBELoader()
+  void rgbe
+    .loadAsync("/env/victoria_sky.hdr")
+    .then((hdr) => {
+      const pmrem = new THREE.PMREMGenerator(renderer)
+      pmrem.compileEquirectangularShader()
+      const envRT = pmrem.fromEquirectangular(hdr)
+      scene.environment = envRT.texture
+      pmrem.dispose()
+    })
+    .catch(() => {
+      /* keep procedural environment map when offline */
+    })
+
+  const texLoader = new THREE.TextureLoader()
+  const loadPbr = async (prefix: string): Promise<PbrEntry | null> => {
+    try {
+      const [diff, nor, rough] = await Promise.all([
+        texLoader.loadAsync(`/textures/${prefix}_diff.jpg`),
+        texLoader.loadAsync(`/textures/${prefix}_nor.jpg`),
+        texLoader.loadAsync(`/textures/${prefix}_rough.jpg`),
+      ])
+      return {
+        diff: configureRepeat(diff, true),
+        nor: configureRepeat(nor, false),
+        rough: configureRepeat(rough, false),
+        ao: deriveAoTexture(diff),
+      }
+    } catch {
+      return null
+    }
+  }
+
+  void Promise.all([
+    loadPbr("brick"),
+    loadPbr("paving"),
+    loadPbr("asphalt"),
+    loadPbr("masonry"),
+    loadPbr("wood"),
+  ]).then(([brick, paving, asphalt, masonry, wood]) => {
+    const mapping: Record<string, PbrEntry | null> = {
+      redbrick: brick,
+      pavement: paving,
+      asphalt,
+      masonry,
+      wood,
+      floorboards: wood,
+    }
+    for (const mesh of scenery.pbrMeshes) {
+      const kind = mesh.userData.pbrKind as string | undefined
+      const pbr = kind ? mapping[kind] : null
+      if (!pbr) continue
+      const mat = mesh.material as THREE.MeshStandardMaterial
+      mat.map = pbr.diff
+      mat.normalMap = pbr.nor
+      mat.normalScale = new THREE.Vector2(0.95, 0.95)
+      mat.bumpMap = null
+      mat.roughnessMap = pbr.rough
+      if (pbr.ao) {
+        mat.aoMap = pbr.ao
+        mat.aoMapIntensity = 0.72
+      }
+      mat.envMapIntensity = kind === "pavement" ? 1.3 : 1.15
+      if (kind === "pavement") {
+        mat.roughness = 0.52
+        mat.metalness = 0.08
+      } else if (kind === "redbrick") {
+        if (!mesh.userData.paintedBrick) mat.color.lerp(new THREE.Color("#ffffff"), 0.32)
+        mat.roughness = 0.92
+        mat.metalness = 0.02
+      } else if (kind === "masonry") {
+        mat.roughness = 0.9
+        mat.metalness = 0.02
+      }
+      mat.needsUpdate = true
+    }
+  })
+
+  return {
+    victoriaWorld,
+    updateBus(dt: number) {
+      busController?.update(dt)
+    },
+    getBusState() {
+      return busController ? busController.getState() : null
+    },
+    snapBusToStart() {
+      busController?.snapToStart()
+    },
+  }
+}

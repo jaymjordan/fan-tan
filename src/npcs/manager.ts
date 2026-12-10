@@ -1,0 +1,365 @@
+import * as THREE from "three"
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js"
+import { NPC_CAST, resolveNpcPosition, type LandmarkLike, type NpcConfig } from "./cast"
+import { createBookProp, createCounterProp, createGuitarProp, createLeashProp } from "./props"
+
+export { retargetClip, hipsHeight } from "./retarget"
+
+const LOAD_DISTANCE = 65
+const MIXER_UPDATE_DISTANCE = 40
+const HEAD_LOOK_DISTANCE = 5.5
+const PATROL_SPEED = 1.25
+const PATROL_PAUSE_SECONDS = 2.6
+
+type NpcInstance = {
+  cfg: NpcConfig
+  basePos: THREE.Vector3
+  root: THREE.Group | null
+  mixer: THREE.AnimationMixer | null
+  clips: Record<string, THREE.AnimationClip>
+  actions: Record<string, THREE.AnimationAction>
+  currentAction: THREE.AnimationAction | null
+  currentClipName: string
+  headBone: THREE.Object3D | null
+  headYaw: number
+  loading: boolean
+  loaded: boolean
+  propAttached: boolean
+  counterMesh: THREE.Group | null
+  patrolPoints: THREE.Vector3[]
+  patrolIndex: number
+  patrolPause: number
+  worldPos: THREE.Vector3
+  facingYaw: number
+  dialogueCursor: number
+}
+
+export type NpcTalkHit = {
+  id: string
+  name: string
+  role: string
+  distance: number
+}
+
+export class NpcManager {
+  private readonly scene: THREE.Scene
+  private readonly loader = new GLTFLoader()
+  private readonly entries: NpcInstance[]
+  private readonly modelCache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>()
+  private busObject: THREE.Object3D | null = null
+
+  constructor(scene: THREE.Scene, cast: NpcConfig[] = NPC_CAST) {
+    this.scene = scene
+    this.entries = cast.map((cfg) => {
+      const [x, y, z] = resolveNpcPosition(cfg, null)
+      const basePos = new THREE.Vector3(x, y, z)
+      const patrolPoints = (cfg.patrolOffsets ?? []).map(
+        ([dx, dz]) => new THREE.Vector3(x + dx, y, z + dz),
+      )
+      return {
+        cfg,
+        basePos,
+        root: null,
+        mixer: null,
+        clips: {},
+        actions: {},
+        currentAction: null,
+        currentClipName: cfg.roleClip || cfg.defaultClip || "idle",
+        headBone: null,
+        headYaw: 0,
+        loading: false,
+        loaded: false,
+        propAttached: false,
+        counterMesh: null,
+        patrolPoints,
+        patrolIndex: 0,
+        patrolPause: Math.random() * PATROL_PAUSE_SECONDS,
+        worldPos: basePos.clone(),
+        facingYaw: cfg.yaw,
+        dialogueCursor: 0,
+      }
+    })
+  }
+
+  /** Updates anchor positions once `map_data.json` landmarks are available. */
+  setLandmarks(landmarks: LandmarkLike[]): void {
+    for (const entry of this.entries) {
+      if (entry.cfg.attachToBus) continue
+      const [x, y, z] = resolveNpcPosition(entry.cfg, landmarks)
+      entry.basePos.set(x, y, z)
+      entry.worldPos.set(x, y, z)
+      entry.patrolPoints = (entry.cfg.patrolOffsets ?? []).map(
+        ([dx, dz]) => new THREE.Vector3(x + dx, y, z + dz),
+      )
+      if (entry.root) entry.root.position.copy(entry.worldPos)
+      if (entry.counterMesh) this.placeCounter(entry)
+    }
+  }
+
+  /** Attaches Denise (or any bus-mounted NPC) once `bus.glb` is loaded. */
+  setBus(bus: THREE.Object3D): void {
+    this.busObject = bus
+    for (const entry of this.entries) {
+      if (!entry.cfg.attachToBus || !entry.root) continue
+      const [lx, ly, lz] = entry.cfg.busLocalPos ?? [0.72, 0.48, 1.95]
+      entry.root.position.set(lx, ly, lz)
+      entry.root.rotation.set(0, entry.cfg.yaw, 0)
+      bus.add(entry.root)
+    }
+  }
+
+  /** Loads nearby NPCs, updates mixers within 40 m, runs patrol loops, and turns heads toward the hero. */
+  update(dt: number, heroX: number, heroY: number, heroZ: number, camX: number, camZ: number): void {
+    for (const entry of this.entries) {
+      if (entry.cfg.attachToBus && this.busObject) {
+        this.busObject.getWorldPosition(entry.worldPos)
+      }
+
+      const distHero = Math.hypot(entry.worldPos.x - heroX, entry.worldPos.z - heroZ)
+      const distCam = Math.hypot(entry.worldPos.x - camX, entry.worldPos.z - camZ)
+      const minDist = Math.min(distHero, distCam)
+
+      if (!entry.loaded && !entry.loading && minDist <= LOAD_DISTANCE) {
+        if (!entry.cfg.attachToBus || this.busObject) {
+          void this.loadNpc(entry)
+        }
+      }
+
+      if (!entry.loaded || !entry.root || !entry.mixer) continue
+
+      // Patrol loop for walking NPCs (Jamal, Owen)
+      if (entry.patrolPoints.length >= 2 && minDist <= LOAD_DISTANCE) {
+        this.updatePatrol(entry, dt)
+      }
+
+      // Skip animation mixer updates beyond 40 m for performance
+      if (minDist <= MIXER_UPDATE_DISTANCE) {
+        entry.mixer.update(dt)
+        this.updateHeadLook(entry, dt, heroX, heroY, heroZ, distHero)
+      }
+    }
+  }
+
+  /** Finds the closest talkable NPC within `maxDist` (prioritizing NPCs in front of the hero). */
+  nearestTalkable(heroX: number, heroZ: number, heroYaw: number, maxDist = 2.8): NpcTalkHit | null {
+    let best: NpcTalkHit | null = null
+    let bestScore = Number.POSITIVE_INFINITY
+    for (const entry of this.entries) {
+      if (entry.cfg.attachToBus && this.busObject) {
+        this.busObject.getWorldPosition(entry.worldPos)
+      }
+      const dx = entry.worldPos.x - heroX
+      const dz = entry.worldPos.z - heroZ
+      const dist = Math.hypot(dx, dz)
+      if (dist > maxDist) continue
+      const ahead = Math.cos(heroYaw) * dz + Math.sin(heroYaw) * dx
+      const score = dist - (ahead > 0 ? 0.35 : 0)
+      if (score < bestScore) {
+        bestScore = score
+        best = {
+          id: entry.cfg.id,
+          name: entry.cfg.name,
+          role: entry.cfg.role,
+          distance: dist,
+        }
+      }
+    }
+    return best
+  }
+
+  /** Returns the NPC's next dialogue line (cycles through their 2–4 lines). */
+  nextDialogue(id: string): { speaker: string; text: string } | null {
+    const entry = this.entries.find((e) => e.cfg.id === id)
+    if (!entry || !entry.cfg.dialogue.length) return null
+    const text = entry.cfg.dialogue[entry.dialogueCursor % entry.cfg.dialogue.length]
+    entry.dialogueCursor += 1
+    return { speaker: entry.cfg.name, text }
+  }
+
+  getStats(): { total: number; loaded: number; activeMixers: number } {
+    return {
+      total: this.entries.length,
+      loaded: this.entries.filter((e) => e.loaded).length,
+      activeMixers: this.entries.filter((e) => e.loaded && e.mixer !== null).length,
+    }
+  }
+
+  private async loadNpc(entry: NpcInstance): Promise<void> {
+    entry.loading = true
+    try {
+      let cached = this.modelCache.get(entry.cfg.model)
+      if (!cached) {
+        cached = this.loader.loadAsync(entry.cfg.model)
+        this.modelCache.set(entry.cfg.model, cached)
+      }
+      const gltf = await cached
+      const model = SkeletonUtils.clone(gltf.scene)
+      model.traverse((obj) => {
+        const mesh = obj as THREE.Mesh
+        if ("isMesh" in mesh && (mesh as { isMesh?: boolean }).isMesh) {
+          obj.castShadow = true
+          obj.receiveShadow = true
+          obj.frustumCulled = false
+        }
+      })
+
+      const mixer = new THREE.AnimationMixer(model)
+      const clips: Record<string, THREE.AnimationClip> = {}
+      const actions: Record<string, THREE.AnimationAction> = {}
+      for (const clip of gltf.animations) {
+        clips[clip.name] = clip
+        actions[clip.name] = mixer.clipAction(clip)
+      }
+
+      const startClipName = actions[entry.cfg.roleClip]
+        ? entry.cfg.roleClip
+        : actions[entry.cfg.defaultClip]
+          ? entry.cfg.defaultClip
+          : Object.keys(actions)[0]
+
+      const startAction = startClipName ? actions[startClipName] : null
+      if (startAction) {
+        startAction.play()
+        // Evaluate frame 0 first so bone.attach() binds at the exact rest pose
+        mixer.update(0)
+        model.updateMatrixWorld()
+      }
+
+      this.attachProps(entry, model)
+
+      // Offset loop phase randomly so NPCs never move in lockstep
+      if (startAction) {
+        const dur = startAction.getClip().duration || 2
+        startAction.time = Math.random() * dur
+        mixer.update(0)
+      }
+
+      if (entry.cfg.attachToBus && this.busObject) {
+        const [lx, ly, lz] = entry.cfg.busLocalPos ?? [0.72, 0.48, 1.95]
+        model.position.set(lx, ly, lz)
+        model.rotation.set(0, entry.cfg.yaw, 0)
+        this.busObject.add(model)
+      } else {
+        model.position.copy(entry.worldPos)
+        model.rotation.set(0, entry.facingYaw, 0)
+        this.scene.add(model)
+      }
+
+      entry.root = model
+      entry.mixer = mixer
+      entry.clips = clips
+      entry.actions = actions
+      entry.currentAction = startAction
+      entry.currentClipName = startClipName ?? "idle"
+      entry.headBone = model.getObjectByName("mixamorigHead") ?? null
+      entry.loaded = true
+    } catch (err) {
+      console.warn(`Failed to load NPC ${entry.cfg.id}:`, err)
+    } finally {
+      entry.loading = false
+    }
+  }
+
+  private attachProps(entry: NpcInstance, model: THREE.Group): void {
+    if (entry.propAttached) return
+    entry.propAttached = true
+
+    if (entry.cfg.prop === "counter") {
+      entry.counterMesh = createCounterProp()
+      this.placeCounter(entry)
+      this.scene.add(entry.counterMesh)
+      return
+    }
+
+    if (!entry.cfg.prop || !entry.cfg.propBone || !entry.cfg.propRestPos) return
+    const bone = model.getObjectByName(entry.cfg.propBone)
+    if (!bone) return
+
+    let prop: THREE.Group | null = null
+    if (entry.cfg.prop === "guitar") prop = createGuitarProp()
+    else if (entry.cfg.prop === "book") prop = createBookProp()
+    else if (entry.cfg.prop === "leash") prop = createLeashProp()
+    if (!prop) return
+
+    const [px, py, pz] = entry.cfg.propRestPos
+    prop.position.set(px, py, pz)
+    model.add(prop)
+    model.updateMatrixWorld()
+    bone.attach(prop)
+  }
+
+  private placeCounter(entry: NpcInstance): void {
+    if (!entry.counterMesh) return
+    // LOADING_NOTE.md: worktop 0.95 m high, near edge 0.36 m in front (+0.67 m to counter centre)
+    const dist = 0.67
+    const cx = entry.basePos.x + Math.sin(entry.cfg.yaw) * dist
+    const cz = entry.basePos.z + Math.cos(entry.cfg.yaw) * dist
+    entry.counterMesh.position.set(cx, entry.basePos.y, cz)
+    entry.counterMesh.rotation.y = entry.cfg.yaw
+  }
+
+  private playClip(entry: NpcInstance, clipName: string, fade = 0.3): void {
+    const next = entry.actions[clipName]
+    if (!next || next === entry.currentAction) return
+    next.reset().fadeIn(fade).play()
+    entry.currentAction?.fadeOut(fade)
+    entry.currentAction = next
+    entry.currentClipName = clipName
+  }
+
+  private updatePatrol(entry: NpcInstance, dt: number): void {
+    if (!entry.root) return
+    if (entry.patrolPause > 0) {
+      entry.patrolPause = Math.max(0, entry.patrolPause - dt)
+      this.playClip(entry, entry.cfg.roleClip, 0.35)
+      return
+    }
+
+    const target = entry.patrolPoints[entry.patrolIndex]
+    const dx = target.x - entry.worldPos.x
+    const dz = target.z - entry.worldPos.z
+    const dist = Math.hypot(dx, dz)
+
+    if (dist < 0.15) {
+      entry.patrolIndex = (entry.patrolIndex + 1) % entry.patrolPoints.length
+      entry.patrolPause = PATROL_PAUSE_SECONDS
+      this.playClip(entry, entry.cfg.roleClip, 0.35)
+      return
+    }
+
+    this.playClip(entry, "walk", 0.25)
+    const step = Math.min(dist, PATROL_SPEED * dt)
+    entry.worldPos.x += (dx / dist) * step
+    entry.worldPos.z += (dz / dist) * step
+
+    const targetYaw = Math.atan2(dx, dz)
+    const diff = Math.atan2(Math.sin(targetYaw - entry.facingYaw), Math.cos(targetYaw - entry.facingYaw))
+    entry.facingYaw += diff * (1 - Math.exp(-dt * 8))
+
+    entry.root.position.copy(entry.worldPos)
+    entry.root.rotation.y = entry.facingYaw
+  }
+
+  private updateHeadLook(
+    entry: NpcInstance,
+    dt: number,
+    heroX: number,
+    _heroY: number,
+    heroZ: number,
+    distHero: number,
+  ): void {
+    if (!entry.headBone || entry.cfg.attachToBus) return
+    let targetYaw = 0
+    if (distHero <= HEAD_LOOK_DISTANCE && distHero > 0.2) {
+      const worldAngle = Math.atan2(heroX - entry.worldPos.x, heroZ - entry.worldPos.z)
+      const rel = Math.atan2(
+        Math.sin(worldAngle - entry.facingYaw),
+        Math.cos(worldAngle - entry.facingYaw),
+      )
+      targetYaw = Math.max(-0.65, Math.min(0.65, rel))
+    }
+    entry.headYaw += (targetYaw - entry.headYaw) * (1 - Math.exp(-dt * 6))
+    entry.headBone.rotation.y = entry.headYaw
+  }
+}

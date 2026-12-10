@@ -1,0 +1,1985 @@
+import * as THREE from "three"
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js"
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js"
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js"
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js"
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js"
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js"
+import { CLUES, finalReveal, POSTERS } from "../content/config"
+import { dayById, DAYS } from "../content/days"
+import { scriptFor } from "../content/scripts"
+import type { Action, Dir, Pos, Save, Summary } from "../content/types"
+import { loadDogModel, loadHeroModel, loadWorldAssets, type RiggedDog, type RiggedHero } from "../world/assets"
+import { NpcManager, type NpcTalkHit } from "../npcs/manager"
+import { createDog, createGhost, createHero, createNpc, smoothMotion } from "../world/hero"
+import { AdaptivePixelRatio, loadQuality, nextQuality, storeQuality, type Quality } from "../world/quality"
+import { paintPoster, createScenery } from "../world/scenery"
+import { makeEnvironmentTexture } from "../world/textures"
+import {
+  busFloorY,
+  freeSpot,
+  SPOTS,
+  spotVisible,
+  yawFromFacing,
+  zoneAt,
+  type Spot,
+} from "../world/city"
+import { loadMute, playChime, playMotif, setMuted, setTune, unlockAudio } from "./audio"
+import { adventYear, birthdayAge, birthdayUnlocked, calendarBanner, isDoorUnlocked, isTodayDoor, readOverride, wantsRevealPreview, weekdayFor } from "./calendar"
+import { birthdayChoice, recordBirthday } from "./birthday"
+import { activeGuides, currentLead, displayName, enterDay, fill, guideMarkers, isJittery, newGame, questViews } from "./logic"
+import { pumpQueue } from "./runner"
+import {
+  approveMarks,
+  buyReward,
+  ensureBoard,
+  equipCosmetic,
+  exportSave,
+  hashPin,
+  importSave,
+  markDone,
+  openBox,
+  redeemVoucher,
+  rejectMarks,
+  restoreWrittenLists,
+  sameHash,
+  writeQuest,
+  writeReward,
+  type Reveal,
+} from "./board"
+import { boardHtml, checkedPending, importText, pinFields, rowFields, withExport, type BoardTab } from "./board-ui"
+import { controlFrom, isTyping, movementStrength } from "./input"
+import { cameraAxes, CONTROL_FEELS, easeVelocity, initialCameraDistance, loadControlFeel, nextControlFeel, shouldFollowCamera, storeControlFeel, type ControlFeel } from "./controls"
+import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, recordVisit, type HuntVisit } from "./hunt"
+import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
+import { loadSave, writeSave } from "./save"
+import { mount, type View, type WalkHud } from "./ui"
+
+const RADIUS = 0.32
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
+const smoothstep = (x: number, lo: number, hi: number): number => {
+  const t = Math.max(0, Math.min(1, (x - lo) / (hi - lo)))
+  return t * t * (3 - 2 * t)
+}
+
+const HERO_HOME_SPAWN = { x: 34.91, y: 0, z: -10.03, yaw: -1.291 }
+const DOG_HOME_SPAWN = { x: 36.2, z: -9.5, yaw: -1.291 }
+
+export function boot(root: HTMLElement): void {
+  const override = readOverride(location.search)
+  const revealOn = wantsRevealPreview(location.search)
+  const debug = new URLSearchParams(location.search).get("debug") === "1"
+  const shotParam = debug ? new URLSearchParams(location.search).get("shot") : null
+  let save = loadSave()
+  if (save) {
+    if (!save.outfits) save.outfits = ["casual"]
+    if (!save.outfits.includes("casual")) save.outfits.unshift("casual")
+    if (!save.outfits.includes(save.outfit)) save.outfit = "casual"
+    ensureBoard(save)
+    save.hunt = normalizeHunt(save.hunt)
+    if (!save.flags.world3d || !save.flags.victoriaMap) {
+      save.flags.world3d = true
+      save.flags.victoriaMap = true
+      save.pos = { map: "chinatown", x: HERO_HOME_SPAWN.x, y: HERO_HOME_SPAWN.z, facing: "left", yaw: HERO_HOME_SPAWN.yaw }
+      save.memory = {}
+      save.dog = { x: DOG_HOME_SPAWN.x, y: DOG_HOME_SPAWN.z, facing: "left" }
+      writeSave(save)
+    }
+  }
+  let muted = loadMute()
+  let screen: View["screen"] = "title"
+  let confirmReset = false
+  let note: string | null = null
+  let summary: Summary | null = null
+  let journalOpen = false
+  let journalTab: "quests" | "clues" | "notes" = "quests"
+  let boardOpen = false
+  let huntNote: string | null = null
+  let huntReady: { id: string; method: HuntVisit["method"] } | null = null
+  let huntChecking = false
+  let huntRequest = 0
+  let partySession: PartySession | null = loadParty()
+  let partyInviteCode = inviteCodeFromSearch(location.search)
+  let partyState: PartyState | null = null
+  let partyBusy = false
+  let partyNote: string | null = null
+  let boardTab: BoardTab = "quests"
+  let parentAuthed = false
+  let boardNote: string | null = null
+  let reveal: Reveal | null = null
+  let redeemAfter: string | null = null
+  let quality: Quality = loadQuality()
+  let furOn = true
+  const adaptivePixels = new AdaptivePixelRatio()
+  let controlFeel: ControlFeel = loadControlFeel()
+  let suppressLook = false
+  let queue: Action[] = []
+  type Bubble = { kind: "say" | "choice"; speaker?: string; text: string; token: number; choices?: { label: string; actions: Action[] }[] }
+  let bubble: Bubble | null = null
+  let token = 0
+  let toasts: { text: string; until: number }[] = []
+  let soonDay = 4
+  const keys = new Set<string>()
+  let joyX = 0
+  let joyY = 0
+  let walkX = 0
+  let walkZ = 0
+  let px = HERO_HOME_SPAWN.x
+  let py = HERO_HOME_SPAWN.y
+  let pz = HERO_HOME_SPAWN.z
+  let yaw = HERO_HOME_SPAWN.yaw
+  let cameraYaw = HERO_HOME_SPAWN.yaw
+  const cameraLook = new THREE.Vector3()
+  let dogX = DOG_HOME_SPAWN.x
+  let dogY = 0
+  let dogZ = DOG_HOME_SPAWN.z
+  let dogYaw = DOG_HOME_SPAWN.yaw
+  let camExtra = 0
+  let camDist = initialCameraDistance(window.innerWidth)
+  let zoomCustomized = false
+  let dragging = false
+  let dragPointerX = 0
+  let dragUntil = 0
+  const inside = new Set<string>()
+  // Preview overrides for screenshots: ?clock=20.5&rain=1 (clock range 7.6..21.5)
+  const previewParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : null
+  const clockParam = Number(previewParams?.get("clock") ?? Number.NaN)
+  let clock = Number.isFinite(clockParam) && clockParam >= 7.6 && clockParam <= 21.5 ? clockParam : 15.4
+  let rainOn = previewParams?.get("rain") === "1"
+  let rainBlend = rainOn ? 1 : 0
+  let lastRainApplied = Number.NaN
+  let nightW = 0
+  let duskW = 0
+  let lampBudget = 4
+  let lampAssignAt = 0
+  let lastClockApplied = Number.NaN
+  let ghostFade = 1
+  let outfitId = "casual"
+  let lastZoneId = ""
+  let tiredNoted = false
+
+  const loader = document.createElement("div")
+  loader.id = "loading"
+  loader.innerHTML = `<p class="eyebrow">Victoria · December</p><h1>Lantern Days</h1><p>Lighting the harbour…</p>`
+  document.body.appendChild(loader)
+
+  const ui = mount(root, {
+    begin: (name, dog) => {
+      unlockAudio()
+      save = newGame(name, dog)
+      save.flags.world3d = true
+      confirmReset = false
+      writeSave(save)
+      screen = "calendar"
+      sync()
+    },
+    continueGame: () => {
+      unlockAudio()
+      screen = "calendar"
+      sync()
+    },
+    askReset: () => {
+      confirmReset = true
+      sync()
+    },
+    cancelReset: () => {
+      confirmReset = false
+      sync()
+    },
+    openDay: (day) => openDay(day),
+    resume: () => {
+      if (save?.activeDay) openDay(save.activeDay)
+    },
+    backToCalendar: () => {
+      huntRequest++
+      huntChecking = false
+      huntReady = null
+      queue = []
+      bubble = null
+      journalOpen = false
+      boardOpen = false
+      parentAuthed = false
+      remember()
+      writeSave(save!)
+      screen = "calendar"
+      sync()
+    },
+    interact: () => interact(),
+    advance: () => {
+      if (bubble?.kind === "say") {
+        bubble = null
+        pump()
+      }
+    },
+    choose: (index) => {
+      if (bubble?.kind !== "choice" || !bubble.choices) return
+      const option = bubble.choices[index]
+      bubble = null
+      playChime("choice")
+      if (option) queue.unshift(...option.actions)
+      pump()
+    },
+    journal: (open) => {
+      journalOpen = open
+      keys.clear()
+      sync()
+      if (!open) focusGame()
+    },
+    journalTab: (tab) => {
+      journalTab = tab
+      sync()
+    },
+    mute: () => {
+      muted = !muted
+      setMuted(muted)
+      if (!muted) unlockAudio()
+      sync()
+    },
+    quality: () => {
+      quality = nextQuality(quality)
+      adaptivePixels.reset()
+      storeQuality(quality)
+      applyGraphics()
+      pushToast(quality === "low" ? "Graphics: Low" : quality === "medium" ? "Graphics: Medium" : "Graphics: High")
+      sync()
+    },
+    fur: () => {
+      furOn = !furOn
+      pushToast(furOn ? "Dog fur: On" : "Dog fur: Off")
+      sync()
+    },
+    rain: () => {
+      rainOn = !rainOn
+      pushToast(rainOn ? "Rain rolling in" : "Skies clearing")
+      sync()
+    },
+    controls: () => {
+      controlFeel = nextControlFeel(controlFeel)
+      storeControlFeel(controlFeel)
+      pushToast(`Controls: ${CONTROL_FEELS[controlFeel].label}`)
+      sync()
+    },
+    hunt: (action, id, answer) => {
+      if (!save) return
+      if (action === "open") {
+        huntNote = null
+        huntReady = null
+        screen = "hunt"
+        sync()
+        if (partySession) void refreshParty()
+        return
+      }
+      if (screen !== "hunt" || !huntUnlocked(save.completedDays, new Date(), override.mode === "all" || (override.mode === "day" && override.day >= 25))) return
+      const stop = nextHuntStop(save.hunt)
+      if (!stop || stop.id !== id) return
+      if (action === "self") {
+        huntRequest++
+        huntChecking = false
+        huntReady = { id: stop.id, method: "self" }
+        huntNote = "Self check-in selected. Answer the place question to continue."
+        sync()
+        return
+      }
+      if (action === "answer") {
+        if (huntReady?.id !== stop.id || answer === undefined) return
+        if (answer !== stop.correct) {
+          huntNote = "Take another look at the place and try again."
+          sync()
+          return
+        }
+        if (recordVisit(save.hunt, stop.id, huntReady.method, Date.now())) {
+          huntNote = `${stop.name} added to your hunt journal.`
+          huntReady = null
+          persist()
+          sync()
+          const visit = save.hunt.visits.at(-1)
+          if (partySession && visit) void pushPartyVisit(visit)
+        }
+        return
+      }
+      if (action !== "check" || huntChecking) return
+      if (!navigator.geolocation || !window.isSecureContext) {
+        huntNote = "Location needs a secure web page. You can still use a self check-in from this file."
+        sync()
+        return
+      }
+      huntChecking = true
+      huntNote = "Checking your location once…"
+      const request = ++huntRequest
+      sync()
+      navigator.geolocation.getCurrentPosition((position) => {
+        if (request !== huntRequest || screen !== "hunt" || !save || nextHuntStop(save.hunt)?.id !== stop.id) return
+        huntChecking = false
+        const result = nearStop(stop, position.coords.latitude, position.coords.longitude, position.coords.accuracy)
+        if (result.ok) {
+          huntReady = { id: stop.id, method: "location" }
+          huntNote = "You're close enough. Answer the place question to continue."
+        } else if (position.coords.accuracy > 50) {
+          huntNote = "The phone's location is too imprecise right now. Try again outside, or use a self check-in."
+        } else {
+          huntNote = `You're about ${Math.round(result.distance)} metres away. Visit the public stop before checking in.`
+        }
+        sync()
+      }, () => {
+        if (request !== huntRequest || screen !== "hunt") return
+        huntChecking = false
+        huntNote = "Location was unavailable. You can retry or use a self check-in."
+        sync()
+      }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 12000 })
+    },
+    party: (action, code) => { void onParty(action, code) },
+    birthday: (choice) => {
+      if (!save || !birthdayUnlocked(new Date(), override)) return
+      if (!choice) {
+        screen = "birthday"
+        sync()
+        return
+      }
+      if (screen !== "birthday" || !recordBirthday(save, choice, birthdayAge(new Date()))) return
+      writeSave(save)
+      sync()
+    },
+    board: (action, source) => {
+      void onBoard(action, source)
+    },
+  })
+
+  const canvas = root.querySelector("canvas")!
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.12
+  renderer.shadowMap.enabled = quality !== "low"
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  const scene = new THREE.Scene()
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 3000)
+  const hemi = new THREE.HemisphereLight("#dce8f5", "#7a7266", 1.05)
+  const sun = new THREE.DirectionalLight("#fff3df", 0.92)
+  sun.position.set(22, 18, 14)
+  sun.castShadow = quality !== "low"
+  sun.shadow.autoUpdate = quality !== "low"
+  sun.shadow.needsUpdate = quality !== "low"
+  sun.shadow.mapSize.set(quality === "high" ? 4096 : 2048, quality === "high" ? 4096 : 2048)
+  sun.shadow.bias = -0.0003
+  sun.shadow.normalBias = 0.025
+  sun.shadow.radius = 2.2
+  sun.shadow.camera.near = 2
+  sun.shadow.camera.far = 76
+  sun.shadow.camera.left = -26
+  sun.shadow.camera.right = 26
+  sun.shadow.camera.top = 26
+  sun.shadow.camera.bottom = -26
+  scene.add(hemi, sun, sun.target)
+  scene.environment = makeEnvironmentTexture()
+  scene.environmentIntensity = quality === "low" ? 0.45 : 1.2
+  const scenery = createScenery()
+  scene.add(scenery.group)
+  const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+  const composer = new EffectComposer(renderer, composerTarget)
+  composer.addPass(new RenderPass(scene, camera))
+  const gtaoPass = new GTAOPass(scene, camera, 1, 1)
+  gtaoPass.output = GTAOPass.OUTPUT.Default
+  gtaoPass.blendIntensity = 0.78
+  gtaoPass.updateGtaoMaterial({ radius: 0.68, distanceExponent: 1.4, thickness: 1.4, scale: 1.0, samples: 16 })
+  gtaoPass.enabled = quality !== "low"
+  composer.addPass(gtaoPass)
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.45, 0.86)
+  composer.addPass(bloom)
+  const filmicPass = new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null },
+      uVignette: { value: 0.24 },
+      uContrast: { value: 1.06 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D tDiffuse;
+      uniform float uVignette;
+      uniform float uContrast;
+      varying vec2 vUv;
+      void main() {
+        vec4 tex = texture2D(tDiffuse, vUv);
+        vec3 col = (tex.rgb - 0.5) * uContrast + 0.5;
+        vec2 centered = vUv - 0.5;
+        float vig = 1.0 - dot(centered, centered) * uVignette;
+        gl_FragColor = vec4(clamp(col * vig, 0.0, 1.0), tex.a);
+      }
+    `,
+  })
+  filmicPass.enabled = quality !== "low"
+  composer.addPass(filmicPass)
+  composer.addPass(new OutputPass())
+  // Pooled warm lamp PointLights (max 2 shadow-casting) + downward awning SpotLights + player rim light.
+  const lampGlows = scenery.glows.filter((g) => g.kind !== "awning")
+  const awningGlows = scenery.glows.filter((g) => g.kind === "awning")
+  const lanterns = Array.from({ length: 6 }, (_, index) => {
+    const light = new THREE.PointLight("#ffa65c", 0, 13, 1.8)
+    light.castShadow = quality !== "low" && index < 2
+    light.shadow.mapSize.set(256, 256)
+    light.shadow.bias = -0.004
+    light.visible = false
+    scene.add(light)
+    return light
+  })
+  const awningSpots = Array.from({ length: 4 }, () => {
+    const spot = new THREE.SpotLight("#ff9c48", 0, 12, Math.PI / 3.1, 0.68, 1.8)
+    spot.visible = false
+    scene.add(spot, spot.target)
+    return spot
+  })
+  const rimLight = new THREE.DirectionalLight("#94baee", 0)
+  scene.add(rimLight, rimLight.target)
+  const blobCanvas = document.createElement("canvas")
+  blobCanvas.width = 64
+  blobCanvas.height = 64
+  const blobCtx = blobCanvas.getContext("2d")
+  if (blobCtx) {
+    const g = blobCtx.createRadialGradient(32, 32, 4, 32, 32, 30)
+    g.addColorStop(0, "rgba(18, 14, 10, 0.85)")
+    g.addColorStop(0.55, "rgba(18, 14, 10, 0.35)")
+    g.addColorStop(1, "rgba(18, 14, 10, 0)")
+    blobCtx.fillStyle = g
+    blobCtx.fillRect(0, 0, 64, 64)
+  }
+  const blobTex = new THREE.CanvasTexture(blobCanvas)
+  const blobMat = new THREE.MeshBasicMaterial({
+    map: blobTex,
+    transparent: true,
+    opacity: quality === "low" ? 0.55 : 0.32,
+    depthWrite: false,
+  })
+  const heroBlob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18), blobMat)
+  const dogBlob = new THREE.Mesh(new THREE.CircleGeometry(0.24, 14), blobMat)
+  heroBlob.rotation.x = -Math.PI / 2
+  dogBlob.rotation.x = -Math.PI / 2
+  heroBlob.position.y = 0.056
+  dogBlob.position.y = 0.056
+  scene.add(heroBlob, dogBlob)
+  const hero = createHero()
+  const dog = createDog()
+  const ghost = createGhost()
+  scene.add(hero.group, dog.group, ghost)
+  let riggedHero: RiggedHero | null = null
+  let riggedDog: RiggedDog | null = null
+  let dogFollowing = false
+  const npcsManager = new NpcManager(scene)
+  const worldAssets = loadWorldAssets({
+    renderer,
+    scene,
+    scenery,
+    onBusLoaded: (bus) => npcsManager.setBus(bus),
+    onMapDataLoaded: (data) => {
+      npcsManager.setLandmarks(data.landmarks)
+      if (shotParam === "npc_talk") {
+        px = 23.6
+        py = 0
+        pz = -10.5
+        yaw = -Math.PI / 2
+        cameraYaw = -Math.PI / 2
+        camDist = 4.2
+        dogX = 24.8
+        dogZ = -10.0
+        dogYaw = -Math.PI / 2
+        return
+      }
+      if (shotParam === "gate") {
+        px = 14
+        py = 0
+        pz = -2
+        yaw = -Math.PI / 2
+        cameraYaw = -Math.PI / 2
+        dogX = 15.2
+        dogZ = -1.5
+        dogYaw = -Math.PI / 2
+        return
+      }
+      if (shotParam === "bus") {
+        worldAssets.snapBusToStart()
+        px = 224.2
+        py = 0
+        pz = 165.0
+        yaw = -0.32
+        cameraYaw = -0.32
+        camDist = 6.0
+        dogX = 225.4
+        dogZ = 165.4
+        dogYaw = -0.32
+        return
+      }
+      const home = data.spawn_points.find((s) => s.id === "hero_home_chinatown")
+      if (home && Math.hypot(px - HERO_HOME_SPAWN.x, pz - HERO_HOME_SPAWN.z) < 0.5) {
+        px = home.pos[0]
+        py = home.pos[1]
+        pz = home.pos[2]
+        yaw = home.yaw ?? HERO_HOME_SPAWN.yaw
+        cameraYaw = yaw
+        dogX = px + 1.3
+        dogZ = pz + 0.5
+        dogYaw = yaw
+      }
+    },
+  })
+  if (debug) {
+    ;(window as unknown as { __VICTORIA_DEBUG?: unknown }).__VICTORIA_DEBUG = {
+      setPose(x: number, y: number, z: number, nextYaw: number, nextCamYaw?: number, nextCamDist?: number) {
+        walkX = 0
+        walkZ = 0
+        px = x
+        py = y
+        pz = z
+        yaw = nextYaw
+        cameraYaw = nextCamYaw ?? nextYaw
+        camExtra = 0
+        if (typeof nextCamDist === "number") camDist = nextCamDist
+        dogX = x + 1.3
+        dogY = y
+        dogZ = z + 0.5
+        dogYaw = nextYaw
+        hero.group.position.set(px, py, pz)
+        hero.group.rotation.y = yaw
+        dog.group.position.set(dogX, dogY, dogZ)
+        dog.group.rotation.y = dogYaw
+      },
+      snapBusToStart: () => worldAssets.snapBusToStart(),
+      getBusState: () => worldAssets.getBusState(),
+      getHeroPose: () => ({ x: px, y: py, z: pz, yaw }),
+      getNpcStats: () => npcsManager.getStats(),
+    }
+  }
+  void loadHeroModel().then((loaded) => {
+    if (!loaded) return
+    for (const child of hero.group.children) child.visible = false
+    hero.group.add(loaded.model)
+    riggedHero = loaded
+  })
+  void loadDogModel().then((loaded) => {
+    if (!loaded) return
+    for (const child of dog.group.children) child.visible = false
+    dog.group.add(loaded.model)
+    riggedDog = loaded
+  })
+  hero.group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = true
+      obj.receiveShadow = true
+    }
+  })
+  dog.group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = true
+      obj.receiveShadow = true
+    }
+  })
+  const npcs = new Map<string, THREE.Group>()
+  for (const spot of SPOTS) {
+    if (!spot.who) continue
+    const npc = createNpc(spot.who)
+    npc.traverse((obj) => {
+      obj.castShadow = true
+      obj.receiveShadow = true
+    })
+    npc.position.set(spot.x, spot.id === "bus_driver" ? 0.32 : 0, spot.z)
+    scene.add(npc)
+    npcs.set(spot.id, npc)
+  }
+  const marker = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.22, 0),
+    new THREE.MeshBasicMaterial({ color: "#f0d78a" }),
+  )
+  scene.add(marker)
+  const rainGeo = new THREE.BufferGeometry()
+  const rainCount = quality === "high" ? 520 : quality === "medium" ? 360 : 200
+  const rainPos = new Float32Array(rainCount * 3)
+  for (let i = 0; i < rainCount; i++) {
+    rainPos[i * 3] = (Math.random() - 0.5) * 28
+    rainPos[i * 3 + 1] = Math.random() * 14
+    rainPos[i * 3 + 2] = (Math.random() - 0.5) * 28
+  }
+  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3))
+  const rainMat = new THREE.PointsMaterial({ color: "#cfdceb", size: 0.045, transparent: true, opacity: 0, depthWrite: false })
+  const rain = new THREE.Points(rainGeo, rainMat)
+  rain.visible = false
+  scene.add(rain)
+  function layout(): void {
+    const fine = matchMedia("(pointer: fine) and (min-width: 900px)").matches
+    document.body.classList.toggle("desktop", fine)
+    const rect = canvas.parentElement!.getBoundingClientRect()
+    const w = Math.max(1, rect.width)
+    const h = Math.max(1, rect.height)
+    if (!zoomCustomized) camDist = Math.min(4.6, initialCameraDistance(w))
+    const ratio = Math.min(window.devicePixelRatio || 1, adaptivePixels.cap(quality))
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(w, h, false)
+    composer.setPixelRatio(ratio)
+    composer.setSize(w, h)
+    camera.aspect = w / Math.max(1, h)
+    camera.updateProjectionMatrix()
+  }
+
+  function applyGraphics(): void {
+    renderer.shadowMap.enabled = quality !== "low"
+    sun.castShadow = quality !== "low"
+    sun.shadow.autoUpdate = quality !== "low"
+    sun.shadow.needsUpdate = quality !== "low"
+    blobMat.opacity = quality === "low" ? 0.55 : 0.32
+    const size = quality === "high" ? 4096 : 2048
+    sun.shadow.mapSize.set(size, size)
+    gtaoPass.enabled = quality !== "low"
+    filmicPass.enabled = quality !== "low"
+    bloom.enabled = quality !== "low"
+    lampBudget = quality === "low" ? 2 : quality === "medium" ? 4 : 6
+    lanterns.forEach((light, index) => {
+      light.castShadow = quality !== "low" && index < 2
+    })
+    lampAssignAt = 0
+    lastClockApplied = Number.NaN
+    applyClock()
+    layout()
+  }
+
+  function remember(): void {
+    if (!save?.activeDay) return
+    const zone = zoneAt(px, pz)
+    const pos: Pos = { map: zone.id, x: px, y: pz, facing: facingFromYaw(yaw), yaw }
+    save.pos = pos
+    save.memory[String(save.activeDay)] = pos
+    save.dog = { x: dogX, y: dogZ, facing: "down" }
+  }
+
+  function place(pos: Pos): void {
+    walkX = 0
+    walkZ = 0
+    if (shotParam === "npc_talk") {
+      px = 23.6
+      py = 0
+      pz = -10.5
+      yaw = -Math.PI / 2
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.2, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "gate") {
+      px = 14
+      py = 0
+      pz = -2
+      yaw = -Math.PI / 2
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 5.5
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "bus") {
+      worldAssets.snapBusToStart()
+      px = 224.2
+      py = 0
+      pz = 165.0
+      yaw = -0.32
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 6.0
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 6.0, py + 2.35, pz + Math.cos(behind) * 6.0)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    const spawnPos =
+      pos.map === "apartment"
+        ? { map: "chinatown", x: HERO_HOME_SPAWN.x, y: HERO_HOME_SPAWN.z, facing: "left" as Dir, yaw: HERO_HOME_SPAWN.yaw }
+        : pos
+    const slid = worldAssets.victoriaWorld.slide(spawnPos.x, spawnPos.y, 0, 0, RADIUS)
+    px = slid.x
+    pz = slid.z
+    py = slid.y
+    yaw = spawnPos.yaw ?? yawFromFacing(spawnPos.facing)
+    cameraYaw = yaw
+    camExtra = 0
+    hero.group.position.set(px, py, pz)
+    hero.group.rotation.y = yaw
+    const behind = yaw + Math.PI
+    let safe = 1.2
+    const initialCameraLimit = 4.2
+    for (let d = 1.2; d <= initialCameraLimit; d += 0.35) {
+      const tx = px + Math.sin(behind) * d
+      const tz = pz + Math.cos(behind) * d
+      if (worldAssets.victoriaWorld.blocked(tx, tz, 0.28)) break
+      safe = d
+    }
+    camera.position.set(px + Math.sin(behind) * safe, py + 2.35, pz + Math.cos(behind) * safe)
+    cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+    const occupied = new Set<string>()
+    for (const spot of SPOTS) {
+      if (Math.hypot(spot.x - px, spot.z - pz) < spot.radius) occupied.add(spot.id)
+    }
+    inside.clear()
+    for (const id of occupied) inside.add(id)
+    if (Math.hypot(px - dogX, pz - dogZ) > 8) {
+      const nearDog = freeSpot(px - Math.sin(yaw) * 1.15, pz - Math.cos(yaw) * 1.15, 0.24)
+      dogX = nearDog.x
+      dogZ = nearDog.z
+      dogY = busFloorY(dogX, dogZ, py)
+      dogYaw = yaw
+      dog.group.position.set(dogX, dogY, dogZ)
+      dog.group.rotation.y = dogYaw
+    }
+  }
+
+  function persist(): void {
+    if (!save) return
+    remember()
+    writeSave(save)
+  }
+
+  function openBoard(tab: BoardTab): void {
+    boardOpen = true
+    boardTab = tab
+    journalOpen = false
+    sync()
+  }
+
+  async function onBoard(action: string, source: HTMLElement): Promise<void> {
+    if (!save) return
+    const board = ensureBoard(save)
+    const now = new Date()
+    if (action === "open") {
+      openBoard("quests")
+      return
+    }
+    if (action === "parent") {
+      openBoard("parent")
+      return
+    }
+    if (action === "close") {
+      boardOpen = false
+      parentAuthed = false
+      reveal = null
+      boardNote = null
+      keys.clear()
+      sync()
+      focusGame()
+      return
+    }
+    if (action === "tab") {
+      const tab = source.dataset.tab
+      if (tab === "quests" || tab === "shop" || tab === "bag" || tab === "parent") boardTab = tab
+      sync()
+      return
+    }
+    if (action === "close-reveal") {
+      reveal = null
+      sync()
+      return
+    }
+    if (action === "mark") {
+      const result = markDone(board, source.dataset.id ?? "", now)
+      boardNote = result.message
+      persist()
+      sync()
+      return
+    }
+    if (action === "set-pin") {
+      const fields = pinFields(source)
+      if (!/^\d{4}$/.test(fields.pin) || fields.pin !== fields.pin2) {
+        boardNote = "Use the same 4 digits twice."
+        sync()
+        return
+      }
+      board.pinHash = await hashPin(fields.pin)
+      parentAuthed = true
+      board.log.push({ at: now.getTime(), text: "PIN set." })
+      boardNote = "PIN set. It is stored as a hash."
+      persist()
+      sync()
+      return
+    }
+    if (action === "enter-pin") {
+      const fields = pinFields(source)
+      if (!/^\d{4}$/.test(fields.pin) || !board.pinHash || !sameHash(board.pinHash, await hashPin(fields.pin))) {
+        boardNote = "That PIN doesn't match."
+        sync()
+        return
+      }
+      parentAuthed = true
+      boardNote = "Parent mode is open on this phone."
+      if (redeemAfter) {
+        const result = redeemVoucher(board, redeemAfter, now.getTime())
+        redeemAfter = null
+        boardNote = result.message
+        boardTab = "bag"
+      }
+      persist()
+      sync()
+      return
+    }
+    if (action === "forgot") {
+      const fields = pinFields(source)
+      if (fields.reset.toLowerCase() !== "lantern") {
+        boardNote = "That isn't the reset word."
+        sync()
+        return
+      }
+      board.pinHash = null
+      parentAuthed = false
+      board.log.push({ at: now.getTime(), text: "PIN cleared from this device." })
+      boardNote = "PIN cleared. Set a new one."
+      persist()
+      sync()
+      return
+    }
+    if (!parentAuthed && (action === "approve" || action === "reject" || action === "change-pin" || action.startsWith("save-") || action.startsWith("delete-") || action.startsWith("add-") || action === "restore" || action === "import")) {
+      boardTab = "parent"
+      boardNote = "A parent PIN opens this."
+      sync()
+      return
+    }
+    if (action === "approve" || action === "reject") {
+      const ids = checkedPending(source)
+      if (!ids.length) {
+        boardNote = "Check at least one chore."
+        sync()
+        return
+      }
+      if (action === "approve") {
+        const paid = approveMarks(board, ids, now)
+        boardNote = paid.count ? `Approved ${paid.count}. Lantern Tokens +${paid.tokens}.` : "Nothing was waiting."
+        if (paid.count) pushToast(`Lantern Tokens +${paid.tokens} · XP +${paid.xp}`)
+      } else {
+        const count = rejectMarks(board, ids, now)
+        boardNote = count ? `Sent ${count} back.` : "Nothing was waiting."
+      }
+      persist()
+      sync()
+      return
+    }
+    if (action === "open-box") {
+      const result = openBox(save, source.dataset.id ?? "", Math.random, Date.now())
+      if (!result.ok) boardNote = result.message
+      else {
+        reveal = result.reveal
+        boardNote = null
+        if (!riggedHero) hero.setOutfit(save.outfit)
+      }
+      persist()
+      sync()
+      return
+    }
+    if (action === "buy") {
+      const result = buyReward(board, source.dataset.id ?? "", Date.now())
+      boardNote = result.message
+      persist()
+      sync()
+      return
+    }
+    if (action === "redeem") {
+      if (!parentAuthed) {
+        redeemAfter = source.dataset.id ?? null
+        boardTab = "parent"
+        boardNote = "A parent enters the PIN, then this voucher is redeemed."
+        sync()
+        return
+      }
+      const result = redeemVoucher(board, source.dataset.id ?? "", Date.now())
+      boardNote = result.message
+      persist()
+      sync()
+      return
+    }
+    if (action === "equip") {
+      boardNote = equipCosmetic(save, source.dataset.id ?? "")
+      if (!riggedHero) hero.setOutfit(save.outfit)
+      persist()
+      sync()
+      return
+    }
+    if (action === "save-quest" || action === "add-quest") {
+      const fields = rowFields(source)
+      const id = action === "add-quest" ? `q-${Date.now()}` : fields.id
+      const error = writeQuest(board, { id, name: fields.name, description: fields.description, tokens: fields.tokens, xp: fields.xp, frequency: fields.frequency })
+      boardNote = error ?? "Quest saved."
+      if (!error) board.log.push({ at: now.getTime(), text: "Quest list edited." })
+      persist()
+      sync()
+      return
+    }
+    if (action === "delete-quest") {
+      const id = rowFields(source).id
+      board.quests = board.quests.filter((quest) => quest.id !== id)
+      boardNote = "Quest removed."
+      persist()
+      sync()
+      return
+    }
+    if (action === "save-reward" || action === "add-reward") {
+      const fields = rowFields(source)
+      const id = action === "add-reward" ? `r-${Date.now()}` : fields.id
+      const error = writeReward(board, { id, name: fields.name, detail: fields.description, price: fields.price })
+      boardNote = error ?? "Reward saved."
+      persist()
+      sync()
+      return
+    }
+    if (action === "delete-reward") {
+      const id = rowFields(source).id
+      board.rewards = board.rewards.filter((reward) => reward.id !== id)
+      boardNote = "Reward removed."
+      persist()
+      sync()
+      return
+    }
+    if (action === "restore") {
+      restoreWrittenLists(board, now.getTime())
+      boardNote = "Restored the list from the file."
+      persist()
+      sync()
+      return
+    }
+    if (action === "change-pin") {
+      const fields = pinFields(source)
+      if (!board.pinHash || !/^\d{4}$/.test(fields.current) || !sameHash(board.pinHash, await hashPin(fields.current)) || !/^\d{4}$/.test(fields.pin)) {
+        boardNote = "Current PIN must match, and the new one is 4 digits."
+        sync()
+        return
+      }
+      board.pinHash = await hashPin(fields.pin)
+      board.log.push({ at: now.getTime(), text: "PIN changed." })
+      boardNote = "PIN changed."
+      persist()
+      sync()
+      return
+    }
+    if (action === "import") {
+      const next = importSave(importText(source))
+      if (!next) {
+        boardNote = "That code didn't read as a Lantern Days save."
+        sync()
+        return
+      }
+      next.board.log.push({ at: now.getTime(), text: "Save imported." })
+      save = next
+      writeSave(save)
+      if (save.pos) place(save.pos)
+      dogX = save.dog.x
+      dogZ = save.dog.y
+      if (!riggedHero) hero.setOutfit(save.outfit)
+      boardNote = "Save imported."
+      parentAuthed = false
+      sync()
+    }
+  }
+
+  const partySynced = new Set<string>()
+
+  function partyError(error: unknown): string {
+    if (error instanceof SyntaxError || error instanceof TypeError) return "Shared rooms need the family room server. The solo hunt still works here."
+    return error instanceof Error ? error.message : "The family room is unavailable."
+  }
+
+  async function pushPartyVisit(visit: HuntVisit): Promise<void> {
+    const session = partySession
+    if (!session || partySynced.has(visit.id)) return
+    try {
+      const state = await partyVisit(session, visit)
+      if (partySession !== session) return
+      partySynced.add(visit.id)
+      partyState = state
+      partyNote = null
+      if (screen === "hunt") sync()
+    } catch (error) {
+      if (partySession !== session) return
+      partyNote = partyError(error)
+      if (screen === "hunt") sync()
+    }
+  }
+
+  async function syncPartyVisits(): Promise<void> {
+    if (!save || !partySession) return
+    for (const visit of save.hunt.visits) {
+      if (partySession && !partySynced.has(visit.id)) await pushPartyVisit(visit)
+    }
+  }
+
+  async function refreshParty(): Promise<void> {
+    const session = partySession
+    if (!session || partyBusy) return
+    try {
+      const state = await readPartyState(session)
+      if (partySession !== session) return
+      const changed = JSON.stringify(state) !== JSON.stringify(partyState) || partyNote !== null
+      partyState = state
+      partyNote = null
+      if (changed && screen === "hunt") sync()
+      await syncPartyVisits()
+    } catch (error) {
+      if (partySession !== session) return
+      const message = partyError(error)
+      if (partyNote !== message) {
+        partyNote = message
+        if (screen === "hunt") sync()
+      }
+    }
+  }
+
+  async function onParty(action: "create" | "join" | "leave" | "copy", code?: string): Promise<void> {
+    if (!save || screen !== "hunt") return
+    if (action === "copy") {
+      const invite = partySession ? shareableInviteUrl(location.href, partySession.code) : null
+      const value = invite ?? partySession?.code
+      try {
+        if (!value) throw new Error("No room to share.")
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value)
+        else {
+          const field = document.createElement("textarea")
+          field.value = value
+          field.style.position = "fixed"
+          field.style.opacity = "0"
+          document.body.appendChild(field)
+          field.select()
+          const copied = document.execCommand("copy")
+          field.remove()
+          if (!copied) throw new Error("Copy unavailable.")
+        }
+        partyNote = invite ? "Invite link copied. Guests join with their own name." : "Room code copied. Open the game using the MacBook's LAN address before sharing a link."
+      } catch { partyNote = invite ? "Select the invite link to copy it." : "Select the room code to copy it." }
+      sync()
+      return
+    }
+    if (action === "leave") {
+      const session = partySession
+      partySession = null
+      partyState = null
+      partySynced.clear()
+      partyNote = "You left the family room. Your own hunt progress is still saved."
+      storeParty(null)
+      sync()
+      if (session) try { await leaveParty(session) } catch { /* room may already be gone */ }
+      return
+    }
+    if (partyBusy || partySession) return
+    if (action === "join") partyInviteCode = (code ?? "").trim().toUpperCase()
+    if (action === "join" && !/^[A-HJ-NP-Z2-9]{8}$/.test(partyInviteCode ?? "")) {
+      partyNote = "Enter the host's eight-character room code."
+      sync()
+      return
+    }
+    partyBusy = true
+    partyNote = action === "create" ? "Creating a family room…" : "Joining the family room…"
+    sync()
+    try {
+      const result = action === "create" ? await createParty(displayName(save)) : await joinParty(partyInviteCode ?? "", displayName(save))
+      partySession = result.session
+      partyState = result.state
+      partySynced.clear()
+      storeParty(result.session)
+      partyNote = shareableInviteUrl(location.href, result.session.code)
+        ? "Room connected. Share the invite link with your group."
+        : "Room connected. Open the game using the MacBook's LAN address to share a link."
+      await syncPartyVisits()
+    } catch (error) {
+      partyNote = partyError(error)
+    } finally {
+      partyBusy = false
+      if (screen === "hunt") sync()
+    }
+  }
+
+  window.setInterval(() => { if (screen === "hunt" && partySession) void refreshParty() }, 5000)
+
+  function pushToast(text: string): void {
+    toasts.push({ text, until: performance.now() + 2400 })
+    if (toasts.length > 3) toasts.shift()
+  }
+
+  function freezeInput(): void {
+    keys.clear()
+    joyX = 0
+    joyY = 0
+    walkX = 0
+    walkZ = 0
+  }
+
+  function run(actions: Action[]): void {
+    queue.push(...actions)
+    pump()
+  }
+
+  function pump(): void {
+    if (!save) return
+    const had13 = !!save.objectives["d13.piano"]
+    const had19 = !!save.objectives["d19.piano"]
+    const had22 = !!save.objectives["d22.piano"]
+    const had24 = !!save.objectives["d24.song"]
+    let pendingEnd: Summary | null = null
+    const outcome = pumpQueue(save, queue, {
+      onToast: (toast) => {
+        pushToast(toast)
+        if (toast.startsWith("Clue — ")) playChime("clue")
+        else if (toast.startsWith("Complete: ")) playChime("quest")
+      },
+      onFx: (fx) => {
+        if (fx === "fadeGhost") ghostFade = 0.99
+        else if (fx === "hearts") {
+          ui.hearts()
+          playChime("hearts")
+        }
+      },
+      onMoved: () => {
+        if (!save?.pos) return
+        place(save.pos)
+        const nextZone = zoneAt(px, pz)
+        lastZoneId = nextZone.id
+        setTune(nextZone.music)
+        ui.flash()
+        playChime("door")
+      },
+      onSay: (speaker, text) => {
+        freezeInput()
+        bubble = { kind: "say", speaker, text, token: ++token }
+      },
+      onChoice: (prompt, options) => {
+        freezeInput()
+        bubble = { kind: "choice", text: prompt ?? "…", token: ++token, choices: options }
+      },
+      onEnded: (ended) => {
+        pendingEnd = ended
+      },
+    })
+    if (!had24 && save.objectives["d24.song"]) playMotif("lanternSong")
+    else if (!had22 && save.objectives["d22.piano"]) playMotif("sixteenBars")
+    else if ((!had13 && save.objectives["d13.piano"]) || (!had19 && save.objectives["d19.piano"])) playMotif("fourNotes")
+    if (outcome === "ended" && pendingEnd) {
+      queue = []
+      bubble = null
+      summary = pendingEnd
+      screen = "summary"
+      journalOpen = false
+      sync()
+      persist()
+      return
+    }
+    if (outcome === "paused") {
+      sync()
+      persist()
+      focusGame()
+      return
+    }
+    if (save.outfit !== outfitId) {
+      outfitId = save.outfit
+      if (!riggedHero) hero.setOutfit(outfitId)
+    }
+    sync()
+    persist()
+    if (!bubble) focusGame()
+  }
+
+  function openDay(day: number): void {
+    if (!save) return
+    unlockAudio()
+    ensureWorld()
+    const now = new Date()
+    const def = dayById(day)
+    if (!isDoorUnlocked(day, now, override)) {
+      note = `This door opens on December ${day}.`
+      sync()
+      return
+    }
+    note = null
+    if (!def.playable) {
+      soonDay = day
+      screen = "soon"
+      sync()
+      return
+    }
+    queue = []
+    bubble = null
+    journalOpen = false
+    ghostFade = 1
+    tiredNoted = false
+    const opening = enterDay(save, day)
+    const pos = save.pos ?? def.start!
+    place(pos)
+    dogX = save.dog.x
+    dogZ = save.dog.y
+    outfitId = save.outfit
+    if (!riggedHero) hero.setOutfit(outfitId)
+    screen = "play"
+    summary = null
+    boardOpen = false
+    const startZone = zoneAt(px, pz)
+    lastZoneId = startZone.id
+    setTune(startZone.music)
+    layout()
+    sync()
+    focusGame()
+    if (opening.length) run(opening)
+    else persist()
+  }
+
+  function focusGame(): void {
+    if (screen !== "play" || boardOpen || journalOpen) return
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== canvas && !isTyping(active)) active.blur()
+    if (isTyping(active)) return
+    if (document.activeElement !== canvas) canvas.focus({ preventScroll: true })
+  }
+
+  function ensureWorld(): void {
+    loader.classList.add("show")
+    requestAnimationFrame(() => loader.classList.remove("show"))
+  }
+
+  function target(): { kind: "dog" } | { kind: "npc"; npc: NpcTalkHit } | { kind: "spot"; spot: Spot } | null {
+    if (!save) return null
+    const npcHit = npcsManager.nearestTalkable(px, pz, yaw, 2.8)
+    if (npcHit) return { kind: "npc", npc: npcHit }
+    if (Math.hypot(dogX - px, dogZ - pz) < 1.8) {
+      const ahead = Math.cos(yaw) * (dogZ - pz) + Math.sin(yaw) * (dogX - px)
+      if (ahead > -0.2) return { kind: "dog" }
+    }
+    let best: Spot | null = null
+    let bestScore = 99
+    for (const spot of SPOTS) {
+      if (!spotVisible(spot, save.activeDay ?? 0, save.flags)) continue
+      const dx = spot.x - px
+      const dz = spot.z - pz
+      const dist = Math.hypot(dx, dz)
+      if (dist > spot.radius) continue
+      const ahead = Math.cos(yaw) * dz + Math.sin(yaw) * dx
+      const score = dist - (ahead > 0 ? 0.4 : 0)
+      if (score < bestScore) {
+        best = spot
+        bestScore = score
+      }
+    }
+    return best ? { kind: "spot", spot: best } : null
+  }
+
+  function interact(): void {
+    if (!save || screen !== "play") return
+    unlockAudio()
+    if (bubble?.kind === "say") {
+      bubble = null
+      pump()
+      return
+    }
+    if (bubble || journalOpen || boardOpen) return
+    if (suppressLook) {
+      suppressLook = false
+      return
+    }
+    const hit = target()
+    if (!hit) {
+      pushToast("Nothing much here.")
+      sync()
+      return
+    }
+    if (hit.kind === "npc") {
+      if (hit.npc.id === "arjun_gill" && save.activeDay === 7 && save.flags["d7.bus"] && !save.flags["d7.food"]) {
+        run(scriptFor("uptown_food"))
+        return
+      }
+      const line = npcsManager.nextDialogue(hit.npc.id)
+      if (line) run([{ type: "say", speaker: line.speaker, text: line.text }])
+      return
+    }
+    if (hit.kind === "dog") {
+      run(scriptFor("apt_dog"))
+      return
+    }
+    if (hit.spot.id === "apt_board") {
+      openBoard("quests")
+      return
+    }
+    if (hit.spot.decorative && hit.spot.line) {
+      run([{ type: "say", text: hit.spot.line }])
+      return
+    }
+    run(scriptFor(hit.spot.script ?? hit.spot.id))
+  }
+
+  function checkSteps(): void {
+    if (!save || bubble || screen !== "play") return
+    for (const spot of SPOTS) {
+      if (!spot.step || !spotVisible(spot, save.activeDay ?? 0, save.flags)) continue
+      const near = Math.hypot(spot.x - px, spot.z - pz) < spot.radius
+      if (near && !inside.has(spot.id)) {
+        inside.add(spot.id)
+        run(scriptFor(spot.script ?? spot.id))
+        return
+      }
+      if (!near) inside.delete(spot.id)
+    }
+  }
+
+  function walkHud(current: Save, year: number): WalkHud {
+    const hit = bubble ? null : target()
+    const prompt = hit
+      ? hit.kind === "npc"
+        ? `Press E to talk · ${hit.npc.name}`
+        : `Look · ${hit.kind === "dog" ? current.dogName : hit.spot.label}`
+      : null
+    const hour = Math.floor(clock)
+    const minute = Math.floor((clock % 1) * 60)
+    return {
+      place: zoneAt(px, pz).name,
+      when: `${current.activeDay ? `Dec ${current.activeDay} · ${weekdayFor(current.activeDay, year)}` : ""} · ${hour}:${minute.toString().padStart(2, "0")}${debug ? ` · ${px.toFixed(0)},${pz.toFixed(0)}` : ""}`,
+      prompt,
+    }
+  }
+
+  function view(): View {
+    const now = new Date()
+    const year = adventYear(now)
+    if (!save || screen === "title") return { screen: "title", hasSave: !!save, muted, confirmReset }
+    if (screen === "calendar") {
+      const active = save.activeDay
+      const continueLabel =
+        active && save.flags[`opened.${active}`]
+          ? save.completedDays.includes(active)
+            ? `Wander December ${active}`
+            : `Continue December ${active}`
+          : null
+      return {
+        screen: "calendar",
+        name: displayName(save),
+        dog: save.dogName,
+        banner: calendarBanner(now, override),
+        note,
+        reveal: revealOn ? finalReveal : null,
+        muted,
+        continueLabel,
+        birthdayUnlocked: birthdayUnlocked(now, override),
+        birthdayAge: birthdayAge(now),
+        birthdayDone: birthdayChoice(save, birthdayAge(now)) !== null,
+        doors: DAYS.map((day) => {
+          const unlocked = isDoorUnlocked(day.id, now, override)
+          const done = save!.completedDays.includes(day.id)
+          const progress = !!save!.flags[`opened.${day.id}`] && !done
+          const state = !unlocked ? "locked" : done ? "done" : progress ? "progress" : day.playable ? "open" : "soon"
+          const mark = !unlocked ? "locked" : done ? "lit" : progress ? "here" : isTodayDoor(day.id, now, override) ? "today" : day.playable ? "open" : "soon"
+          return { day: day.id, title: day.title, state, today: isTodayDoor(day.id, now, override), mark }
+        }),
+      }
+    }
+    if (screen === "hunt") return {
+      screen: "hunt", unlocked: huntUnlocked(save.completedDays, now, override.mode === "all" || (override.mode === "day" && override.day >= 25)), stops: HUNT_STOPS,
+      visits: save.hunt.visits, readyId: huntReady?.id ?? null, note: huntNote, checking: huntChecking,
+      partyCode: partySession?.code ?? null, partyInviteCode, partyInviteUrl: partySession ? shareableInviteUrl(location.href, partySession.code) : null,
+      partyState, partyBusy, partyNote,
+    }
+    if (screen === "birthday") return { screen: "birthday", name: displayName(save), age: birthdayAge(now), choice: birthdayChoice(save, birthdayAge(now)) }
+    if (screen === "soon") {
+      const def = dayById(soonDay)
+      return { screen: "soon", day: soonDay, weekday: weekdayFor(soonDay, year), title: def.title, teaser: def.teaser }
+    }
+    if (screen === "summary" && summary) {
+      const clueId = summary.clueIds[0]
+      const found = clueId ? CLUES[clueId] : undefined
+      return {
+        screen: "summary",
+        day: summary.day,
+        weekday: weekdayFor(summary.day, year),
+        title: summary.title,
+        wrap: summary.wrap,
+        clue: found ? { title: found.title, text: found.text } : null,
+        reveal: summary.day === 24 ? finalReveal : null,
+        allowance: summary.allowance,
+        jitteryCleared: summary.jitteryCleared,
+        energy: save.energy,
+        mood: save.mood,
+        money: save.money,
+      }
+    }
+    const hud = walkHud(save, year)
+    const views = questViews(save)
+    return {
+      screen: "play",
+      ...hud,
+      energy: save.energy,
+      mood: save.mood,
+      money: save.money,
+      jittery: isJittery(save),
+      lead: currentLead(save),
+      toasts: toasts.map((toast) => toast.text),
+      dialogue: bubble
+        ? { token: bubble.token, speaker: bubble.speaker, text: bubble.text, choices: bubble.choices?.map((choice) => choice.label), jitter: isJittery(save) }
+        : null,
+      journalOpen,
+      journalTab,
+      quests: views.map((quest) => ({
+        name: quest.name,
+        kind: quest.kind,
+        detail: quest.detail,
+        done: quest.done,
+        objectives: quest.objectives.map((item) => ({ text: item.text, done: item.done })),
+      })),
+      clues: save.clues.flatMap((id) => {
+        const clue = CLUES[id]
+        if (!clue) return []
+        return [{ title: clue.title, found: clue.found, text: clue.text, journal: fill(clue.journal, save!) }]
+      }),
+      notes: save.journal.map((entry) => ({ title: entry.title, body: entry.body })),
+      muted,
+      debug: null,
+      tokens: ensureBoard(save).tokens,
+      quality,
+      fur: furOn,
+      raining: rainOn,
+      controlFeel,
+      boardOpen,
+      board: boardOpen && save ? withExport(boardHtml(save, { tab: boardTab, authed: parentAuthed, note: boardNote, reveal, now: new Date() }), exportSave(save)) : null,
+    }
+  }
+
+  function sync(): void {
+    ui.sync(view())
+    const slots = save?.posterSlots ?? ["blue", null, null]
+    paintPoster(scenery.posters[0], posterColors(slots[0]))
+    paintPoster(scenery.posters[1], posterColors(slots[1]))
+    paintPoster(scenery.posters[2], posterColors(slots[2]))
+    const board = save ? ensureBoard(save) : null
+    scenery.decor.lights.visible = !!board?.equippedDecor.includes("lights")
+    scenery.decor.fern.visible = !!board?.equippedDecor.includes("fern")
+    scenery.decor.rug.visible = !!board?.equippedDecor.includes("rug")
+    if (!riggedDog) dog.setAccessory(board?.dogAccessory ?? null)
+  }
+
+  const DAY_SKY = new THREE.Color(0xb8c7d4)
+  const DUSK_SKY = new THREE.Color(0xd4846a)
+  const NIGHT_SKY = new THREE.Color(0x111c33)
+  const DAY_SUN = new THREE.Color("#f3f5f8")
+  const DUSK_SUN = new THREE.Color("#ffb07a")
+  const NIGHT_SUN = new THREE.Color("#6e96d8")
+  const DAY_HEMI = new THREE.Color("#d2dee8")
+  const DUSK_HEMI = new THREE.Color("#ffd0b0")
+  const NIGHT_HEMI = new THREE.Color("#2b3f64")
+  const skyColor = new THREE.Color(0xb8c7d4)
+  const sceneFog = new THREE.FogExp2(0xb8c7d4, 0.0022)
+  scene.background = skyColor
+  scene.fog = sceneFog
+  function applyClock(): void {
+    if (Math.abs(clock - lastClockApplied) < 0.03 && Math.abs(rainBlend - lastRainApplied) < 0.01) return
+    lastClockApplied = clock
+    lastRainApplied = rainBlend
+    // Smooth transitions: morning wake (7.6..8.6), afternoon->dusk (16.0..17.5), dusk->night (17.5..19.0).
+    let nightWeight = 0
+    let duskWeight = 0
+    if (clock < 8.4) {
+      nightWeight = 1 - smoothstep(clock, 7.6, 8.4)
+    } else if (clock > 16.0 && clock <= 17.5) {
+      duskWeight = smoothstep(clock, 16.0, 17.5)
+    } else if (clock > 17.5) {
+      const toNight = smoothstep(clock, 17.5, 19.0)
+      duskWeight = 1 - toNight
+      nightWeight = toNight
+    }
+    const dayWeight = Math.max(0, 1 - duskWeight - nightWeight)
+    nightW = nightWeight
+    duskW = duskWeight
+    const wet = rainBlend
+    skyColor.setRGB(
+      DAY_SKY.r * dayWeight + DUSK_SKY.r * duskWeight + NIGHT_SKY.r * nightWeight,
+      DAY_SKY.g * dayWeight + DUSK_SKY.g * duskWeight + NIGHT_SKY.g * nightWeight,
+      DAY_SKY.b * dayWeight + DUSK_SKY.b * duskWeight + NIGHT_SKY.b * nightWeight,
+    )
+    skyColor.lerp(new THREE.Color(0x7d8894), wet * 0.45 * (1 - nightWeight))
+    sceneFog.color.copy(skyColor)
+    sceneFog.density = lerp(lerp(0.002, 0.0028, nightWeight), 0.0042, wet)
+    sun.intensity = (1.05 * dayWeight + 0.62 * duskWeight + 0.26 * nightWeight) * (1 - 0.45 * wet)
+    sun.color.setRGB(
+      DAY_SUN.r * dayWeight + DUSK_SUN.r * duskWeight + NIGHT_SUN.r * nightWeight,
+      DAY_SUN.g * dayWeight + DUSK_SUN.g * duskWeight + NIGHT_SUN.g * nightWeight,
+      DAY_SUN.b * dayWeight + DUSK_SUN.b * duskWeight + NIGHT_SUN.b * nightWeight,
+    )
+    hemi.intensity = 1.05 * dayWeight + 0.72 * duskWeight + 0.58 * nightWeight
+    hemi.color.setRGB(
+      DAY_HEMI.r * dayWeight + DUSK_HEMI.r * duskWeight + NIGHT_HEMI.r * nightWeight,
+      DAY_HEMI.g * dayWeight + DUSK_HEMI.g * duskWeight + NIGHT_HEMI.g * nightWeight,
+      DAY_HEMI.b * dayWeight + DUSK_HEMI.b * duskWeight + NIGHT_HEMI.b * nightWeight,
+    )
+    const lampMat = scenery.lamps.material as THREE.MeshBasicMaterial
+    lampMat.color.set(nightWeight > 0.35 || duskWeight > 0.35 ? "#ffb15a" : "#ffe1b0")
+    const warmGlow = Math.max(nightWeight, duskWeight * 0.85)
+    // Night: dim cool-blue IBL so right-hand buildings still read as dark-blue masonry, not pitch black.
+    scene.environmentIntensity =
+      (quality === "low" ? 0.34 : 1.2 * dayWeight + 0.72 * duskWeight + 0.34 * nightWeight) * (1 - 0.2 * wet)
+    for (const win of scenery.windows) {
+      win.emissiveIntensity = lerp(0.18, 1.45, warmGlow)
+    }
+    for (const signMat of scenery.signs) {
+      signMat.emissiveIntensity = lerp(0.04, 1.55, warmGlow)
+    }
+    bloom.strength = (quality === "high" ? 0.24 : 0.16) + warmGlow * 0.18
+    bloom.threshold = lerp(0.92, 0.90, warmGlow)
+    const haloOpacity = quality === "low" ? 0 : lerp(0.08, 0.72, warmGlow)
+    for (const halo of scenery.halos) {
+      halo.visible = haloOpacity > 0.02
+      halo.material.opacity = haloOpacity
+    }
+    ;(scenery.sky.uniforms.uTop.value as THREE.Color).setRGB(
+      0.52 * dayWeight + 0.36 * duskWeight + 0.05 * nightWeight,
+      0.61 * dayWeight + 0.32 * duskWeight + 0.09 * nightWeight,
+      0.70 * dayWeight + 0.44 * duskWeight + 0.18 * nightWeight,
+    )
+    ;(scenery.sky.uniforms.uHorizon.value as THREE.Color).copy(skyColor)
+    ;(scenery.sky.uniforms.uSunColor.value as THREE.Color).copy(sun.color)
+  }
+
+  let last = performance.now()
+  let lastWalkHud = 0
+  let shadowX = Number.NaN
+  let shadowZ = Number.NaN
+  let shadowRefreshes = 0
+  function frame(now: number): void {
+    const frameSeconds = (now - last) / 1000
+    const dt = Math.min(0.05, frameSeconds)
+    last = now
+    if (screen === "play" && save) {
+      const locked = bubble !== null || journalOpen || boardOpen
+      if (adaptivePixels.observe(frameSeconds, !locked && !document.hidden, quality)) layout()
+      let fwd = 0
+      let strafe = 0
+      if (!locked) {
+        if (keys.has("w") || keys.has("arrowup")) fwd += 1
+        if (keys.has("s") || keys.has("arrowdown")) fwd -= 1
+        if (keys.has("d") || keys.has("arrowright")) strafe += 1
+        if (keys.has("a") || keys.has("arrowleft")) strafe -= 1
+        fwd += -joyY
+        strafe += joyX
+      }
+      const inputLength = Math.hypot(fwd, strafe)
+      const feel = CONTROL_FEELS[controlFeel]
+      const tired = save.energy < 20
+      if (tired && !tiredNoted) {
+        tiredNoted = true
+        pushToast("Getting tired — tea, cocoa, or bed?")
+      } else if (!tired) {
+        tiredNoted = false
+      }
+      const speedScale = tired ? 0.86 : 1
+      let targetX = 0
+      let targetZ = 0
+      if (movementStrength(inputLength) > 0) {
+        const strength = movementStrength(inputLength)
+        fwd /= inputLength
+        strafe /= inputLength
+        const { lookX, lookZ, rightX, rightZ } = cameraAxes(cameraYaw + Math.PI + camExtra)
+        targetX = (lookX * fwd + rightX * strafe) * feel.speed * speedScale * strength
+        targetZ = (lookZ * fwd + rightZ * strafe) * feel.speed * speedScale * strength
+      }
+      const rate = targetX || targetZ ? feel.acceleration : feel.braking
+      walkX = easeVelocity(walkX, targetX, dt, rate)
+      walkZ = easeVelocity(walkZ, targetZ, dt, rate)
+      if (locked) { walkX = 0; walkZ = 0 }
+      worldAssets.updateBus(dt)
+      npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
+      const next = worldAssets.victoriaWorld.slide(px, pz, walkX * dt, walkZ * dt, RADIUS)
+      const moved = Math.hypot(next.x - px, next.z - pz)
+      if (moved > 0.0001) {
+        yaw = Math.atan2(next.x - px, next.z - pz)
+        px = next.x
+        pz = next.z
+      }
+      py = next.y
+      const moving = moved > 0.0001
+      const currentZone = zoneAt(px, pz)
+      if (currentZone.id !== lastZoneId) {
+        lastZoneId = currentZone.id
+        setTune(currentZone.music)
+      }
+      if (!dragging && now > dragUntil) camExtra *= Math.exp(-dt * feel.recenter)
+      const yawDelta = Math.atan2(Math.sin(yaw - cameraYaw), Math.cos(yaw - cameraYaw))
+      if (shouldFollowCamera(fwd, strafe, moving, dragging || now <= dragUntil, camExtra)) {
+        cameraYaw += yawDelta * (1 - Math.exp(-dt * feel.follow))
+      }
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      if (debug) {
+        canvas.dataset.pos = `${px.toFixed(2)},${pz.toFixed(2)}`
+        ;(window as unknown as { __held?: string }).__held = [...keys].join(",")
+      }
+      if (!riggedHero) hero.tick(moving, dt)
+      if (riggedHero) {
+        const speedNorm = Math.hypot(walkX, walkZ) / Math.max(0.1, feel.speed * speedScale)
+        const atFoodSeat = Math.hypot(px - 66, pz - 66) < 2.4 && speedNorm < 0.1
+        riggedHero.updateMotion(speedNorm, atFoodSeat, dt)
+      }
+      const ddx = px - dogX
+      const ddz = pz - dogZ
+      const dd = Math.hypot(ddx, ddz)
+      let dogMoved = 0
+      if (dd > 1.55) dogFollowing = true
+      else if (dd <= 1.15) dogFollowing = false
+      if (dogFollowing && dd > 0.05) {
+        const targetSpeed = Math.min(4.0, 1.35 + Math.max(0, dd - 1.15) * 2.0)
+        const step = Math.min(targetSpeed * dt, Math.max(0, dd - 1.1))
+        const slid = worldAssets.victoriaWorld.slide(dogX, dogZ, (ddx / dd) * step, (ddz / dd) * step, 0.24)
+        dogMoved = Math.hypot(slid.x - dogX, slid.z - dogZ)
+        if (dogMoved > 0.0005) {
+          const targetYaw = Math.atan2(slid.x - dogX, slid.z - dogZ)
+          const yawDiff = Math.atan2(Math.sin(targetYaw - dogYaw), Math.cos(targetYaw - dogYaw))
+          dogYaw += yawDiff * (1 - Math.exp(-dt * 10))
+          dogX = slid.x
+          dogZ = slid.z
+        } else {
+          dogFollowing = false
+        }
+      }
+      dogY = worldAssets.victoriaWorld.slide(dogX, dogZ, 0, 0, 0.24).y
+      dog.group.position.set(dogX, dogY, dogZ)
+      dog.group.rotation.y = dogYaw
+      const dogDt = save.mood >= 85 ? dt * 1.25 : dt
+      if (riggedDog) {
+        const dogSpeedNorm = dt > 0 ? Math.min(1, dogMoved / (4.0 * dt)) : 0
+        const showFur = furOn && camera.position.distanceTo(dog.group.position) <= 8
+        riggedDog.updateMotion(dogMoved > 0.0005 ? dogSpeedNorm : 0, dt, showFur)
+      } else {
+        dog.tick(dogMoved > 0.0005, dogDt)
+      }
+      const ghostSpot = SPOTS.find((spot) => spot.id === "pace_ghost")
+      const ghostOn = !!ghostSpot && spotVisible(ghostSpot, save.activeDay ?? 0, save.flags)
+      const ghostFading = ghostFade > 0.02 && ghostFade < 1
+      ghost.visible = (ghostOn || ghostFading) && ghostFade > 0.02
+      if (ghostSpot) ghost.position.set(ghostSpot.x, Math.sin(now / 650) * 0.06, ghostSpot.z)
+      if (ghostFade < 1) ghostFade = Math.max(0, ghostFade - dt * 0.45)
+      ghost.traverse((obj) => {
+        const mesh = obj as THREE.Mesh
+        if (mesh.material && "opacity" in mesh.material) mesh.material.opacity = ghostFade * 0.6
+      })
+      let npcIndex = 0
+      for (const [id, npc] of npcs) {
+        const spot = SPOTS.find((item) => item.id === id)
+        npc.visible = !!spot && spotVisible(spot, save.activeDay ?? 0, save.flags)
+        const baseY = id === "bus_driver" ? 0.32 : 0
+        npc.position.y = baseY + Math.sin(now / 700 + npcIndex++) * 0.014
+        npc.lookAt(px, npc.position.y, pz)
+      }
+      const guides = guideMarkers(save)
+      const active = activeGuides(save)[0]
+      const mark = guides.find((item) => item.id === active?.objectId) ?? guides[0]
+      marker.visible = !!mark && !bubble
+      if (mark) {
+        marker.position.set(mark.x, 2.1 + Math.sin(now / 280) * 0.15, mark.z)
+        ;(marker.material as THREE.MeshBasicMaterial).color.set(mark.side ? "#7dcea0" : "#f0d78a")
+      }
+      clock += dt * 0.003
+      if (clock > 21.5) clock = 7.6
+      applyClock()
+      const camA = cameraYaw + Math.PI + camExtra
+      let safe = 1.2
+      const cameraLimit = camDist
+      const cameraObstructed = (x: number, z: number) => worldAssets.victoriaWorld.blocked(x, z, 0.28)
+      for (let d = 1.2; d <= cameraLimit; d += 0.35) {
+        const tx = px + Math.sin(camA) * d
+        const tz = pz + Math.cos(camA) * d
+        if (cameraObstructed(tx, tz)) {
+          let lo = safe
+          let hi = d
+          for (let n = 0; n < 4; n++) {
+            const mid = (lo + hi) / 2
+            if (cameraObstructed(px + Math.sin(camA) * mid, pz + Math.cos(camA) * mid)) hi = mid
+            else lo = mid
+          }
+          safe = lo
+          break
+        }
+        safe = d
+      }
+      const cameraHeight = py + lerp(1.98, 3.1, smoothstep(safe, 3.0, 7.2))
+      const dest = new THREE.Vector3(px + Math.sin(camA) * safe, cameraHeight, pz + Math.cos(camA) * safe)
+      const faceX = Math.sin(cameraYaw)
+      const faceZ = Math.cos(cameraYaw)
+      camera.position.lerp(dest, 1 - Math.pow(0.0004, dt))
+      const lookDistance = lerp(0.9, 3.8, smoothstep(safe, 3.0, 7.2))
+      const lookHeight = py + lerp(1.28, 1.65, smoothstep(safe, 3.0, 7.2))
+      const lookEase = 1 - Math.exp(-dt * 12)
+      cameraLook.set(
+        lerp(cameraLook.x, px + faceX * lookDistance, lookEase),
+        lerp(cameraLook.y, lookHeight, lookEase),
+        lerp(cameraLook.z, pz + faceZ * lookDistance, lookEase),
+      )
+      camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
+      if (quality !== "low" && (Math.hypot(px - shadowX, pz - shadowZ) > 0.35 || !Number.isFinite(shadowX))) {
+        shadowX = px
+        shadowZ = pz
+        sun.position.set(px + 22, 18, pz + 14)
+        sun.target.position.set(px, 0, pz)
+        sun.target.updateMatrixWorld()
+        sun.shadow.needsUpdate = true
+        shadowRefreshes++
+      }
+      heroBlob.position.set(px, py + 0.056, pz)
+      dogBlob.position.set(dogX, dogY + 0.056, dogZ)
+      const warmGlow = Math.max(nightW, duskW * 0.85)
+      if (now >= lampAssignAt) {
+        lampAssignAt = now + 250
+        const nearestLamps = lampGlows
+          .map((g) => ({ g, d: (g.x - px) * (g.x - px) + (g.z - pz) * (g.z - pz) }))
+          .sort((a, b) => a.d - b.d)
+        lanterns.forEach((light, index) => {
+          const pick = nearestLamps[index]
+          const on = index < lampBudget && warmGlow > 0.04 && !!pick && pick.d < 900
+          if (light.visible !== on) light.visible = on
+          if (pick) light.position.set(pick.g.x, pick.g.y - 0.1, pick.g.z)
+        })
+        const nearestAwnings = awningGlows
+          .map((g) => ({ g, d: (g.x - px) * (g.x - px) + (g.z - pz) * (g.z - pz) }))
+          .sort((a, b) => a.d - b.d)
+        awningSpots.forEach((spot, index) => {
+          const pick = nearestAwnings[index]
+          const on = quality !== "low" && warmGlow > 0.04 && !!pick && pick.d < 900
+          if (spot.visible !== on) spot.visible = on
+          if (pick) {
+            spot.position.set(pick.g.x, pick.g.y, pick.g.z)
+            spot.target.position.set(pick.g.x, 0, pick.g.z + 0.45)
+            spot.target.updateMatrixWorld()
+          }
+        })
+      }
+      for (const light of lanterns) light.intensity = light.visible ? 6.5 * warmGlow : 0
+      for (const spot of awningSpots) spot.intensity = spot.visible ? 10.5 * warmGlow : 0
+      rimLight.position.set(px - 2.2, 4.4, pz + 3.2)
+      rimLight.target.position.set(px, 1.2, pz)
+      rimLight.target.updateMatrixWorld()
+      rimLight.intensity = 0.62 * nightW + 0.25 * duskW
+      rainBlend = smoothMotion(rainBlend, rainOn ? 1 : 0, dt, 1.1)
+      const indoors = false
+      const drizzle = rainBlend > 0.02 && !indoors
+      rain.visible = drizzle
+      rainMat.opacity = 0.5 * rainBlend
+      const wetAmt = quality === "low" ? rainBlend * 0.6 : rainBlend
+      for (const mesh of scenery.wet) {
+        const mat = mesh.material as THREE.MeshStandardMaterial
+        if (!mesh.userData.dryColor) mesh.userData.dryColor = mat.color.clone()
+        mat.color.copy(mesh.userData.dryColor as THREE.Color).multiplyScalar(1 - 0.34 * wetAmt)
+        mat.roughness = lerp(0.58, 0.22, wetAmt)
+        mat.metalness = lerp(0.05, 0.14, wetAmt)
+        mat.envMapIntensity = lerp(1.3, 1.85, wetAmt)
+        if (mat.normalMap) {
+          const nScale = mesh.userData.wet === "pavement" ? lerp(0.95, 0.3, Math.max(nightW, wetAmt * 0.7)) : 0.95
+          mat.normalScale.set(nScale, nScale)
+        }
+      }
+      scenery.puddleMat.opacity = 0.82 * rainBlend
+      scenery.puddleMat.visible = rainBlend > 0.01
+      scenery.sky.uniforms.uTime.value = now * 0.001
+      if (scenery.water.material instanceof THREE.ShaderMaterial) {
+        scenery.water.material.uniforms.uTime.value = now * 0.001
+        ;(scenery.water.material.uniforms.uSkyColor.value as THREE.Color).copy(skyColor)
+      }
+      if (drizzle) {
+        rain.position.set(px, 0, pz)
+        const arr = rainGeo.attributes.position as THREE.BufferAttribute
+        for (let i = 0; i < rainCount; i++) {
+          let y = arr.getY(i) - dt * 11
+          if (y < 0) y = 12
+          arr.setY(i, y)
+        }
+        arr.needsUpdate = true
+      }
+      checkSteps()
+      if (screen === "play" && save && now - lastWalkHud >= 160) {
+        lastWalkHud = now
+        ui.walk(walkHud(save, adventYear(new Date())))
+      }
+      const before = toasts.length
+      toasts = toasts.filter((toast) => toast.until > now)
+      if (toasts.length !== before) sync()
+      if (quality !== "low") composer.render()
+      else renderer.render(scene, camera)
+      if (debug) {
+        canvas.dataset.drawCalls = String(renderer.info.render.calls)
+        canvas.dataset.shadowRefreshes = String(shadowRefreshes)
+        canvas.dataset.cameraDistance = camDist.toFixed(1)
+      }
+    }
+    requestAnimationFrame(frame)
+  }
+
+  const stick = root.querySelector<HTMLElement>("#stick")
+  const nub = root.querySelector<HTMLElement>("#nub")
+  if (stick && nub) {
+    const moveStick = (event: PointerEvent) => {
+      const rect = stick.getBoundingClientRect()
+      const x = (event.clientX - rect.left) / rect.width - 0.5
+      const y = (event.clientY - rect.top) / rect.height - 0.5
+      const len = Math.hypot(x, y)
+      const scale = len > 0.42 ? 0.42 / len : 1
+      joyX = (x * scale) / 0.42
+      joyY = (y * scale) / 0.42
+      nub.style.transform = `translate(${x * scale * rect.width}px, ${y * scale * rect.height}px)`
+    }
+    stick.addEventListener("pointerdown", (event) => {
+      event.preventDefault()
+      stick.setPointerCapture(event.pointerId)
+      moveStick(event)
+    }, { passive: false })
+    stick.addEventListener("pointermove", (event) => {
+      if (!stick.hasPointerCapture(event.pointerId)) return
+      event.preventDefault()
+      moveStick(event)
+    }, { passive: false })
+    const end = () => {
+      joyX = 0
+      joyY = 0
+      nub.style.transform = "translate(0,0)"
+    }
+    stick.addEventListener("pointerup", end)
+    stick.addEventListener("pointercancel", end)
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if ((event.target as HTMLElement).closest("#stick, .look, .dialogue, .journal, .hud, .board-panel")) return
+    focusGame()
+    dragging = true
+    dragPointerX = event.clientX
+    canvas.setPointerCapture(event.pointerId)
+  })
+  canvas.addEventListener("pointermove", (event) => {
+    if (!dragging) return
+    const dx = event.clientX - dragPointerX
+    dragPointerX = event.clientX
+    camExtra -= dx * CONTROL_FEELS[controlFeel].look
+    dragUntil = performance.now() + 3000
+  })
+  canvas.addEventListener("pointerup", () => {
+    dragging = false
+  })
+  canvas.addEventListener("pointercancel", () => { dragging = false })
+  canvas.addEventListener("wheel", (event) => {
+    zoomCustomized = true
+    camDist = Math.max(3.0, Math.min(15, camDist + Math.sign(event.deltaY) * 0.45))
+  }, { passive: true })
+
+  const look = root.querySelector<HTMLButtonElement>(".look")
+  let holdTimer = 0
+  look?.addEventListener("pointerdown", () => {
+    holdTimer = window.setTimeout(() => {
+      holdTimer = 0
+      const hit = target()
+      if (hit?.kind === "spot" && hit.spot.id === "apt_board") {
+        suppressLook = true
+        openBoard("parent")
+      }
+    }, 650)
+  })
+  const clearHold = () => window.clearTimeout(holdTimer)
+  look?.addEventListener("pointerup", clearHold)
+  look?.addEventListener("pointercancel", clearHold)
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const typed = isTyping(event.target)
+    if (typed && controlFrom(event.code, event.key) === "escape") {
+      if (event.target instanceof HTMLElement) event.target.blur()
+    } else if (typed) {
+      const field = event.target instanceof HTMLInputElement ? event.target : null
+      if (event.key === "Enter" && field && (field.id === "name" || field.id === "dog")) {
+        const name = root.querySelector<HTMLInputElement>("#name")
+        const dogName = root.querySelector<HTMLInputElement>("#dog")
+        save = newGame(name?.value ?? "", dogName?.value ?? "")
+        save.flags.world3d = true
+        writeSave(save)
+        screen = "calendar"
+        field.blur()
+        sync()
+      }
+      return
+    }
+    const control = controlFrom(event.code, event.key)
+    if (bubble?.kind === "choice" && /^[1-9]$/.test(event.key)) {
+      const option = bubble.choices?.[Number(event.key) - 1]
+      if (!option) return
+      event.preventDefault()
+      bubble = null
+      playChime("choice")
+      queue.unshift(...option.actions)
+      pump()
+      return
+    }
+    if (control === "w" || control === "a" || control === "s" || control === "d") {
+      event.preventDefault()
+      keys.add(control)
+      return
+    }
+    if (control === "interact") {
+      event.preventDefault()
+      if (!event.repeat) interact()
+    } else if (control === "journal") {
+      event.preventDefault()
+      journalOpen = !journalOpen
+      keys.clear()
+      sync()
+      if (!journalOpen) focusGame()
+    } else if (control === "mute") {
+      muted = !muted
+      setMuted(muted)
+      sync()
+    } else if (control === "escape") {
+      if (boardOpen) {
+        boardOpen = false
+        parentAuthed = false
+        reveal = null
+        keys.clear()
+        sync()
+        focusGame()
+      } else if (journalOpen) {
+        journalOpen = false
+        keys.clear()
+        sync()
+        focusGame()
+      } else if (bubble?.kind === "say") {
+        bubble = null
+        pump()
+      }
+    }
+  }
+  const onKeyUp = (event: KeyboardEvent) => {
+    const control = controlFrom(event.code, event.key)
+    if (control === "w" || control === "a" || control === "s" || control === "d") keys.delete(control)
+  }
+  document.addEventListener("keydown", onKeyDown, true)
+  document.addEventListener("keyup", onKeyUp, true)
+  window.addEventListener("blur", () => keys.clear())
+  window.addEventListener("resize", layout)
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) persist()
+  })
+  new ResizeObserver(layout).observe(canvas.parentElement!)
+  setMuted(muted)
+  applyClock()
+  applyGraphics()
+  sync()
+  layout()
+  loader.classList.remove("show")
+  requestAnimationFrame(frame)
+}
+
+function facingFromYaw(yaw: number): Dir {
+  const deg = ((yaw * 180) / Math.PI + 360) % 360
+  if (deg > 45 && deg < 135) return "right"
+  if (deg >= 135 && deg <= 225) return "up"
+  if (deg > 225 && deg < 315) return "left"
+  return "down"
+}
+
+function posterColors(id: string | null): [string, string, string, string] | null {
+  const poster = POSTERS.find((item) => item.id === id)
+  return poster ? poster.colors : null
+}
