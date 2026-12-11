@@ -4,6 +4,7 @@ declare module "three" {
   export const LoopRepeat: number
 export const LoopOnce: number
   export const ACESFilmicToneMapping: number
+  export const AgXToneMapping: number
   export const EquirectangularReflectionMapping: number
   export const AdditiveBlending: number
   export const BackSide: number
@@ -17,6 +18,7 @@ export const LoopOnce: number
     constructor(renderer: WebGLRenderer)
     compileEquirectangularShader(): void
     fromEquirectangular(tex: CanvasTexture): WebGLRenderTarget
+    fromScene(scene: Scene, sigma?: number, near?: number, far?: number): WebGLRenderTarget
     dispose(): void
   }
   export class TextureLoader {
@@ -66,6 +68,9 @@ export const LoopOnce: number
     constructor(x?: number, y?: number)
     set(x: number, y: number): this
   }
+  export class Matrix4 {
+    elements: number[]
+  }
   export class Vector3 {
     x: number
     y: number
@@ -80,6 +85,8 @@ export const LoopOnce: number
     multiplyScalar(n: number): this
     distanceTo(v: Vector3): number
     lerp(v: Vector3, a: number): this
+    setFromMatrixPosition(m: Matrix4): this
+    applyMatrix4(m: Matrix4): this
   }
   export class Color {
     r: number
@@ -116,6 +123,7 @@ export const LoopOnce: number
     updateMatrix(): void
     updateMatrixWorld(): void
     matrix: object
+    matrixWorld: Matrix4
   }
   export class Scene extends Object3D {
     background: Color | null
@@ -234,6 +242,7 @@ export const LoopOnce: number
     getZ(index: number): number
     setY(index: number, value: number): void
     setXY(index: number, x: number, y: number): void
+    setXYZ(index: number, x: number, y: number, z: number): void
   }
   export class Float32BufferAttribute extends BufferAttribute {
     constructor(array: ArrayLike<number>, itemSize: number)

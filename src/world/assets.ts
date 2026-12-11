@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
+import { prepareCityMaterials, type WetGroundEntry } from "./atmosphere"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
 import {
@@ -422,6 +423,7 @@ function deriveAoTexture(diff: THREE.CanvasTexture): THREE.CanvasTexture | null 
 
 export type WorldAssetHandle = {
   victoriaWorld: VictoriaWorld
+  wetGroundEntries: WetGroundEntry[]
   updateBus(dt: number): void
   getBusState(): BusState | null
   getBusDoorPos(out: THREE.Vector3): THREE.Vector3 | null
@@ -446,6 +448,7 @@ export function loadWorldAssets(opts: {
   const { renderer, scene, scenery } = opts
   scenery.group.add(createFoodCourt())
   const victoriaWorld = new VictoriaWorld()
+  const wetGroundEntries: WetGroundEntry[] = []
   let busController: BusController | null = null
   let busObj: THREE.Group | null = null
   let loadedMapData: VictoriaMapData | null = null
@@ -486,6 +489,7 @@ export function loadWorldAssets(opts: {
           }
         }
       })
+      prepareCityMaterials(root, wetGroundEntries, scenery.glows)
       victoriaWorld.setGlbRoot(root)
       scenery.group.add(root)
       opts.onCityLoaded?.()
@@ -625,6 +629,7 @@ export function loadWorldAssets(opts: {
 
   return {
     victoriaWorld,
+    wetGroundEntries,
     updateBus(dt: number) {
       busController?.update(dt)
     },

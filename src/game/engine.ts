@@ -10,6 +10,7 @@ import { dayById, DAYS } from "../content/days"
 import { scriptFor } from "../content/scripts"
 import type { Action, Dir, Pos, Save, Summary } from "../content/types"
 import { loadDogModel, loadHeroModel, loadWorldAssets, type RiggedDog, type RiggedHero } from "../world/assets"
+import { buildSkyPmrem, createRainSplashes, createWetReflectionStreaks } from "../world/atmosphere"
 import { initBusFeature } from "../world/busFeature"
 import { isInsideFoodCourt, nearestFoodCourtSeat, FOOD_COURT_SEATS, type FoodCourtSeat } from "../world/foodCourt"
 import { NpcManager, type NpcTalkHit } from "../npcs/manager"
@@ -397,10 +398,15 @@ export function boot(root: HTMLElement): void {
   })
 
   const canvas = root.querySelector("canvas")!
+  const fpsOverlay = document.createElement("div")
+  fpsOverlay.hidden = true
+  fpsOverlay.style.cssText =
+    "position:fixed;bottom:34px;left:12px;z-index:60;padding:4px 8px;border-radius:6px;background:rgba(12,16,22,0.78);color:#e8cfa0;font:600 12px/1.3 monospace;pointer-events:none;"
+  document.body.appendChild(fpsOverlay)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
   renderer.outputColorSpace = THREE.SRGBColorSpace
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.12
+  renderer.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 0.85
   renderer.shadowMap.enabled = quality !== "low"
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   const scene = new THREE.Scene()
@@ -467,18 +473,21 @@ export function boot(root: HTMLElement): void {
   filmicPass.enabled = quality !== "low"
   composer.addPass(filmicPass)
   composer.addPass(new OutputPass())
-  // Pooled warm lamp PointLights (max 2 shadow-casting) + downward awning SpotLights + player rim light.
-  const lampGlows = scenery.glows.filter((g) => g.kind !== "awning")
+  // Pooled shadowless PointLights (8) for night streetlamps + player rim light.
+  const lampGlows = scenery.glows
   const awningGlows = scenery.glows.filter((g) => g.kind === "awning")
-  const lanterns = Array.from({ length: 6 }, (_, index) => {
-    const light = new THREE.PointLight("#ffa65c", 0, 13, 1.8)
-    light.castShadow = quality !== "low" && index < 2
-    light.shadow.mapSize.set(256, 256)
-    light.shadow.bias = -0.004
+  const lanterns = Array.from({ length: 8 }, () => {
+    const light = new THREE.PointLight("#ffa65c", 0, 15, 1.8)
+    light.castShadow = false
     light.visible = false
     scene.add(light)
     return light
   })
+  const wetStreaks = createWetReflectionStreaks(scene, 10)
+  const rainSplashes = createRainSplashes(scene, 75)
+  let skyEnvTarget: THREE.WebGLRenderTarget | null = null
+  let lastEnvClock = Number.NaN
+  let globalWetness = rainOn ? 1 : 0
   const awningSpots = Array.from({ length: 4 }, () => {
     const spot = new THREE.SpotLight("#ff9c48", 0, 12, Math.PI / 3.1, 0.68, 1.8)
     spot.visible = false
@@ -578,6 +587,18 @@ export function boot(root: HTMLElement): void {
         dogX = 39.2
         dogZ = 140.5
         dogYaw = Math.PI
+        return
+      }
+      if (shotParam === "tower") {
+        px = 195
+        py = 0
+        pz = 207
+        yaw = 0
+        cameraYaw = 0
+        camDist = 7.0
+        dogX = 196.2
+        dogZ = 207.5
+        dogYaw = 0
         return
       }
       if (shotParam === "bus") {
@@ -842,9 +863,9 @@ export function boot(root: HTMLElement): void {
     gtaoPass.enabled = quality === "high"
     filmicPass.enabled = quality !== "low"
     bloom.enabled = quality !== "low"
-    lampBudget = quality === "low" ? 2 : quality === "medium" ? 4 : 6
-    lanterns.forEach((light, index) => {
-      light.castShadow = quality !== "low" && index < 2
+    lampBudget = quality === "low" ? 4 : 8
+    lanterns.forEach((light) => {
+      light.castShadow = false
     })
     lampAssignAt = 0
     lastClockApplied = Number.NaN
@@ -907,6 +928,21 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "tower") {
+      px = 195
+      py = 0
+      pz = 207
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 7.0
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 7.0, py + 1.8, pz + Math.cos(behind) * 7.0)
+      cameraLook.set(px + Math.sin(yaw) * 8.0, py + 8.5, pz + Math.cos(yaw) * 8.0)
       return
     }
     if (shotParam === "bus") {
@@ -1970,7 +2006,7 @@ export function boot(root: HTMLElement): void {
   }
 
   const DAY_SKY = new THREE.Color(0xb8c7d4)
-  const DUSK_SKY = new THREE.Color(0xd4846a)
+  const DUSK_SKY = new THREE.Color(0x6e7d9a)
   const NIGHT_SKY = new THREE.Color(0x111c33)
   const DAY_SUN = new THREE.Color("#f3f5f8")
   const DUSK_SUN = new THREE.Color("#ffb07a")
@@ -2009,7 +2045,9 @@ export function boot(root: HTMLElement): void {
     )
     skyColor.lerp(new THREE.Color(0x7d8894), wet * 0.45 * (1 - nightWeight))
     sceneFog.color.copy(skyColor)
-    sceneFog.density = lerp(lerp(0.002, 0.0028, nightWeight), 0.0042, wet)
+    const nearHarbour = pz > 650 || (px < -120 && pz > 200)
+    sceneFog.density = lerp(lerp(0.001, 0.0022, Math.max(duskWeight, nightWeight)), 0.0034, wet) + (nearHarbour ? 0.0007 : 0)
+    renderer.toneMappingExposure = 0.82 * dayWeight + 0.96 * duskWeight + 1.1 * nightWeight
     sun.intensity = (1.05 * dayWeight + 0.62 * duskWeight + 0.26 * nightWeight) * (1 - 0.45 * wet)
     sun.color.setRGB(
       DAY_SUN.r * dayWeight + DUSK_SUN.r * duskWeight + NIGHT_SUN.r * nightWeight,
@@ -2035,8 +2073,8 @@ export function boot(root: HTMLElement): void {
     for (const signMat of scenery.signs) {
       signMat.emissiveIntensity = lerp(0.04, 1.55, warmGlow)
     }
-    bloom.strength = (quality === "high" ? 0.24 : 0.16) + warmGlow * 0.18
-    bloom.threshold = lerp(0.95, 0.90, warmGlow)
+    bloom.strength = (quality === "high" ? 0.08 : 0.05) * dayWeight + warmGlow * 0.24
+    bloom.threshold = lerp(0.95, 0.88, warmGlow)
     const haloOpacity = quality === "low" ? 0 : lerp(0.08, 0.72, warmGlow)
     for (const halo of scenery.halos) {
       halo.visible = haloOpacity > 0.02
@@ -2049,11 +2087,17 @@ export function boot(root: HTMLElement): void {
     )
     ;(scenery.sky.uniforms.uHorizon.value as THREE.Color).copy(skyColor)
     ;(scenery.sky.uniforms.uSunColor.value as THREE.Color).copy(sun.color)
+    if (!Number.isFinite(lastEnvClock) || Math.abs(clock - lastEnvClock) >= 0.35) {
+      lastEnvClock = clock
+      skyEnvTarget = buildSkyPmrem(renderer, scenery.sky, skyEnvTarget)
+      scene.environment = skyEnvTarget.texture
+    }
   }
 
   let last = performance.now()
   let lastWalkHud = 0
   let lastHudKey = ""
+  let avgFrameMs = 16.7
   let shadowX = Number.NaN
   let shadowZ = Number.NaN
   let shadowRefreshes = 0
@@ -2388,6 +2432,13 @@ export function boot(root: HTMLElement): void {
       rimLight.target.updateMatrixWorld()
       rimLight.intensity = 0.62 * nightW + 0.25 * duskW
       rainBlend = smoothMotion(rainBlend, watchingRain || pluginRainBoost ? 1 : rainOn ? 1 : 0, dt, watchingRain || pluginRainBoost ? 0.6 : 1.1)
+      globalWetness = Math.max(0, Math.min(1, globalWetness + ((rainOn || watchingRain) ? 0.14 : -0.04) * dt))
+      const effectiveWetness = quality === "low" ? 0 : globalWetness
+      for (const entry of worldAssets.wetGroundEntries) {
+        entry.uniform.value = effectiveWetness
+        entry.mat.envMapIntensity = lerp(0.7, 1.85, effectiveWetness)
+      }
+      wetStreaks.update(px, pz, camera.position.x, camera.position.z, effectiveWetness, Math.max(nightW, duskW * 0.85), lampGlows, quality !== "low")
       const indoors = isInsideFoodCourt(px, pz)
       updateAmbience({
         rainStrength: rainBlend,
@@ -2399,6 +2450,13 @@ export function boot(root: HTMLElement): void {
       rain.visible = drizzle
       rainMat.size = watchingRain ? 0.22 : 0.09
       rainMat.opacity = (watchingRain ? 0.92 : 0.65) * rainBlend
+      const rainCenterX = watchingRain && seatedAt ? seatedAt.windowLookPos[0] : px
+      const rainCenterZ = watchingRain && seatedAt ? seatedAt.windowLookPos[2] : pz
+      const nearNightLamp =
+        nightW > 0.2 &&
+        lampGlows.some((g) => (g.x - rainCenterX) * (g.x - rainCenterX) + (g.z - rainCenterZ) * (g.z - rainCenterZ) < 196)
+      ;(rainMat as unknown as { color: THREE.Color }).color.set(nearNightLamp ? "#ffe2b4" : "#e6f0fa")
+      rainSplashes.update(dt, camera.position.x, camera.position.z, drizzle && quality !== "low", rainBlend)
       const wetAmt = quality === "low" ? rainBlend * 0.6 : rainBlend
       for (const mesh of scenery.wet) {
         const mat = mesh.material as THREE.MeshStandardMaterial
@@ -2444,7 +2502,14 @@ export function boot(root: HTMLElement): void {
       if (toasts.length !== before) sync()
       if (quality !== "low") composer.render()
       else renderer.render(scene, camera)
+      const ms = Math.max(1, frameSeconds * 1000)
+      avgFrameMs = avgFrameMs * 0.9 + ms * 0.1
+      if (!fpsOverlay.hidden) {
+        fpsOverlay.textContent = `${Math.round(1000 / avgFrameMs)} fps · ${avgFrameMs.toFixed(1)} ms`
+      }
       if (debug) {
+        canvas.dataset.fps = String(Math.round(1000 / avgFrameMs))
+        canvas.dataset.frameMs = avgFrameMs.toFixed(1)
         canvas.dataset.drawCalls = String(renderer.info.render.calls)
         canvas.dataset.shadowRefreshes = String(shadowRefreshes)
         canvas.dataset.cameraDistance = camDist.toFixed(1)
@@ -2525,6 +2590,11 @@ export function boot(root: HTMLElement): void {
   look?.addEventListener("pointercancel", clearHold)
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "F3") {
+      event.preventDefault()
+      fpsOverlay.hidden = !fpsOverlay.hidden
+      return
+    }
     if (event.key === "Shift") shiftHeld = true
     const typed = isTyping(event.target)
     if (typed && controlFrom(event.code, event.key) === "escape") {
