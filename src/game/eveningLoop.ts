@@ -94,13 +94,27 @@ export function adjustMood(save: Save, delta: number): void {
 /** Per-frame continuous energy & mood update based on activity and shelter. */
 export function tickEveningStats(
   save: Save,
-  opts: { dt: number; walking: boolean; raining: boolean; sheltered: boolean; seated: boolean; watchingRain: boolean },
+  opts: {
+    dt: number
+    walking: boolean
+    running?: boolean
+    speedMps?: number
+    raining: boolean
+    sheltered: boolean
+    seated: boolean
+    watchingRain: boolean
+  },
 ): { lowEnergyHint: boolean } {
-  const { dt, walking, raining, sheltered, seated, watchingRain } = opts
+  const { dt, walking, running, speedMps, raining, sheltered, seated, watchingRain } = opts
   let energyDelta = 0
   let moodDelta = 0
 
-  if (walking) energyDelta -= 0.45 * dt
+  if (running) {
+    energyDelta -= 1.35 * dt
+  } else if (walking) {
+    if (typeof speedMps === "number" && speedMps <= 2.75) energyDelta += 0.22 * dt
+    else energyDelta -= 0.3 * dt
+  }
   if (raining && !sheltered) {
     energyDelta -= 0.25 * dt
     moodDelta -= 0.18 * dt

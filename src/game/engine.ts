@@ -71,7 +71,7 @@ import {
 } from "./board"
 import { boardHtml, checkedPending, importText, pinFields, rowFields, withExport, type BoardTab } from "./board-ui"
 import { controlFrom, isTyping, movementStrength } from "./input"
-import { cameraAxes, CONTROL_FEELS, easeVelocity, initialCameraDistance, loadControlFeel, nextControlFeel, shouldFollowCamera, storeControlFeel, type ControlFeel } from "./controls"
+import { cameraAxes, computeHeelTarget, CONTROL_FEELS, easeVelocity, initialCameraDistance, loadControlFeel, nextControlFeel, RUN_SPEED, shouldFollowCamera, stepSpring2D, storeControlFeel, type ControlFeel } from "./controls"
 import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, recordVisit, type HuntVisit } from "./hunt"
 import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
 import { loadSave, writeSave } from "./save"
@@ -156,7 +156,10 @@ export function boot(root: HTMLElement): void {
   let dogX = DOG_HOME_SPAWN.x
   let dogY = 0
   let dogZ = DOG_HOME_SPAWN.z
+  let dogVx = 0
+  let dogVz = 0
   let dogYaw = DOG_HOME_SPAWN.yaw
+  let shiftHeld = false
   let camExtra = 0
   let camDist = initialCameraDistance(window.innerWidth)
   let zoomCustomized = false
@@ -516,7 +519,6 @@ export function boot(root: HTMLElement): void {
   scene.add(hero.group, dog.group, ghost)
   let riggedHero: RiggedHero | null = null
   let riggedDog: RiggedDog | null = null
-  let dogFollowing = false
   let ridingBus: "north" | "south" | null = null
   let seatedAt: FoodCourtSeat | null = null
   let watchingRain = false
@@ -2052,13 +2054,14 @@ export function boot(root: HTMLElement): void {
       const speedScale = tired ? 0.86 : 1
       let targetX = 0
       let targetZ = 0
+      const activeSpeed = (shiftHeld ? RUN_SPEED : feel.speed) * speedScale
       if (movementStrength(inputLength) > 0) {
         const strength = movementStrength(inputLength)
         fwd /= inputLength
         strafe /= inputLength
         const { lookX, lookZ, rightX, rightZ } = cameraAxes(cameraYaw + Math.PI + camExtra)
-        targetX = (lookX * fwd + rightX * strafe) * feel.speed * speedScale * strength
-        targetZ = (lookZ * fwd + rightZ * strafe) * feel.speed * speedScale * strength
+        targetX = (lookX * fwd + rightX * strafe) * activeSpeed * strength
+        targetZ = (lookZ * fwd + rightZ * strafe) * activeSpeed * strength
       }
       const rate = targetX || targetZ ? feel.acceleration : feel.braking
       walkX = easeVelocity(walkX, targetX, dt, rate)
@@ -2081,7 +2084,26 @@ export function boot(root: HTMLElement): void {
         hero.group.position.set(px, py, pz)
         hero.group.rotation.y = yaw
         if (riggedHero) riggedHero.updateMotion(0, true, dt)
-        if (riggedDog) riggedDog.updateMotion(0, dt, furOn && camera.position.distanceTo(dog.group.position) <= 8)
+        // Biscuit sits/lies at her feet while she sits
+        const fX = Math.sin(yaw)
+        const fZ = Math.cos(yaw)
+        const rX = -fZ
+        const rZ = fX
+        const feetX = px + rX * 0.55 + fX * 0.35
+        const feetZ = pz + rZ * 0.55 + fZ * 0.35
+        const sp = stepSpring2D(dogX, dogZ, dogVx, dogVz, feetX, feetZ, 8.5, dt)
+        const slid = worldAssets.victoriaWorld.slide(dogX, dogZ, sp.x - dogX, sp.z - dogZ, 0.24)
+        dogMoved = Math.hypot(slid.x - dogX, slid.z - dogZ)
+        dogX = slid.x
+        dogY = slid.y
+        dogZ = slid.z
+        dogVx = sp.vx
+        dogVz = sp.vz
+        dogYaw += Math.atan2(Math.sin(yaw - dogYaw), Math.cos(yaw - dogYaw)) * (1 - Math.exp(-dt * 8))
+        dog.group.position.set(dogX, dogY, dogZ)
+        dog.group.rotation.y = dogYaw
+        const dogSpeedMps = dt > 0 ? dogMoved / dt : 0
+        if (riggedDog) riggedDog.updateMotion(dogSpeedMps, dt, furOn && camera.position.distanceTo(dog.group.position) <= 8, true)
       } else if (ridingBus) {
         const seat = worldAssets.getBusSeatPose()
         if (seat) {
@@ -2099,7 +2121,7 @@ export function boot(root: HTMLElement): void {
           dog.group.position.set(dogX, dogY, dogZ)
           dog.group.rotation.y = dogYaw
           if (riggedHero) riggedHero.updateMotion(0, true, dt)
-          if (riggedDog) riggedDog.updateMotion(0, dt, furOn && camera.position.distanceTo(dog.group.position) <= 8)
+          if (riggedDog) riggedDog.updateMotion(0, dt, furOn && camera.position.distanceTo(dog.group.position) <= 8, true)
         }
       } else {
         const next = worldAssets.victoriaWorld.slide(px, pz, walkX * dt, walkZ * dt, RADIUS)
@@ -2127,39 +2149,49 @@ export function boot(root: HTMLElement): void {
           canvas.dataset.pos = `${px.toFixed(2)},${pz.toFixed(2)}`
           ;(window as unknown as { __held?: string }).__held = [...keys].join(",")
         }
+        const heroSpeedMps = dt > 0 ? moved / dt : 0
         if (!riggedHero) hero.tick(moving, dt)
         if (riggedHero) {
-          const speedNorm = Math.hypot(walkX, walkZ) / Math.max(0.1, feel.speed * speedScale)
-          const atFoodSeat = pluginSeated || (Math.hypot(px - 66, pz - 66) < 2.4 && speedNorm < 0.1)
-          riggedHero.updateMotion(speedNorm, atFoodSeat, dt)
+          const atFoodSeat = pluginSeated || (Math.hypot(px - 66, pz - 66) < 2.4 && heroSpeedMps < 0.12)
+          riggedHero.updateMotion(heroSpeedMps, atFoodSeat, dt)
         }
-        const ddx = px - dogX
-        const ddz = pz - dogZ
-        const dd = Math.hypot(ddx, ddz)
-        if (dd > 1.55) dogFollowing = true
-        else if (dd <= 1.15) dogFollowing = false
-        if (dogFollowing && dd > 0.05) {
-          const targetSpeed = Math.min(4.0, 1.35 + Math.max(0, dd - 1.15) * 2.0)
-          const step = Math.min(targetSpeed * dt, Math.max(0, dd - 1.1))
-          const slid = worldAssets.victoriaWorld.slide(dogX, dogZ, (ddx / dd) * step, (ddz / dd) * step, 0.24)
-          dogMoved = Math.hypot(slid.x - dogX, slid.z - dogZ)
-          if (dogMoved > 0.0005) {
-            const targetYaw = Math.atan2(slid.x - dogX, slid.z - dogZ)
-            const yawDiff = Math.atan2(Math.sin(targetYaw - dogYaw), Math.cos(targetYaw - dogYaw))
-            dogYaw += yawDiff * (1 - Math.exp(-dt * 10))
-            dogX = slid.x
-            dogY = slid.y
-            dogZ = slid.z
-          } else {
-            dogFollowing = false
-          }
+        const heel = computeHeelTarget(px, pz, yaw, (x, z, r) => worldAssets.victoriaWorld.blocked(x, z, r))
+        if (Math.hypot(heel.x - dogX, heel.z - dogZ) > 18) {
+          dogX = heel.x
+          dogZ = heel.z
+          dogVx = 0
+          dogVz = 0
         }
+        const sp = stepSpring2D(dogX, dogZ, dogVx, dogVz, heel.x, heel.z, 9.5, dt)
+        const slid = worldAssets.victoriaWorld.slide(dogX, dogZ, sp.x - dogX, sp.z - dogZ, 0.24)
+        // Prevent overlapping the hero
+        const sepX = slid.x - px
+        const sepZ = slid.z - pz
+        const sepDist = Math.hypot(sepX, sepZ)
+        if (sepDist < 0.55 && sepDist > 0.001) {
+          const push = (0.55 - sepDist) / sepDist
+          const nudged = worldAssets.victoriaWorld.slide(slid.x, slid.z, sepX * push, sepZ * push, 0.24)
+          slid.x = nudged.x
+          slid.y = nudged.y
+          slid.z = nudged.z
+        }
+        dogMoved = Math.hypot(slid.x - dogX, slid.z - dogZ)
+        dogX = slid.x
+        dogY = slid.y
+        dogZ = slid.z
+        dogVx = sp.vx
+        dogVz = sp.vz
+        const dogSpeedMps = dt > 0 ? dogMoved / dt : 0
+        const desiredYaw = dogSpeedMps > 0.35 ? Math.atan2(slid.x - (dogX - (slid.x - dogX)), slid.z - (dogZ - (slid.z - dogZ))) : yaw
+        const yawTarget = dogSpeedMps > 0.35 ? Math.atan2(dogVx, dogVz) : yaw
+        void desiredYaw
+        const yawDiff = Math.atan2(Math.sin(yawTarget - dogYaw), Math.cos(yawTarget - dogYaw))
+        dogYaw += yawDiff * (1 - Math.exp(-dt * 10))
         dog.group.position.set(dogX, dogY, dogZ)
         dog.group.rotation.y = dogYaw
         if (riggedDog) {
-          const dogSpeedNorm = dt > 0 ? Math.min(1, dogMoved / (4.0 * dt)) : 0
           const showFur = furOn && camera.position.distanceTo(dog.group.position) <= 8
-          riggedDog.updateMotion(dogMoved > 0.0005 ? dogSpeedNorm : 0, dt, showFur)
+          riggedDog.updateMotion(dogSpeedMps, dt, showFur, !!pluginSeated)
         } else {
           dog.tick(dogMoved > 0.0005, save.mood >= 85 ? dt * 1.25 : dt)
         }
@@ -2174,6 +2206,8 @@ export function boot(root: HTMLElement): void {
       const statTick = tickEveningStats(save, {
         dt,
         walking: moved > 0.0001,
+        running: shiftHeld && moved > 0.0001,
+        speedMps: dt > 0 ? moved / dt : 0,
         raining: rainOn,
         sheltered: !!ridingBus || inFoodCourt,
         seated: !!ridingBus || !!seatedAt,
@@ -2459,6 +2493,7 @@ export function boot(root: HTMLElement): void {
   look?.addEventListener("pointercancel", clearHold)
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Shift") shiftHeld = true
     const typed = isTyping(event.target)
     if (typed && controlFrom(event.code, event.key) === "escape") {
       if (event.target instanceof HTMLElement) event.target.blur()
@@ -2549,6 +2584,7 @@ export function boot(root: HTMLElement): void {
     }
   }
   const onKeyUp = (event: KeyboardEvent) => {
+    if (event.key === "Shift") shiftHeld = false
     const control = controlFrom(event.code, event.key)
     for (const hook of keyHooks) {
       if (hook(event)) return
@@ -2561,7 +2597,7 @@ export function boot(root: HTMLElement): void {
   }
   document.addEventListener("keydown", onKeyDown, true)
   document.addEventListener("keyup", onKeyUp, true)
-  window.addEventListener("blur", () => keys.clear())
+  window.addEventListener("blur", () => { keys.clear(); shiftHeld = false })
   window.addEventListener("resize", layout)
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) persist()

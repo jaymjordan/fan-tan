@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
+import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
 import {
@@ -75,10 +76,10 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
     return {
       model,
       mixer,
-      updateMotion(speedNorm, atSeat, dt) {
+      updateMotion(speedMps, atSeat, dt) {
         if (atSeat && sit) {
           crossfadeTo(sit, "sit")
-        } else if (speedNorm < 0.1) {
+        } else if (speedMps < 0.12) {
           if (idle) {
             crossfadeTo(idle, "idle")
           } else if (walk) {
@@ -91,8 +92,9 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
               walk.time = 0
             }
           }
-        } else if (speedNorm >= 0.78 && run) {
+        } else if (speedMps >= 5.2 && run) {
           crossfadeTo(run, "run")
+          run.setEffectiveTimeScale(heroTimeScaleForSpeed(speedMps, 5.2))
         } else if (walk) {
           if (idle || sit) {
             crossfadeTo(walk, "walk")
@@ -103,7 +105,7 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
             walk.paused = false
             walk.setEffectiveWeight(walkWeight)
           }
-          walk.setEffectiveTimeScale(0.65 + Math.min(1, speedNorm) * 0.75)
+          walk.setEffectiveTimeScale(heroTimeScaleForSpeed(speedMps))
         }
         mixer.update(dt)
       },
@@ -116,7 +118,7 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
 export type RiggedDog = {
   model: THREE.Group
   mixer: THREE.AnimationMixer
-  updateMotion(speedNorm: number, dt: number, showFur?: boolean): void
+  updateMotion(speedMps: number, dt: number, showFur?: boolean, forceSit?: boolean): void
 }
 
 function createFurNoiseTexture(): THREE.DataTexture {
@@ -282,11 +284,13 @@ outgoingLight = min(outgoingLight + tipBoost, outgoingLight * 1.15);
     const idle = clips.idle ? mixer.clipAction(clips.idle) : null
     const walk = clips.walk ? mixer.clipAction(clips.walk) : null
     const trot = clips.trot ? mixer.clipAction(clips.trot) : null
+    const run = clips.run ? mixer.clipAction(clips.run) : null
     const sit = clips.sit ? mixer.clipAction(clips.sit) : null
     const sitDown = clips.sit_down ? mixer.clipAction(clips.sit_down) : null
     idle?.setLoop(THREE.LoopRepeat, Infinity)
     walk?.setLoop(THREE.LoopRepeat, Infinity)
     trot?.setLoop(THREE.LoopRepeat, Infinity)
+    run?.setLoop(THREE.LoopRepeat, Infinity)
     sit?.setLoop(THREE.LoopRepeat, Infinity)
     if (sitDown) {
       sitDown.setLoop(THREE.LoopOnce, 1)
@@ -294,8 +298,9 @@ outgoingLight = min(outgoingLight + tipBoost, outgoingLight * 1.15);
     }
 
     let active: THREE.AnimationAction | null = null
-    let currentState: "idle" | "walk" | "trot" | "sit_down" | "sit" = "idle"
+    let currentState: "idle" | "walk" | "trot" | "run" | "sit_down" | "sit" = "idle"
     let stillTime = 0
+    let lookClock = 0
     if (idle) {
       idle.play()
       active = idle
@@ -307,7 +312,7 @@ outgoingLight = min(outgoingLight + tipBoost, outgoingLight * 1.15);
 
     const crossfadeTo = (
       next: THREE.AnimationAction | null,
-      state: "idle" | "walk" | "trot" | "sit_down" | "sit",
+      state: "idle" | "walk" | "trot" | "run" | "sit_down" | "sit",
       fade = 0.2,
     ) => {
       if (!next || state === currentState) return
@@ -322,18 +327,20 @@ outgoingLight = min(outgoingLight + tipBoost, outgoingLight * 1.15);
     return {
       model,
       mixer,
-      updateMotion(speedNorm, dt, showFur = true) {
-        if (speedNorm < 0.08) {
+      updateMotion(speedMps, dt, showFur = true, forceSit = false) {
+        lookClock += dt
+        if (forceSit || speedMps < 0.15) {
           stillTime += dt
+          const shouldSit = forceSit || stillTime >= 3.0
           if (currentState === "sit_down" && sitDown) {
             const dur = sitDown.getClip().duration
             if (sit && dur > 0 && sitDown.time >= dur - 0.02) {
               crossfadeTo(sit, "sit", 0.2)
             }
           } else if (currentState !== "sit") {
-            if (stillTime >= 3.5 && sitDown) {
+            if (shouldSit && sitDown) {
               crossfadeTo(sitDown, "sit_down", 0.2)
-            } else if (stillTime >= 3.5 && sit) {
+            } else if (shouldSit && sit) {
               crossfadeTo(sit, "sit", 0.2)
             } else {
               crossfadeTo(idle, "idle", 0.2)
@@ -342,17 +349,25 @@ outgoingLight = min(outgoingLight + tipBoost, outgoingLight * 1.15);
         } else {
           stillTime = 0
           const fromSit = currentState === "sit" || currentState === "sit_down"
-          if (speedNorm >= 0.72 && trot) {
+          const pick = dogGaitForSpeed(speedMps, !!trot, !!run)
+          if (pick.clip === "run" && run) {
+            crossfadeTo(run, "run", fromSit ? 0.25 : 0.2)
+            run.setEffectiveTimeScale(pick.timeScale)
+          } else if (pick.clip === "trot" && trot) {
             crossfadeTo(trot, "trot", fromSit ? 0.25 : 0.2)
-            trot.setEffectiveTimeScale(0.85 + Math.min(1, speedNorm) * 0.25)
+            trot.setEffectiveTimeScale(pick.timeScale)
           } else if (walk) {
             crossfadeTo(walk, "walk", fromSit ? 0.25 : 0.2)
-            walk.setEffectiveTimeScale(0.85 + Math.min(1, speedNorm) * 0.35)
+            walk.setEffectiveTimeScale(pick.timeScale)
           } else if (fromSit && idle) {
             crossfadeTo(idle, "idle", 0.3)
           }
         }
         mixer.update(dt)
+        if (headBone && currentState === "sit") {
+          const glance = Math.max(0, Math.sin(lookClock * 0.85))
+          ;(headBone as unknown as { rotation: { x: number } }).rotation.x = -0.25 * glance
+        }
         if (showFur && headBone) headBone.getWorldPosition(headWorldPos)
         for (const shell of shells) {
           if (shell.visible !== showFur) shell.visible = showFur

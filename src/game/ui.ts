@@ -165,8 +165,8 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
             <label>Volume <input type="range" min="0" max="100" value="75" data-act="volume"></label>
             <label>Walk speed
               <div class="row">
-                <button type="button" class="mini" data-speed="gentle">Gentle</button>
-                <button type="button" class="mini" data-speed="standard">Standard</button>
+                <button type="button" class="mini" data-speed="gentle">Walk</button>
+                <button type="button" class="mini" data-speed="standard">Jog</button>
                 <button type="button" class="mini" data-speed="fast">Fast</button>
               </div>
             </label>
@@ -483,7 +483,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     q<HTMLButtonElement>('[data-act="quality"]').textContent = gfx
     q<HTMLButtonElement>('[data-act="fur"]').textContent = view.fur ? "Fur" : "No Fur"
     q<HTMLButtonElement>('[data-act="rain"]').textContent = view.raining ? "Rain" : "Dry"
-    q<HTMLButtonElement>('[data-act="controls"]').textContent = view.controlFeel === "gentle" ? "Gentle" : view.controlFeel === "standard" ? "Standard" : "Fast"
+    q<HTMLButtonElement>('[data-act="controls"]').textContent = view.controlFeel === "gentle" ? "Walk" : view.controlFeel === "standard" ? "Jog" : "Fast"
     q<HTMLElement>(".lead").textContent = view.lead
     q<HTMLButtonElement>('[data-act="mute"]').textContent = view.muted ? "Muted" : "Sound"
     q<HTMLElement>(".toasts").innerHTML = view.toasts.map((toast) => `<div class="toast">${escapeHtml(toast)}</div>`).join("")
