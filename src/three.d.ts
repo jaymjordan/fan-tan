@@ -366,6 +366,7 @@ export const LoopOnce: number
     material: SpriteMaterial
   }
   export class PointsMaterial extends Material {
+    size: number
     constructor(opts?: object)
   }
   export class Mesh extends Object3D {

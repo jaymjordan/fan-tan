@@ -158,7 +158,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
         <div class="prompt" hidden></div>
         <div class="fx-hearts" aria-hidden="true"></div>
         <div class="toasts"></div>
-        <div class="osm-credit" style="position:absolute;right:8px;bottom:6px;font:500 11px/1.2 system-ui,sans-serif;color:rgba(255,255,255,0.78);background:rgba(15,20,28,0.45);padding:2px 6px;border-radius:4px;pointer-events:none;z-index:3;">© OpenStreetMap contributors</div>
+        <div class="osm-credit" style="position:absolute;left:12px;bottom:8px;font:500 11px/1.2 system-ui,sans-serif;color:rgba(255,255,255,0.78);background:rgba(15,20,28,0.45);padding:2px 6px;border-radius:4px;pointer-events:none;z-index:3;">© OpenStreetMap contributors</div>
         <div class="pause-menu" hidden>
           <div class="pause-card">
             <h2>Fan Tan · Paused</h2>
@@ -450,19 +450,25 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
       <button class="btn" data-act="back" type="button">Back to the calendar</button>`
   }
 
+  function formatCash(amount: number): string {
+    return Number.isInteger(amount) ? `$${amount}` : `$${amount.toFixed(2)}`
+  }
+
   function syncSummary(view: Extract<View, { screen: "summary" }>): void {
     summary.innerHTML = `
-      <p class="eyebrow">${escapeHtml(view.weekday)}</p>
-      <h2>December ${view.day} · ${escapeHtml(view.title)}</h2>
-      <p>${escapeHtml(view.wrap)}</p>
-      ${view.clue ? `<div class="hand">${escapeHtml(view.clue.title)}\n\n${escapeHtml(view.clue.text)}</div>` : ""}
-      ${view.reveal ? `<div class="eve-reveal"><span class="birthday-lantern" aria-hidden="true">✦</span><p class="eyebrow">A lantern kept for tonight</p><p class="eve-note">${escapeHtml(view.reveal)}</p></div>` : ""}
-      ${view.jitteryCleared ? `<p>The jitters clock out around midnight.</p>` : ""}
-      <p class="fine">Energy ${Math.round(view.energy)} · Mood ${Math.round(view.mood)} · $${view.money}${view.allowance ? ` · allowance +$${view.allowance}` : ""}</p>
-      <div class="row">
-        <button class="btn" data-act="back" type="button">Start next morning</button>
-        <button class="btn ghost" data-act="title" type="button">Return to title</button>
-        ${view.day === 24 ? `<button class="btn ghost" data-act="hunt" type="button">Open Victoria Hunt</button>` : ""}
+      <div class="summary-card">
+        <p class="eyebrow">${escapeHtml(view.weekday)}</p>
+        <h2>December ${view.day} · ${escapeHtml(view.title)}</h2>
+        <p>${escapeHtml(view.wrap)}</p>
+        ${view.clue ? `<div class="hand">${escapeHtml(view.clue.title)}\n\n${escapeHtml(view.clue.text)}</div>` : ""}
+        ${view.reveal ? `<div class="eve-reveal"><span class="birthday-lantern" aria-hidden="true">✦</span><p class="eyebrow">A lantern kept for tonight</p><p class="eve-note">${escapeHtml(view.reveal)}</p></div>` : ""}
+        ${view.jitteryCleared ? `<p>The jitters clock out around midnight.</p>` : ""}
+        <p class="fine">Energy ${Math.round(view.energy)} · Mood ${Math.round(view.mood)} · ${formatCash(view.money)}${view.allowance ? ` · allowance +$${view.allowance}` : ""}</p>
+        <div class="row">
+          <button class="btn" data-act="back" type="button">Start next morning</button>
+          <button class="btn ghost" data-act="title" type="button">Return to title</button>
+          ${view.day === 24 ? `<button class="btn ghost" data-act="hunt" type="button">Open Victoria Hunt</button>` : ""}
+        </div>
       </div>`
   }
 
@@ -470,7 +476,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     walk({ place: view.place, when: view.debug ? `${view.when} · ${view.debug}` : view.when, prompt: view.prompt })
     q<HTMLElement>("[data-meter=energy]").style.width = `${view.energy}%`
     q<HTMLElement>("[data-meter=mood]").style.width = `${view.mood}%`
-    q<HTMLElement>("[data-money]").textContent = `$${view.money}`
+    q<HTMLElement>("[data-money]").textContent = `${formatCash(view.money)} `
     q<HTMLElement>("[data-tokens]").textContent = `${view.tokens} lanterns`
     q<HTMLElement>("[data-jitter]").hidden = !view.jittery
     const gfx = view.quality === "high" ? "High" : view.quality === "medium" ? "Med" : "Low"
@@ -487,7 +493,9 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
       const volInput = q<HTMLInputElement>('[data-act="volume"]')
       volInput.value = String(Math.round(view.volume * 100))
       for (const btn of root.querySelectorAll<HTMLButtonElement>("[data-speed]")) {
-        btn.classList.toggle("on", btn.dataset.speed === view.controlFeel)
+        const active = btn.dataset.speed === view.controlFeel
+        btn.classList.toggle("on", active)
+        btn.setAttribute("aria-pressed", String(active))
       }
     }
     const journal = q<HTMLElement>(".journal")

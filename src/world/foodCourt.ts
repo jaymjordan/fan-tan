@@ -66,6 +66,19 @@ export function isInsideFoodCourt(x: number, z: number): boolean {
   )
 }
 
+/** Solid wall and counter colliders inside the Uptown food court hall. */
+export function foodCourtBlocked(x: number, z: number, radius = 0.3): boolean {
+  // Only apply inside/around the food court footprint
+  if (x < -600 || x > -580 || z < -2684 || z > -2668) return false
+  // North, South, East walls
+  if (z < -2682.7 + radius || z > -2669.3 - radius || x > -581.3 - radius) return true
+  // West wall except the wide entrance (z in [-2678.5, -2673.5])
+  if (x < -598.7 + radius && (z < -2678.5 || z > -2673.5)) return true
+  // Arjun's counter & neighbouring stalls along north wall
+  if (z < -2679.2 + radius && x > -597.5 - radius && x < -583.5 + radius) return true
+  return false
+}
+
 export function nearestFoodCourtSeat(x: number, z: number, maxDist = 2.0): { seat: FoodCourtSeat; dist: number } | null {
   let best: FoodCourtSeat | null = null
   let bestDist = maxDist

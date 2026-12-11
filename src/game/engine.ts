@@ -1884,7 +1884,11 @@ export function boot(root: HTMLElement): void {
       mood: save.mood,
       money: save.money,
       jittery: isJittery(save),
-      lead: save.activeDay === 1 || save.activeDay === 7 ? getEveningStepLabel(save) : currentLead(save),
+      lead: ridingBus
+        ? `Riding 30 ${ridingBus === "north" ? "Uptown" : "Downtown"} along Douglas`
+        : save.activeDay === 1 || save.activeDay === 7
+          ? getEveningStepLabel(save)
+          : currentLead(save),
       toasts: toasts.map((toast) => toast.text),
       dialogue: bubble
         ? { token: bubble.token, speaker: bubble.speaker, text: bubble.text, choices: bubble.choices?.map((choice) => choice.label), jitter: isJittery(save) }
@@ -2218,11 +2222,11 @@ export function boot(root: HTMLElement): void {
         camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
       } else if (watchingRain && seatedAt) {
         const drift = Math.min(1, watchRainElapsed / 14)
-        const sway = Math.sin(watchRainElapsed * 0.16) * 0.28
+        const sway = Math.sin(watchRainElapsed * 0.16) * 0.25
         const winDest = new THREE.Vector3(
-          lerp(seatedAt.x, seatedAt.windowLookPos[0] + sway, drift * 0.45),
-          lerp(1.55, 1.85, drift),
-          lerp(seatedAt.z - 0.8, seatedAt.z + 1.15, drift),
+          lerp(seatedAt.x + 0.65, seatedAt.windowLookPos[0] + 0.35 + sway, drift * 0.5),
+          lerp(1.72, 1.92, drift),
+          lerp(seatedAt.z + 0.35, seatedAt.z + 1.55, drift),
         )
         camera.position.lerp(winDest, 1 - Math.exp(-dt * 1.4))
         cameraLook.lerp(
@@ -2326,7 +2330,8 @@ export function boot(root: HTMLElement): void {
       })
       const drizzle = rainBlend > 0.02 && (!indoors || watchingRain)
       rain.visible = drizzle
-      rainMat.opacity = (watchingRain ? 0.72 : 0.5) * rainBlend
+      rainMat.size = watchingRain ? 0.12 : 0.055
+      rainMat.opacity = (watchingRain ? 0.85 : 0.55) * rainBlend
       const wetAmt = quality === "low" ? rainBlend * 0.6 : rainBlend
       for (const mesh of scenery.wet) {
         const mat = mesh.material as THREE.MeshStandardMaterial

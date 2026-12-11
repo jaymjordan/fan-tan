@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import { labelTexture } from "./textures"
+import { foodCourtBlocked } from "./foodCourt"
 
 export type MapSpawn = {
   id: string
@@ -135,6 +136,7 @@ export class VictoriaWorld {
   }
 
   buildingBlocked(x: number, z: number, radius = 0.3): boolean {
+    if (foodCourtBlocked(x, z, radius)) return true
     const rSq = radius * radius
     for (const b of this.colliders) {
       if (x < b.minX - radius || x > b.maxX + radius || z < b.minZ - radius || z > b.maxZ + radius) continue

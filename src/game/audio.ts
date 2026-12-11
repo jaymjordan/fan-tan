@@ -22,8 +22,11 @@ let muted = false
 let volume = 0.75
 
 try {
-  const savedVol = Number(localStorage.getItem("fan-tan-volume"))
-  if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) volume = savedVol
+  const rawVol = localStorage.getItem("fan-tan-volume")
+  if (rawVol !== null) {
+    const savedVol = Number(rawVol)
+    if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) volume = savedVol
+  }
 } catch {
   /* ignore */
 }
