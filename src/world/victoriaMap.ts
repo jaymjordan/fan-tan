@@ -118,6 +118,7 @@ export class VictoriaWorld {
       const matName = ((obj.material as { name?: string } | undefined)?.name ?? "").toLowerCase()
       const tag = `${name} ${parentName} ${matName}`
       if (tag.includes("water")) {
+        obj.castShadow = false
         this.waterMeshes.push(obj)
       } else if (
         tag.includes("road") ||
@@ -127,6 +128,7 @@ export class VictoriaWorld {
         tag.includes("green") ||
         tag.includes("corridor")
       ) {
+        obj.castShadow = false
         this.walkMeshes.push(obj)
       }
     })

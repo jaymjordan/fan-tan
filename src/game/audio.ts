@@ -1,4 +1,4 @@
-/** Original triangle-wave loops and gentle Web Audio chimes. No songs you already know. */
+/** Original triangle-wave loops, Web Audio chimes, and procedural rain/bus/food-court ambience. */
 
 const TUNES: Record<string, number[]> = {
   home: [262, 294, 330, 392, 330, 294, 262, 220, 196, 220, 262, 294],
@@ -9,23 +9,111 @@ const TUNES: Record<string, number[]> = {
 }
 
 let ctx: AudioContext | null = null
+let masterGain: GainNode | null = null
+let rainGain: GainNode | null = null
+let rainFilter: BiquadFilterNode | null = null
+let busGain: GainNode | null = null
+let murmurGain: GainNode | null = null
+let ambienceReady = false
 let timer = 0
 let step = 0
 let tune: keyof typeof TUNES = "home"
 let muted = false
+let volume = 0.75
+
+try {
+  const savedVol = Number(localStorage.getItem("fan-tan-volume"))
+  if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) volume = savedVol
+} catch {
+  /* ignore */
+}
 
 function context(): AudioContext | null {
   if (typeof window === "undefined") return null
   const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
   if (!Ctx) return null
-  if (!ctx) ctx = new Ctx()
+  if (!ctx) {
+    ctx = new Ctx()
+    masterGain = ctx.createGain()
+    masterGain.gain.value = muted ? 0 : volume
+    masterGain.connect(ctx.destination)
+  }
   return ctx
+}
+
+function destination(): AudioNode | null {
+  context()
+  return masterGain
+}
+
+function ensureAmbience(): void {
+  if (ambienceReady) return
+  const audio = context()
+  const dest = destination()
+  if (!audio || !dest) return
+  ambienceReady = true
+
+  // 2-second pink-ish noise buffer for rain & soft food-court murmur
+  const len = audio.sampleRate * 2
+  const buf = audio.createBuffer(1, len, audio.sampleRate)
+  const data = buf.getChannelData(0)
+  let b0 = 0
+  let b1 = 0
+  let b2 = 0
+  for (let i = 0; i < len; i++) {
+    const white = Math.random() * 2 - 1
+    b0 = 0.997 * b0 + white * 0.029
+    b1 = 0.985 * b1 + white * 0.032
+    b2 = 0.95 * b2 + white * 0.048
+    data[i] = (b0 + b1 + b2 + white * 0.18) * 0.35
+  }
+
+  const rainSrc = audio.createBufferSource()
+  rainSrc.buffer = buf
+  rainSrc.loop = true
+  rainFilter = audio.createBiquadFilter()
+  rainFilter.type = "lowpass"
+  rainFilter.frequency.value = 900
+  rainGain = audio.createGain()
+  rainGain.gain.value = 0
+  rainSrc.connect(rainFilter)
+  rainFilter.connect(rainGain)
+  rainGain.connect(dest)
+  rainSrc.start()
+
+  const murmurSrc = audio.createBufferSource()
+  murmurSrc.buffer = buf
+  murmurSrc.loop = true
+  const murmurFilter = audio.createBiquadFilter()
+  murmurFilter.type = "bandpass"
+  murmurFilter.frequency.value = 420
+  murmurFilter.Q.value = 0.7
+  murmurGain = audio.createGain()
+  murmurGain.gain.value = 0
+  murmurSrc.connect(murmurFilter)
+  murmurFilter.connect(murmurGain)
+  murmurGain.connect(dest)
+  murmurSrc.start()
+
+  const busOsc = audio.createOscillator()
+  busOsc.type = "sawtooth"
+  busOsc.frequency.value = 54
+  const busFilter = audio.createBiquadFilter()
+  busFilter.type = "lowpass"
+  busFilter.frequency.value = 135
+  busGain = audio.createGain()
+  busGain.gain.value = 0
+  busOsc.connect(busFilter)
+  busFilter.connect(busGain)
+  busGain.connect(dest)
+  busOsc.start()
 }
 
 function playNotes(notes: { freq: number; delay: number; dur: number; vol?: number; type?: OscillatorType }[]): void {
   if (muted) return
   const audio = context()
-  if (!audio) return
+  const dest = destination()
+  if (!audio || !dest) return
   if (audio.state === "suspended") void audio.resume()
   const base = audio.currentTime
   for (const note of notes) {
@@ -44,7 +132,7 @@ function playNotes(notes: { freq: number; delay: number; dur: number; vol?: numb
     gain.gain.exponentialRampToValueAtTime(0.0001, end)
     osc.connect(filter)
     filter.connect(gain)
-    gain.connect(audio.destination)
+    gain.connect(dest)
     osc.start(start)
     osc.stop(end + 0.03)
   }
@@ -53,7 +141,8 @@ function playNotes(notes: { freq: number; delay: number; dur: number; vol?: numb
 function blip(): void {
   if (muted) return
   const audio = context()
-  if (!audio) return
+  const dest = destination()
+  if (!audio || !dest) return
   const osc = audio.createOscillator()
   const gain = audio.createGain()
   const filter = audio.createBiquadFilter()
@@ -63,14 +152,40 @@ function blip(): void {
   filter.frequency.value = 920
   const now = audio.currentTime
   gain.gain.setValueAtTime(0.0001, now)
-  gain.gain.exponentialRampToValueAtTime(0.03, now + 0.04)
+  gain.gain.exponentialRampToValueAtTime(0.028, now + 0.04)
   gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42)
   osc.connect(filter)
   filter.connect(gain)
-  gain.connect(audio.destination)
+  gain.connect(dest)
   osc.start()
   osc.stop(now + 0.45)
   step += 1
+}
+
+export function updateAmbience(opts: {
+  rainStrength: number
+  indoors: boolean
+  ridingBus: boolean
+  watchingRain: boolean
+}): void {
+  if (!ambienceReady || !ctx) return
+  const now = ctx.currentTime
+  if (masterGain) {
+    const targetMaster = muted ? 0 : opts.watchingRain ? volume * 0.65 : volume
+    masterGain.gain.setTargetAtTime(targetMaster, now, 0.35)
+  }
+  if (rainGain && rainFilter) {
+    const targetRain = opts.rainStrength * (opts.indoors && !opts.watchingRain ? 0.035 : opts.watchingRain ? 0.085 : 0.075)
+    const targetFreq = opts.indoors || opts.watchingRain ? 420 : 980
+    rainGain.gain.setTargetAtTime(targetRain, now, 0.25)
+    rainFilter.frequency.setTargetAtTime(targetFreq, now, 0.25)
+  }
+  if (busGain) {
+    busGain.gain.setTargetAtTime(opts.ridingBus ? 0.04 : 0, now, 0.25)
+  }
+  if (murmurGain) {
+    murmurGain.gain.setTargetAtTime(opts.indoors && !opts.watchingRain ? 0.025 : 0, now, 0.3)
+  }
 }
 
 export function playChime(kind: "clue" | "quest" | "door" | "choice" | "hearts"): void {
@@ -91,7 +206,10 @@ export function playChime(kind: "clue" | "quest" | "door" | "choice" | "hearts")
       { freq: 659.25, delay: 0.1, dur: 0.28, vol: 0.045, type: "sine" },
     ])
   } else if (kind === "door") {
-    playNotes([{ freq: 220, delay: 0, dur: 0.12, vol: 0.03 }])
+    playNotes([
+      { freq: 220, delay: 0, dur: 0.12, vol: 0.03 },
+      { freq: 293.66, delay: 0.1, dur: 0.18, vol: 0.025, type: "sine" },
+    ])
   } else {
     playNotes([{ freq: 440, delay: 0, dur: 0.09, vol: 0.025 }])
   }
@@ -123,7 +241,6 @@ export function playMotif(kind: "fourNotes" | "sixteenBars" | "lanternSong"): vo
     { freq: 329.63, delay: 0.42, dur: 0.36, vol: 0.05 },
     { freq: 392.0, delay: 0.80, dur: 0.36, vol: 0.055 },
     { freq: 369.99, delay: 1.18, dur: 0.62, vol: 0.055 },
-    // Held rest before the room answers
     { freq: 392.0, delay: 2.05, dur: 0.36, vol: 0.055 },
     { freq: 440.0, delay: 2.42, dur: 0.38, vol: 0.06 },
     { freq: 493.88, delay: 2.82, dur: 0.42, vol: 0.06 },
@@ -142,12 +259,31 @@ export function isMuted(): boolean {
   return muted
 }
 
+export function getVolume(): number {
+  return volume
+}
+
+export function setVolume(next: number): void {
+  volume = Math.max(0, Math.min(1, next))
+  try {
+    localStorage.setItem("fan-tan-volume", String(volume))
+  } catch {
+    /* ignore */
+  }
+  if (masterGain && ctx) {
+    masterGain.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.08)
+  }
+}
+
 export function setMuted(next: boolean): void {
   muted = next
   try {
     localStorage.setItem("lantern-days-mute", next ? "1" : "0")
   } catch {
     /* ignore */
+  }
+  if (masterGain && ctx) {
+    masterGain.gain.setTargetAtTime(next ? 0 : volume, ctx.currentTime, 0.08)
   }
   if (next && timer) {
     window.clearInterval(timer)
@@ -170,5 +306,6 @@ export function unlockAudio(): void {
   const audio = context()
   if (!audio) return
   if (audio.state === "suspended") void audio.resume()
+  ensureAmbience()
   if (!timer) timer = window.setInterval(blip, 520)
 }

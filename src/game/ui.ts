@@ -88,6 +88,8 @@ export type View =
       controlFeel: ControlFeel
       boardOpen: boolean
       board: string | null
+      pauseOpen: boolean
+      volume: number
     }
 
 export type Hooks = {
@@ -99,6 +101,9 @@ export type Hooks = {
   resume: () => void
   backToCalendar: () => void
   backToTitle: () => void
+  togglePause: () => void
+  setVolume: (v: number) => void
+  setWalkSpeed: (feel: ControlFeel) => void
   interact: () => void
   advance: () => void
   choose: (index: number) => void
@@ -136,6 +141,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
             <button type="button" data-act="fur" aria-label="Toggle dog fur">Fur</button>
             <button type="button" data-act="rain" aria-label="Toggle rain">Dry</button>
             <button type="button" data-act="controls" aria-label="Control feel">Gentle</button>
+            <button type="button" data-act="pause" aria-label="Pause menu">Pause</button>
             <button type="button" data-act="parent" aria-label="Parent mode">⚙</button>
             <button type="button" data-act="mute">Sound</button>
           </div>
@@ -153,6 +159,23 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
         <div class="fx-hearts" aria-hidden="true"></div>
         <div class="toasts"></div>
         <div class="osm-credit" style="position:absolute;right:8px;bottom:6px;font:500 11px/1.2 system-ui,sans-serif;color:rgba(255,255,255,0.78);background:rgba(15,20,28,0.45);padding:2px 6px;border-radius:4px;pointer-events:none;z-index:3;">© OpenStreetMap contributors</div>
+        <div class="pause-menu" hidden>
+          <div class="pause-card">
+            <h2>Fan Tan · Paused</h2>
+            <label>Volume <input type="range" min="0" max="100" value="75" data-act="volume"></label>
+            <label>Walk speed
+              <div class="row">
+                <button type="button" class="mini" data-speed="gentle">Gentle</button>
+                <button type="button" class="mini" data-speed="standard">Standard</button>
+                <button type="button" class="mini" data-speed="fast">Fast</button>
+              </div>
+            </label>
+            <div class="row">
+              <button type="button" class="btn" data-act="resume-play">Resume</button>
+              <button type="button" class="btn ghost" data-act="title">Quit</button>
+            </div>
+          </div>
+        </div>
         <div class="fade"></div>
         <div class="journal" hidden>
           <header>
@@ -186,6 +209,12 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
   `
 
   const q = <T extends Element>(sel: string) => root.querySelector<T>(sel)!
+  root.addEventListener("input", (event) => {
+    const el = event.target as HTMLInputElement | null
+    if (el?.dataset.act === "volume") {
+      hooks.setVolume(Math.max(0, Math.min(1, Number(el.value) / 100)))
+    }
+  })
   const title = q<HTMLElement>('[data-screen="title"]')
   const calendar = q<HTMLElement>('[data-screen="calendar"]')
   const hunt = q<HTMLElement>('[data-screen="hunt"]')
@@ -211,6 +240,12 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     if (action === "mute") hooks.mute()
     if (action === "days" || action === "back") hooks.backToCalendar()
     if (action === "title") hooks.backToTitle()
+    if (action === "pause" || action === "resume-play") hooks.togglePause()
+    const speedBtn = target.closest<HTMLButtonElement>("[data-speed]")
+    if (speedBtn?.dataset.speed) {
+      hooks.setWalkSpeed(speedBtn.dataset.speed as ControlFeel)
+      return
+    }
     if (action === "resume") hooks.resume()
     if (action === "journal") hooks.journal(true)
     if (action === "close-journal") hooks.journal(false)
@@ -310,8 +345,8 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
         ${Array.from({ length: 12 }, (_, i) => `<i class="snowflake" style="left:${(i * 8) % 100}%; animation-duration:${6 + (i % 5)}s; animation-delay:${i * 0.4}s"></i>`).join("")}
         <div class="card">
           <p class="eyebrow">Victoria · Chinatown</p>
-          <h1>Lantern Days</h1>
-          <p class="tag">A December of narrow alleys, a dog, and a song that never got its last line.</p>
+          <h1>Fan Tan</h1>
+          <p class="tag">A quiet December evening in Victoria — a bus ride up Douglas, warm food-court windows, and the rain.</p>
           ${
             fields
               ? `<label>What should we call you? <input id="name" maxlength="18" autocomplete="off" placeholder="You"></label>
@@ -320,7 +355,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
           }
           <div class="row">
             ${view.hasSave && !view.confirmReset ? `<button class="btn" data-act="continue" type="button">Continue</button><button class="btn ghost" data-act="reset" type="button">Start over</button>` : ""}
-            ${fields ? `<button class="btn" data-act="begin" type="button">${view.confirmReset ? "Erase and begin" : "Begin December"}</button>` : ""}
+            ${fields ? `<button class="btn" data-act="begin" type="button">${view.confirmReset ? "Erase and begin" : "Start"}</button>` : ""}
             ${view.confirmReset ? `<button class="btn ghost" data-act="cancel-reset" type="button">Keep my save</button>` : ""}
           </div>
           ${view.confirmReset ? `<p class="fine">This clears the calendar, the journal, and the posters on the wall.</p>` : `<p class="fine">Twenty-four doors. One opens each December day. Catch up whenever you like.</p>`}
@@ -446,6 +481,15 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     q<HTMLElement>(".lead").textContent = view.lead
     q<HTMLButtonElement>('[data-act="mute"]').textContent = view.muted ? "Muted" : "Sound"
     q<HTMLElement>(".toasts").innerHTML = view.toasts.map((toast) => `<div class="toast">${escapeHtml(toast)}</div>`).join("")
+    const pauseEl = q<HTMLElement>(".pause-menu")
+    pauseEl.hidden = !view.pauseOpen
+    if (view.pauseOpen) {
+      const volInput = q<HTMLInputElement>('[data-act="volume"]')
+      volInput.value = String(Math.round(view.volume * 100))
+      for (const btn of root.querySelectorAll<HTMLButtonElement>("[data-speed]")) {
+        btn.classList.toggle("on", btn.dataset.speed === view.controlFeel)
+      }
+    }
     const journal = q<HTMLElement>(".journal")
     journal.hidden = !view.journalOpen
     if (view.journalOpen) {

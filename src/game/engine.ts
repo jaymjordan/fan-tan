@@ -36,7 +36,7 @@ import {
   zoneAt,
   type Spot,
 } from "../world/city"
-import { loadMute, playChime, playMotif, setMuted, setTune, unlockAudio } from "./audio"
+import { getVolume, loadMute, playChime, playMotif, setMuted, setTune, setVolume, unlockAudio, updateAmbience } from "./audio"
 import { adventYear, birthdayAge, birthdayUnlocked, calendarBanner, isDoorUnlocked, isTodayDoor, readOverride, wantsRevealPreview, weekdayFor } from "./calendar"
 import { birthdayChoice, recordBirthday } from "./birthday"
 import { activeGuides, currentLead, displayName, enterDay, fill, guideMarkers, isJittery, newGame, questViews } from "./logic"
@@ -104,6 +104,7 @@ export function boot(root: HTMLElement): void {
   let note: string | null = null
   let summary: Summary | null = null
   let journalOpen = false
+  let pauseOpen = false
   let journalTab: "quests" | "clues" | "notes" = "quests"
   let boardOpen = false
   let huntNote: string | null = null
@@ -220,10 +221,26 @@ export function boot(root: HTMLElement): void {
       queue = []
       bubble = null
       journalOpen = false
+      pauseOpen = false
       boardOpen = false
       remember()
       if (save) writeSave(save)
       screen = "title"
+      sync()
+    },
+    togglePause: () => {
+      if (screen !== "play") return
+      pauseOpen = !pauseOpen
+      keys.clear()
+      sync()
+      if (!pauseOpen) focusGame()
+    },
+    setVolume: (v) => {
+      setVolume(v)
+    },
+    setWalkSpeed: (feel) => {
+      controlFeel = feel
+      storeControlFeel(feel)
       sync()
     },
     interact: () => interact(),
@@ -403,7 +420,7 @@ export function boot(root: HTMLElement): void {
   gtaoPass.output = GTAOPass.OUTPUT.Default
   gtaoPass.blendIntensity = 0.78
   gtaoPass.updateGtaoMaterial({ radius: 0.68, distanceExponent: 1.4, thickness: 1.4, scale: 1.0, samples: 16 })
-  gtaoPass.enabled = quality !== "low"
+  gtaoPass.enabled = quality === "high"
   composer.addPass(gtaoPass)
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.45, 0.86)
   composer.addPass(bloom)
@@ -693,7 +710,7 @@ export function boot(root: HTMLElement): void {
     const w = Math.max(1, rect.width)
     const h = Math.max(1, rect.height)
     if (!zoomCustomized) camDist = Math.min(4.6, initialCameraDistance(w))
-    const ratio = Math.min(window.devicePixelRatio || 1, adaptivePixels.cap(quality))
+    const ratio = Math.min(window.devicePixelRatio || 1, Math.min(1.5, adaptivePixels.cap(quality)))
     renderer.setPixelRatio(ratio)
     renderer.setSize(w, h, false)
     composer.setPixelRatio(ratio)
@@ -710,7 +727,7 @@ export function boot(root: HTMLElement): void {
     blobMat.opacity = quality === "low" ? 0.55 : 0.32
     const size = quality === "high" ? 4096 : 2048
     sun.shadow.mapSize.set(size, size)
-    gtaoPass.enabled = quality !== "low"
+    gtaoPass.enabled = quality === "high"
     filmicPass.enabled = quality !== "low"
     bloom.enabled = quality !== "low"
     lampBudget = quality === "low" ? 2 : quality === "medium" ? 4 : 6
@@ -1794,6 +1811,8 @@ export function boot(root: HTMLElement): void {
       controlFeel,
       boardOpen,
       board: boardOpen && save ? withExport(boardHtml(save, { tab: boardTab, authed: parentAuthed, note: boardNote, reveal, now: new Date() }), exportSave(save)) : null,
+      pauseOpen,
+      volume: getVolume(),
     }
   }
 
@@ -1901,7 +1920,7 @@ export function boot(root: HTMLElement): void {
     const dt = Math.min(0.05, frameSeconds)
     last = now
     if (screen === "play" && save) {
-      const locked = bubble !== null || journalOpen || boardOpen
+      const locked = bubble !== null || journalOpen || boardOpen || pauseOpen
       if (adaptivePixels.observe(frameSeconds, !locked && !document.hidden, quality)) layout()
       let fwd = 0
       let strafe = 0
@@ -2085,8 +2104,10 @@ export function boot(root: HTMLElement): void {
         marker.position.set(mark.x, 2.1 + Math.sin(now / 280) * 0.15, mark.z)
         ;(marker.material as THREE.MeshBasicMaterial).color.set(mark.side ? "#7dcea0" : "#f0d78a")
       }
-      clock += dt * 0.003
-      if (clock > 21.5) clock = 7.6
+      if (!pauseOpen) {
+        clock += dt * 0.003
+        if (clock > 21.5) clock = 7.6
+      }
       applyClock()
       if (watchingRain && seatedAt) {
         const drift = Math.min(1, watchRainElapsed / 14)
@@ -2190,6 +2211,12 @@ export function boot(root: HTMLElement): void {
       rimLight.intensity = 0.62 * nightW + 0.25 * duskW
       rainBlend = smoothMotion(rainBlend, watchingRain ? 1 : rainOn ? 1 : 0, dt, watchingRain ? 0.6 : 1.1)
       const indoors = isInsideFoodCourt(px, pz)
+      updateAmbience({
+        rainStrength: rainBlend,
+        indoors,
+        ridingBus: !!ridingBus,
+        watchingRain,
+      })
       const drizzle = rainBlend > 0.02 && (!indoors || watchingRain)
       rain.visible = drizzle
       rainMat.opacity = (watchingRain ? 0.72 : 0.5) * rainBlend
@@ -2392,6 +2419,11 @@ export function boot(root: HTMLElement): void {
       } else if (bubble?.kind === "say") {
         bubble = null
         pump()
+      } else if (screen === "play") {
+        pauseOpen = !pauseOpen
+        keys.clear()
+        sync()
+        if (!pauseOpen) focusGame()
       }
     }
   }
