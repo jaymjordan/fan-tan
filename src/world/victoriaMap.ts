@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { labelTexture } from "./textures"
 import { foodCourtBlocked } from "./foodCourt"
+import type { PropColliderHash } from "./streetProps"
 
 export type MapSpawn = {
   id: string
@@ -100,6 +101,7 @@ export class VictoriaWorld {
   bounds = { min_x: -641, max_x: 543, min_z: -348, max_z: 1209 }
   walkMeshes: THREE.Object3D[] = []
   waterMeshes: THREE.Object3D[] = []
+  private propColliders: PropColliderHash | null = null
   private raycaster = new THREE.Raycaster()
   private rayOrigin = new THREE.Vector3()
   private rayDir = new THREE.Vector3(0, -1, 0)
@@ -107,6 +109,10 @@ export class VictoriaWorld {
   setMapData(data: VictoriaMapData): void {
     this.colliders = buildColliders(data.buildings ?? [])
     if (data.meta?.core_bounds_xz) this.bounds = data.meta.core_bounds_xz
+  }
+
+  setPropColliders(hash: PropColliderHash): void {
+    this.propColliders = hash
   }
 
   setGlbRoot(root: THREE.Object3D): void {
@@ -137,6 +143,7 @@ export class VictoriaWorld {
 
   buildingBlocked(x: number, z: number, radius = 0.3): boolean {
     if (foodCourtBlocked(x, z, radius)) return true
+    if (this.propColliders?.blocked(x, z, radius)) return true
     const rSq = radius * radius
     for (const b of this.colliders) {
       if (x < b.minX - radius || x > b.maxX + radius || z < b.minZ - radius || z > b.maxZ + radius) continue

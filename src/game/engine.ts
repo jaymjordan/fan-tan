@@ -601,6 +601,18 @@ export function boot(root: HTMLElement): void {
         dogYaw = 0
         return
       }
+      if (shotParam === "harbour") {
+        px = -175
+        py = 0
+        pz = 920
+        yaw = -0.35
+        cameraYaw = -0.35
+        camDist = 6.5
+        dogX = -173.8
+        dogZ = 920.5
+        dogYaw = -0.35
+        return
+      }
       if (shotParam === "bus") {
         worldAssets.snapBusToStart()
         px = 224.2
@@ -943,6 +955,21 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 7.0, py + 1.8, pz + Math.cos(behind) * 7.0)
       cameraLook.set(px + Math.sin(yaw) * 8.0, py + 8.5, pz + Math.cos(yaw) * 8.0)
+      return
+    }
+    if (shotParam === "harbour") {
+      px = -175
+      py = 0
+      pz = 920
+      yaw = -0.35
+      cameraYaw = -0.35
+      camExtra = 0
+      camDist = 6.5
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 6.5, py + 2.35, pz + Math.cos(behind) * 6.5)
+      cameraLook.set(px + Math.sin(yaw) * 2.0, py + 1.55, pz + Math.cos(yaw) * 2.0)
       return
     }
     if (shotParam === "bus") {
@@ -2148,6 +2175,7 @@ export function boot(root: HTMLElement): void {
       }
       if (locked || ridingBus || seatedAt || watchingRain || pluginLocked) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
+      worldAssets.getStreetProps()?.update(now, camera.position.x, camera.position.y, camera.position.z, px, pz, yaw, quality, nightW, duskW)
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
       for (const hook of frameHooks) hook(dt, now)
       let moved = 0

@@ -124,6 +124,7 @@ export const LoopOnce: number
     updateMatrixWorld(): void
     matrix: object
     matrixWorld: Matrix4
+    matrixAutoUpdate: boolean
   }
   export class Scene extends Object3D {
     background: Color | null
@@ -393,6 +394,7 @@ export const LoopOnce: number
     constructor(geometry: BufferGeometry, material: Material, count: number)
     count: number
     setMatrixAt(index: number, matrix: object): void
+    computeBoundingSphere(): void
     instanceMatrix: { needsUpdate: boolean }
   }
   export class Points extends Object3D {
