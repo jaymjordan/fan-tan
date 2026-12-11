@@ -2014,6 +2014,7 @@ export function boot(root: HTMLElement): void {
 
   let last = performance.now()
   let lastWalkHud = 0
+  let lastHudKey = ""
   let shadowX = Number.NaN
   let shadowZ = Number.NaN
   let shadowRefreshes = 0
@@ -2142,12 +2143,12 @@ export function boot(root: HTMLElement): void {
             const yawDiff = Math.atan2(Math.sin(targetYaw - dogYaw), Math.cos(targetYaw - dogYaw))
             dogYaw += yawDiff * (1 - Math.exp(-dt * 10))
             dogX = slid.x
+            dogY = slid.y
             dogZ = slid.z
           } else {
             dogFollowing = false
           }
         }
-        dogY = worldAssets.victoriaWorld.slide(dogX, dogZ, 0, 0, 0.24).y
         dog.group.position.set(dogX, dogY, dogZ)
         dog.group.rotation.y = dogYaw
         if (riggedDog) {
@@ -2359,7 +2360,12 @@ export function boot(root: HTMLElement): void {
       checkSteps()
       if (screen === "play" && save && now - lastWalkHud >= 160) {
         lastWalkHud = now
-        ui.walk(walkHud(save, adventYear(new Date())))
+        const nextHud = walkHud(save, adventYear(new Date()))
+        const hudKey = `${nextHud.place}|${nextHud.when}|${nextHud.prompt ?? ""}`
+        if (hudKey !== lastHudKey) {
+          lastHudKey = hudKey
+          ui.walk(nextHud)
+        }
       }
       const before = toasts.length
       toasts = toasts.filter((toast) => toast.until > now)
