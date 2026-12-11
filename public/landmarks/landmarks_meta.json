@@ -1,0 +1,1384 @@
+{
+ "version": "landmarks_v1",
+ "generated": "2026-12-11",
+ "attribution": "Placement from map data (c) OpenStreetMap contributors (ODbL). Models are hand-built procedural geometry with no logos, brands or text.",
+ "coordinateSystem": "three.js world: metres, +X east, +Y up, -Z north, origin at the Gate of Harmonious Interest (48.4293723, -123.3673384). Load every GLB at position (0,0,0), scale 1, no rotation.",
+ "colliderFormat": "circles [x, z, r]; boxes [x, z, halfX, halfZ, yaw], local X in world = (cos yaw, -sin yaw), local Z = (sin yaw, cos yaw), same as props_placements.json",
+ "pointLightFormat": "[x, y, z, colourHex] candidate positions for the existing PointLight pool; do not create one light per entry",
+ "landmarks": {
+  "gate_harmonious_interest": {
+   "name": "Gate of Harmonious Interest",
+   "file": "gate_harmonious_interest.glb",
+   "fileBytes": 1352704,
+   "nodes": [
+    "gate_harmonious_interest"
+   ],
+   "trianglesPerNode": {
+    "gate_harmonious_interest": 27080
+   },
+   "triangles": 27080,
+   "bbox": {
+    "min": [
+     -2.285,
+     -0.05,
+     -9.533
+    ],
+    "max": [
+     2.273,
+     11.715,
+     9.062
+    ]
+   },
+   "materials": {
+    "lm_paint": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_lacquer": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_tile": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_stone": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_metal": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_glow_red": {
+     "nightLights": true,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    }
+   },
+   "nightLights": [
+    "lm_glow_red"
+   ],
+   "nightWindows": [],
+   "groundRaycastNodes": [],
+   "colliders": {
+    "circles": [],
+    "boxes": [
+     [
+      0.195,
+      6.627,
+      0.4,
+      0.4,
+      1.6003
+     ],
+     [
+      0.256,
+      8.686,
+      0.3,
+      0.3,
+      1.6003
+     ],
+     [
+      -0.207,
+      -7.017,
+      0.4,
+      0.4,
+      1.6003
+     ],
+     [
+      -0.268,
+      -9.076,
+      0.3,
+      0.3,
+      1.6003
+     ],
+     [
+      1.112,
+      -9.117,
+      0.39999999999999997,
+      0.55,
+      1.6003
+     ],
+     [
+      1.636,
+      8.646,
+      0.39999999999999997,
+      0.55,
+      1.6003
+     ]
+    ]
+   },
+   "pointLightPositions": [
+    [
+     0.226,
+     3.8,
+     7.657,
+     "#ffb870"
+    ],
+    [
+     -0.237,
+     3.8,
+     -8.046,
+     "#ffb870"
+    ],
+    [
+     0.089,
+     5.2,
+     3.004,
+     "#ffb870"
+    ],
+    [
+     -0.1,
+     5.2,
+     -3.394,
+     "#ffb870"
+    ],
+    [
+     2.131,
+     1.2,
+     -9.147,
+     "#ffcf9a"
+    ],
+    [
+     2.655,
+     1.2,
+     8.615,
+     "#ffcf9a"
+    ]
+   ],
+   "exclusionZone": [
+    [
+     -1.819,
+     9.563
+    ],
+    [
+     -2.391,
+     -9.829
+    ],
+    [
+     1.807,
+     -9.953
+    ],
+    [
+     2.379,
+     9.439
+    ],
+    [
+     -1.819,
+     9.563
+    ]
+   ]
+  },
+  "fan_tan_alley": {
+   "name": "Fan Tan Alley",
+   "file": "fan_tan_alley.glb",
+   "fileBytes": 1485668,
+   "nodes": [
+    "fan_tan_floor",
+    "fan_tan_alley"
+   ],
+   "trianglesPerNode": {
+    "fan_tan_floor": 5973,
+    "fan_tan_alley": 16526
+   },
+   "triangles": 22499,
+   "bbox": {
+    "min": [
+     -45.586,
+     -0.17,
+     7.515
+    ],
+    "max": [
+     -41.784,
+     7.62,
+     88.408
+    ]
+   },
+   "materials": {
+    "lm_paint": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_lacquer": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_tile": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_stone": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_metal": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_brick": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_foliage": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_glow_red": {
+     "nightLights": true,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_window": {
+     "nightLights": false,
+     "nightWindows": true,
+     "transparent": false,
+     "doubleSided": false
+    }
+   },
+   "nightLights": [
+    "lm_glow_red"
+   ],
+   "nightWindows": [
+    "lm_window"
+   ],
+   "groundRaycastNodes": [
+    "fan_tan_floor"
+   ],
+   "colliders": {
+    "circles": [],
+    "boxes": [
+     [
+      -44.098,
+      44.263,
+      0.4,
+      0.18,
+      1.587
+     ],
+     [
+      -44.162,
+      53.416,
+      0.4,
+      0.18,
+      1.587
+     ],
+     [
+      -42.793,
+      41.985,
+      0.4,
+      0.18,
+      -1.5545
+     ],
+     [
+      -42.665,
+      49.551,
+      0.4,
+      0.18,
+      -1.5545
+     ],
+     [
+      -42.538,
+      56.971,
+      0.4,
+      0.18,
+      -1.5545
+     ],
+     [
+      -42.417,
+      64.031,
+      0.4,
+      0.18,
+      -1.5545
+     ]
+    ]
+   },
+   "pointLightPositions": [
+    [
+     -43.881,
+     2.9,
+     11.809,
+     "#ff9a6a"
+    ],
+    [
+     -42.627,
+     2.9,
+     84.397,
+     "#ff9a6a"
+    ],
+    [
+     -43.748,
+     3.9,
+     20.747,
+     "#ff9a6a"
+    ],
+    [
+     -43.594,
+     3.9,
+     31.69,
+     "#ff9a6a"
+    ],
+    [
+     -43.452,
+     3.9,
+     42.633,
+     "#ff9a6a"
+    ],
+    [
+     -43.383,
+     3.9,
+     53.578,
+     "#ff9a6a"
+    ],
+    [
+     -43.232,
+     3.9,
+     64.521,
+     "#ff9a6a"
+    ],
+    [
+     -42.754,
+     3.9,
+     75.458,
+     "#ff9a6a"
+    ]
+   ],
+   "exclusionZone": [
+    [
+     -45.062,
+     12.514
+    ],
+    [
+     -44.873,
+     28.86
+    ],
+    [
+     -44.697,
+     47.271
+    ],
+    [
+     -44.859,
+     47.524
+    ],
+    [
+     -44.636,
+     68.863
+    ],
+    [
+     -43.983,
+     69.103
+    ],
+    [
+     -43.982,
+     69.103
+    ],
+    [
+     -43.821,
+     84.471
+    ],
+    [
+     -43.41,
+     84.461
+    ],
+    [
+     -43.355,
+     86.351
+    ],
+    [
+     -43.328,
+     88.765
+    ],
+    [
+     -41.728,
+     88.731
+    ],
+    [
+     -41.766,
+     86.317
+    ],
+    [
+     -41.821,
+     84.423
+    ],
+    [
+     -41.439,
+     84.414
+    ],
+    [
+     -42.685,
+     11.735
+    ],
+    [
+     -43.006,
+     11.742
+    ],
+    [
+     -43.117,
+     7.157
+    ],
+    [
+     -44.709,
+     7.194
+    ],
+    [
+     -44.595,
+     11.781
+    ],
+    [
+     -45.945,
+     11.814
+    ],
+    [
+     -45.926,
+     12.523
+    ],
+    [
+     -45.062,
+     12.514
+    ]
+   ],
+   "walkway": {
+    "wallsFrom_s": 11.0,
+    "wallsTo_s": 83.0,
+    "buildingGapWidth_m": [
+     1.587,
+     1.821,
+     4.385
+    ],
+    "minClearWidthBelow2_6m": 1.262,
+    "lanternStrings": 9,
+    "lanterns": 28
+   }
+  },
+  "market_square": {
+   "name": "Market Square",
+   "file": "market_square.glb",
+   "fileBytes": 2913884,
+   "nodes": [
+    "market_square_paving",
+    "market_square"
+   ],
+   "trianglesPerNode": {
+    "market_square_paving": 11593,
+    "market_square": 32680
+   },
+   "triangles": 44273,
+   "bbox": {
+    "min": [
+     -141.8,
+     0.0,
+     123.861
+    ],
+    "max": [
+     -79.297,
+     7.35,
+     182.603
+    ]
+   },
+   "materials": {
+    "lm_paint": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_lacquer": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_stone": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_metal": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_brick": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_fabric": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": true
+    },
+    "lm_foliage": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    },
+    "lm_water": {
+     "nightLights": false,
+     "nightWindows": false,
+     "transparent": true,
+     "doubleSided": true
+    },
+    "lm_glow_warm": {
+     "nightLights": true,
+     "nightWindows": false,
+     "transparent": false,
+     "doubleSided": false
+    }
+   },
+   "nightLights": [
+    "lm_glow_warm"
+   ],
+   "nightWindows": [],
+   "groundRaycastNodes": [],
+   "colliders": {
+    "circles": [
+     [
+      -134.784,
+      128.844,
+      0.16
+     ],
+     [
+      -131.214,
+      128.778,
+      0.16
+     ],
+     [
+      -127.645,
+      128.712,
+      0.16
+     ],
+     [
+      -124.076,
+      128.646,
+      0.16
+     ],
+     [
+      -120.507,
+      128.581,
+      0.16
+     ],
+     [
+      -116.938,
+      128.515,
+      0.16
+     ],
+     [
+      -113.368,
+      128.449,
+      0.16
+     ],
+     [
+      -109.799,
+      128.383,
+      0.16
+     ],
+     [
+      -106.23,
+      128.317,
+      0.16
+     ],
+     [
+      -102.661,
+      128.251,
+      0.16
+     ],
+     [
+      -99.092,
+      128.186,
+      0.16
+     ],
+     [
+      -95.523,
+      128.12,
+      0.16
+     ],
+     [
+      -91.953,
+      128.054,
+      0.16
+     ],
+     [
+      -93.733,
+      128.497,
+      0.16
+     ],
+     [
+      -93.696,
+      131.667,
+      0.16
+     ],
+     [
+      -93.658,
+      134.838,
+      0.16
+     ],
+     [
+      -93.62,
+      138.008,
+      0.16
+     ],
+     [
+      -93.582,
+      141.178,
+      0.16
+     ],
+     [
+      -93.544,
+      144.348,
+      0.16
+     ],
+     [
+      -93.507,
+      147.518,
+      0.16
+     ],
+     [
+      -93.469,
+      150.688,
+      0.16
+     ],
+     [
+      -138.469,
+      137.894,
+      0.16
+     ],
+     [
+      -138.477,
+      135.109,
+      0.16
+     ],
+     [
+      -138.485,
+      132.323,
+      0.16
+     ],
+     [
+      -138.493,
+      129.538,
+      0.16
+     ],
+     [
+      -138.501,
+      126.753,
+      0.16
+     ],
+     [
+      -139.329,
+      154.021,
+      0.16
+     ],
+     [
+      -139.161,
+      150.932,
+      0.16
+     ],
+     [
+      -138.993,
+      147.843,
+      0.16
+     ],
+     [
+      -138.825,
+      144.754,
+      0.16
+     ],
+     [
+      -138.656,
+      141.665,
+      0.16
+     ],
+     [
+      -138.488,
+      138.576,
+      0.16
+     ],
+     [
+      -117.454,
+      159.485,
+      0.16
+     ],
+     [
+      -120.93,
+      158.777,
+      0.16
+     ],
+     [
+      -124.406,
+      158.068,
+      0.16
+     ],
+     [
+      -127.882,
+      157.36,
+      0.16
+     ],
+     [
+      -131.357,
+      156.651,
+      0.16
+     ],
+     [
+      -134.833,
+      155.943,
+      0.16
+     ],
+     [
+      -138.309,
+      155.234,
+      0.16
+     ],
+     [
+      -87.984,
+      157.44,
+      0.16
+     ],
+     [
+      -91.403,
+      156.823,
+      0.16
+     ],
+     [
+      -94.821,
+      156.206,
+      0.16
+     ],
+     [
+      -98.24,
+      155.588,
+      0.16
+     ],
+     [
+      -101.659,
+      154.971,
+      0.16
+     ],
+     [
+      -105.077,
+      154.354,
+      0.16
+     ],
+     [
+      -116.0,
+      142.6,
+      3.55
+     ],
+     [
+      -97.2,
+      131.6,
+      0.98
+     ],
+     [
+      -97.2,
+      137.6,
+      0.98
+     ],
+     [
+      -97.2,
+      143.6,
+      0.98
+     ],
+     [
+      -102.8,
+      134.6,
+      0.98
+     ],
+     [
+      -102.8,
+      140.6,
+      0.98
+     ],
+     [
+      -97.6,
+      150.0,
+      0.98
+     ],
+     [
+      -132.0,
+      136.0,
+      0.98
+     ],
+     [
+      -131.5,
+      148.5,
+      0.98
+     ]
+    ],
+    "boxes": [
+     [
+      -111.85,
+      149.788,
+      0.95,
+      0.3,
+      3.6652
+     ],
+     [
+      -107.7,
+      142.6,
+      0.95,
+      0.3,
+      4.7124
+     ],
+     [
+      -111.85,
+      135.412,
+      0.95,
+      0.3,
+      5.7596
+     ],
+     [
+      -120.15,
+      135.412,
+      0.95,
+      0.3,
+      6.8068
+     ],
+     [
+      -124.3,
+      142.6,
+      0.95,
+      0.3,
+      7.854
+     ],
+     [
+      -120.15,
+      149.788,
+      0.95,
+      0.3,
+      8.9012
+     ],
+     [
+      -108.222,
+      150.378,
+      0.86,
+      0.86,
+      0.0
+     ],
+     [
+      -108.222,
+      134.822,
+      0.86,
+      0.86,
+      0.0
+     ],
+     [
+      -123.778,
+      134.822,
+      0.86,
+      0.86,
+      0.0
+     ],
+     [
+      -123.778,
+      150.378,
+      0.86,
+      0.86,
+      0.0
+     ],
+     [
+      -87.941,
+      151.882,
+      0.13,
+      0.13,
+      -1.4761
+     ],
+     [
+      -87.207,
+      159.615,
+      0.13,
+      0.13,
+      -1.4761
+     ],
+     [
+      -90.6,
+      182.45,
+      0.13,
+      0.13,
+      0.1991
+     ],
+     [
+      -79.45,
+      180.2,
+      0.13,
+      0.13,
+      0.1991
+     ],
+     [
+      -140.6,
+      125.15,
+      0.13,
+      0.13,
+      -0.0
+     ],
+     [
+      -135.65,
+      125.15,
+      0.13,
+      0.13,
+      -0.0
+     ]
+    ]
+   },
+   "pointLightPositions": [
+    [
+     -134.772,
+     3.0,
+     129.444,
+     "#ffcf9a"
+    ],
+    [
+     -120.496,
+     3.0,
+     129.18,
+     "#ffcf9a"
+    ],
+    [
+     -106.219,
+     3.0,
+     128.917,
+     "#ffcf9a"
+    ],
+    [
+     -91.942,
+     3.0,
+     128.654,
+     "#ffcf9a"
+    ],
+    [
+     -94.333,
+     3.0,
+     128.505,
+     "#ffcf9a"
+    ],
+    [
+     -94.182,
+     3.0,
+     141.185,
+     "#ffcf9a"
+    ],
+    [
+     -137.869,
+     3.0,
+     137.892,
+     "#ffcf9a"
+    ],
+    [
+     -137.901,
+     3.0,
+     126.752,
+     "#ffcf9a"
+    ],
+    [
+     -138.73,
+     3.0,
+     154.053,
+     "#ffcf9a"
+    ],
+    [
+     -138.057,
+     3.0,
+     141.697,
+     "#ffcf9a"
+    ],
+    [
+     -117.334,
+     3.0,
+     158.898,
+     "#ffcf9a"
+    ],
+    [
+     -131.237,
+     3.0,
+     156.064,
+     "#ffcf9a"
+    ],
+    [
+     -87.877,
+     3.0,
+     156.85,
+     "#ffcf9a"
+    ],
+    [
+     -101.552,
+     3.0,
+     154.38,
+     "#ffcf9a"
+    ],
+    [
+     -112.818,
+     2.2,
+     145.782,
+     "#ffcf9a"
+    ],
+    [
+     -112.818,
+     2.2,
+     139.418,
+     "#ffcf9a"
+    ],
+    [
+     -119.182,
+     2.2,
+     139.418,
+     "#ffcf9a"
+    ],
+    [
+     -119.182,
+     2.2,
+     145.782,
+     "#ffcf9a"
+    ],
+    [
+     -88.37,
+     3.0,
+     155.824,
+     "#ffcf9a"
+    ],
+    [
+     -84.867,
+     3.1,
+     182.109,
+     "#ffcf9a"
+    ],
+    [
+     -138.125,
+     2.3,
+     125.95,
+     "#ffcf9a"
+    ]
+   ],
+   "exclusionZone": [
+    [
+     -105.853,
+     156.878
+    ],
+    [
+     -86.595,
+     160.343
+    ],
+    [
+     -87.466,
+     151.17
+    ],
+    [
+     -90.852,
+     151.214
+    ],
+    [
+     -91.162,
+     125.225
+    ],
+    [
+     -103.408,
+     125.453
+    ],
+    [
+     -118.355,
+     125.93
+    ],
+    [
+     -135.094,
+     126.039
+    ],
+    [
+     -135.124,
+     124.449
+    ],
+    [
+     -138.295,
+     124.471
+    ],
+    [
+     -138.303,
+     123.56
+    ],
+    [
+     -141.126,
+     123.574
+    ],
+    [
+     -141.079,
+     138.144
+    ],
+    [
+     -142.114,
+     157.123
+    ],
+    [
+     -117.383,
+     162.167
+    ],
+    [
+     -107.257,
+     163.906
+    ],
+    [
+     -105.853,
+     156.878
+    ]
+   ],
+   "festoon": {
+    "strings": 8,
+    "bulbs": 402,
+    "lowestBulbY": 5.04
+   },
+   "fountainCentre": [
+    -116.0,
+    142.6
+   ]
+  }
+ },
+ "excludeInstances": {
+  "props": [
+   [
+    "tree_maple",
+    -126.19,
+    144.38,
+    0.0,
+    "market_square"
+   ],
+   [
+    "tree_plane",
+    -124.71,
+    132.27,
+    0.0,
+    "market_square"
+   ],
+   [
+    "bench",
+    -112.17,
+    134.33,
+    0.0,
+    "market_square"
+   ],
+   [
+    "planter_box",
+    -91.8,
+    133.74,
+    0.0,
+    "market_square"
+   ],
+   [
+    "cafe_set",
+    -93.92,
+    157.36,
+    0.0,
+    "market_square"
+   ],
+   [
+    "cafe_set",
+    -92.66,
+    137.2,
+    0.0,
+    "market_square"
+   ]
+  ],
+  "details": [
+   [
+    "balcony_chinatown_red",
+    -1.49,
+    -9.5,
+    6.625,
+    "gate_harmonious_interest"
+   ],
+   [
+    "fire_escape_base",
+    -112.41,
+    162.73,
+    3.5,
+    "market_square"
+   ],
+   [
+    "fire_escape_base",
+    -44.44,
+    55.13,
+    3.5,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_base",
+    -44.34,
+    64.24,
+    3.5,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_base",
+    -44.44,
+    38.91,
+    3.5,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_base",
+    -43.56,
+    76.5,
+    3.5,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_base",
+    -44.61,
+    21.9,
+    3.5,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_base",
+    -141.38,
+    149.08,
+    3.5,
+    "market_square"
+   ],
+   [
+    "fire_escape_base",
+    -128.04,
+    159.7,
+    3.5,
+    "market_square"
+   ],
+   [
+    "fire_escape_base",
+    -128.28,
+    126.29,
+    3.5,
+    "market_square"
+   ],
+   [
+    "fire_escape_base",
+    -41.99,
+    72.67,
+    3.5,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_flight_l",
+    -44.34,
+    64.24,
+    10.125,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_flight_l",
+    -43.56,
+    76.5,
+    10.125,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_flight_r",
+    -44.34,
+    64.24,
+    6.812,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_flight_r",
+    -43.56,
+    76.5,
+    6.812,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_top",
+    -112.41,
+    162.73,
+    6.625,
+    "market_square"
+   ],
+   [
+    "fire_escape_top",
+    -44.44,
+    55.13,
+    6.625,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_top",
+    -44.34,
+    64.24,
+    13.438,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_top",
+    -44.44,
+    38.91,
+    6.625,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_top",
+    -43.56,
+    76.5,
+    13.438,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_top",
+    -44.61,
+    21.9,
+    6.625,
+    "fan_tan_alley"
+   ],
+   [
+    "fire_escape_top",
+    -141.38,
+    149.08,
+    6.625,
+    "market_square"
+   ],
+   [
+    "fire_escape_top",
+    -128.04,
+    159.7,
+    6.625,
+    "market_square"
+   ],
+   [
+    "fire_escape_top",
+    -128.28,
+    126.29,
+    6.625,
+    "market_square"
+   ],
+   [
+    "fire_escape_top",
+    -41.99,
+    72.67,
+    6.625,
+    "fan_tan_alley"
+   ]
+  ]
+ },
+ "excludeRule": "Hide these props_v1 / building_details_v1 instances (match type and x,z to 2 decimals). They sit inside a landmark footprint or reach into it."
+}

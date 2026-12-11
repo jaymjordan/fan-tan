@@ -577,6 +577,30 @@ export function boot(root: HTMLElement): void {
         dogYaw = -Math.PI / 2
         return
       }
+      if (shotParam === "alley") {
+        px = -43.7
+        py = 0
+        pz = 3.5
+        yaw = 0
+        cameraYaw = 0
+        camDist = 4.8
+        dogX = -42.9
+        dogZ = 3.3
+        dogYaw = 0
+        return
+      }
+      if (shotParam === "market") {
+        px = -130
+        py = 0
+        pz = 145
+        yaw = Math.PI / 2
+        cameraYaw = Math.PI / 2
+        camDist = 5.5
+        dogX = -130.4
+        dogZ = 145.8
+        dogYaw = Math.PI / 2
+        return
+      }
       if (shotParam === "gov") {
         px = 38
         py = 0
@@ -940,6 +964,36 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "alley") {
+      px = -43.7
+      py = 0
+      pz = 3.5
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 4.8
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "market") {
+      px = -130
+      py = 0
+      pz = 145
+      yaw = Math.PI / 2
+      cameraYaw = Math.PI / 2
+      camExtra = 0
+      camDist = 5.5
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
       return
     }
     if (shotParam === "tower") {

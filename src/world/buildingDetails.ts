@@ -15,8 +15,9 @@ export async function loadBuildingDetails(opts: {
   propsCtrl: StreetPropsController | null
   onWindowsUpdated?: () => void
   onDetailsLoaded?: (addToProps: (ctrl: StreetPropsController) => void) => void
+  excludeInstances?: Set<string> | Promise<Set<string> | null>
 }): Promise<void> {
-  const { scene, cityGroup, windowMats, propsCtrl, onWindowsUpdated, onDetailsLoaded } = opts
+  const { scene, cityGroup, windowMats, propsCtrl, onWindowsUpdated, onDetailsLoaded, excludeInstances } = opts
 
   // 1. Load static roofs.glb (scale 1, no rotation, matrixAutoUpdate false)
   void new GLTFLoader()
@@ -57,6 +58,7 @@ export async function loadBuildingDetails(opts: {
       glbUrl: "/details/details.glb",
       placementsUrl: "/details/details_placements.json",
       scene,
+      excludeInstances,
       onMaterial: (mat) => {
         const matName = (mat.name ?? "").toLowerCase()
         if (matName === "det_glass") {
@@ -65,9 +67,9 @@ export async function loadBuildingDetails(opts: {
           mat.needsUpdate = true
         }
       },
-      onTypeInstances: (typeName, typeSpec) => {
+      onTypeInstances: (typeName, _typeSpec, activeInstances) => {
         if (typeName === "wall_sconce" || typeName === "wall_lantern_red" || typeName.startsWith("canopy_")) {
-          for (const [x, y, z, yaw] of typeSpec.instances) {
+          for (const [x, y, z, yaw] of activeInstances) {
             extraLamps.push({
               x: x + Math.sin(yaw) * 0.6,
               y: y - 0.2,

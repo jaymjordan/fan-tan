@@ -33,6 +33,10 @@ export class PropColliderHash {
   private readonly boxCells = new Map<string, PropBox[]>()
 
   constructor(circles: PropCircle[] = [], boxes: PropBox[] = []) {
+    this.add(circles, boxes)
+  }
+
+  add(circles: PropCircle[] = [], boxes: PropBox[] = []): void {
     for (const c of circles) {
       const [x, z, r] = c
       this.insertRange(this.circleCells, x, z, r + 0.5, c)
@@ -127,6 +131,7 @@ export type LampPoint = {
   x: number
   y: number
   z: number
+  color?: string
 }
 
 export type StreetPropsController = {
@@ -164,12 +169,14 @@ export async function createChunkedInstancedLayer(opts: {
   scene: THREE.Scene
   onColliders?: (colliders: PropsPlacementsData["colliders"]) => void
   onMaterial?: (mat: THREE.MeshStandardMaterial & { name?: string; userData?: Record<string, unknown> }) => void
-  onTypeInstances?: (typeName: string, typeSpec: PropTypeData) => void
+  onTypeInstances?: (typeName: string, typeSpec: PropTypeData, activeInstances: PropInstance[]) => void
   drawDistanceTransform?: (typeName: string, dist: number) => number
+  excludeInstances?: Set<string> | Promise<Set<string> | null>
 }): Promise<{ chunks: PropChunk[]; nightMats: NightMatEntry[] }> {
-  const [gltf, data] = await Promise.all([
+  const [gltf, data, resolvedExcludes] = await Promise.all([
     new GLTFLoader().loadAsync(opts.glbUrl),
     fetch(opts.placementsUrl).then((r) => r.json() as Promise<PropsPlacementsData>),
+    opts.excludeInstances instanceof Promise ? opts.excludeInstances : Promise.resolve(opts.excludeInstances ?? null),
   ])
 
   if (data.colliders) opts.onColliders?.(data.colliders)
@@ -211,10 +218,17 @@ export async function createChunkedInstancedLayer(opts: {
     })
     if (!protoMeshes.length) continue
 
-    opts.onTypeInstances?.(typeName, typeSpec)
+    const activeInstances = resolvedExcludes?.size
+      ? typeSpec.instances.filter(
+          ([x, , z]) => !resolvedExcludes.has(`${typeName}|${x.toFixed(2)}|${z.toFixed(2)}`),
+        )
+      : typeSpec.instances
+    if (!activeInstances.length) continue
+
+    opts.onTypeInstances?.(typeName, typeSpec, activeInstances)
 
     const byChunk = new Map<string, PropInstance[]>()
-    for (const inst of typeSpec.instances) {
+    for (const inst of activeInstances) {
       const kx = Math.floor(inst[0] / CHUNK_SIZE)
       const kz = Math.floor(inst[2] / CHUNK_SIZE)
       const key = `${kx},${kz}`
@@ -287,18 +301,20 @@ export async function createChunkedInstancedLayer(opts: {
 export async function loadStreetProps(
   scene: THREE.Scene,
   onCollidersReady?: (hash: PropColliderHash) => void,
+  excludesPromise?: Promise<{ props: Set<string>; propXZ: Set<string> } | null>,
 ): Promise<StreetPropsController | null> {
   try {
     let colliderHash = new PropColliderHash()
     const lampPoints: LampPoint[] = []
+    let rawColliders: PropsPlacementsData["colliders"] | null = null
 
     const { chunks, nightMats } = await createChunkedInstancedLayer({
       glbUrl: "/props/props.glb",
       placementsUrl: "/props/props_placements.json",
       scene,
+      excludeInstances: excludesPromise ? excludesPromise.then((e) => e?.props ?? null) : undefined,
       onColliders: (c) => {
-        colliderHash = new PropColliderHash(c.circles, c.boxes)
-        onCollidersReady?.(colliderHash)
+        rawColliders = c
       },
       onMaterial: (mat) => {
         const matName = (mat.name ?? "").toLowerCase()
@@ -308,10 +324,10 @@ export async function loadStreetProps(
           mat.needsUpdate = true
         }
       },
-      onTypeInstances: (typeName, typeSpec) => {
+      onTypeInstances: (typeName, _typeSpec, activeInstances) => {
         if (typeName === "lamp_heritage" || typeName === "lamp_heritage_twin" || typeName === "lamp_cobra") {
           const yOff = typeName === "lamp_cobra" ? 8.2 : 4.5
-          for (const [x, y, z] of typeSpec.instances) {
+          for (const [x, y, z] of activeInstances) {
             lampPoints.push({ x, y: y + yOff, z })
           }
         }
@@ -319,6 +335,23 @@ export async function loadStreetProps(
       drawDistanceTransform: (typeName, dist) =>
         typeName.startsWith("tree_") || typeName.startsWith("lamp_") ? dist * 0.5 : dist,
     })
+
+    if (rawColliders) {
+      const resolvedExcludes = excludesPromise ? await excludesPromise : null
+      const propXZ = resolvedExcludes?.propXZ
+      const circles = propXZ?.size
+        ? (rawColliders as PropsPlacementsData["colliders"]).circles.filter(
+            ([x, z]) => !propXZ.has(`${x.toFixed(2)}|${z.toFixed(2)}`),
+          )
+        : (rawColliders as PropsPlacementsData["colliders"]).circles
+      const boxes = propXZ?.size
+        ? (rawColliders as PropsPlacementsData["colliders"]).boxes.filter(
+            ([x, z]) => !propXZ.has(`${x.toFixed(2)}|${z.toFixed(2)}`),
+          )
+        : (rawColliders as PropsPlacementsData["colliders"]).boxes
+      colliderHash = new PropColliderHash(circles, boxes)
+      onCollidersReady?.(colliderHash)
+    }
 
     // Pool of 6 warm shadowless PointLights snapping to nearest lamps ahead of hero
     const pool = Array.from({ length: 6 }, () => {
@@ -404,6 +437,7 @@ export async function loadStreetProps(
               } else {
                 light.visible = true
                 light.intensity = intensity
+                light.color.set(pick.pt.color ?? "#ffb870")
                 light.position.set(pick.pt.x, pick.pt.y, pick.pt.z)
               }
             }

@@ -100,6 +100,7 @@ export class VictoriaWorld {
   colliders: BuildingCollider[] = []
   bounds = { min_x: -641, max_x: 543, min_z: -348, max_z: 1209 }
   walkMeshes: THREE.Object3D[] = []
+  private extraWalkMeshes: THREE.Object3D[] = []
   waterMeshes: THREE.Object3D[] = []
   private propColliders: PropColliderHash | null = null
   private raycaster = new THREE.Raycaster()
@@ -115,8 +116,13 @@ export class VictoriaWorld {
     this.propColliders = hash
   }
 
+  addWalkMesh(mesh: THREE.Object3D): void {
+    if (!this.extraWalkMeshes.includes(mesh)) this.extraWalkMeshes.push(mesh)
+    if (!this.walkMeshes.includes(mesh)) this.walkMeshes.push(mesh)
+  }
+
   setGlbRoot(root: THREE.Object3D): void {
-    this.walkMeshes = []
+    this.walkMeshes = [...this.extraWalkMeshes]
     this.waterMeshes = []
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return

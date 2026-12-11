@@ -4,7 +4,8 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
 import { prepareCityMaterials, type WetGroundEntry } from "./atmosphere"
 import { loadBuildingDetails } from "./buildingDetails"
-import { loadStreetProps, type StreetPropsController } from "./streetProps"
+import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
+import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
 import {
@@ -456,19 +457,34 @@ export function loadWorldAssets(opts: {
   let busObj: THREE.Group | null = null
   let loadedMapData: VictoriaMapData | null = null
   let streetProps: StreetPropsController | null = null
-  let pendingDetailsAttach: ((ctrl: StreetPropsController) => void) | null = null
+  const pendingPropsAttach: ((ctrl: StreetPropsController) => void)[] = []
+  let propsColliderHash: PropColliderHash | null = null
+  let pendingLandmarkColliders: { circles: PropCircle[]; boxes: PropBox[] } | null = null
 
-  void loadStreetProps(scene, (hash) => {
-    victoriaWorld.setPropColliders(hash)
-  }).then((ctrl) => {
+  const searchParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : null
+  const skipDetails = searchParams?.get("details") === "0"
+  const skipLandmarks = searchParams?.get("landmarks") === "0"
+  const landmarksMetaPromise = !skipLandmarks ? fetchLandmarksMeta() : null
+
+  void loadStreetProps(
+    scene,
+    (hash) => {
+      propsColliderHash = hash
+      if (pendingLandmarkColliders) {
+        hash.add(pendingLandmarkColliders.circles, pendingLandmarkColliders.boxes)
+        pendingLandmarkColliders = null
+      }
+      victoriaWorld.setPropColliders(hash)
+    },
+    landmarksMetaPromise ? landmarksMetaPromise.then((m) => (m ? { props: m.excludes.props, propXZ: m.excludes.propXZ } : null)) : undefined,
+  ).then((ctrl) => {
     streetProps = ctrl
-    if (ctrl && pendingDetailsAttach) {
-      pendingDetailsAttach(ctrl)
-      pendingDetailsAttach = null
+    if (ctrl && pendingPropsAttach.length) {
+      for (const fn of pendingPropsAttach) fn(ctrl)
+      pendingPropsAttach.length = 0
     }
   })
 
-  const skipDetails = typeof location !== "undefined" && new URLSearchParams(location.search).get("details") === "0"
   if (!skipDetails) {
     void loadBuildingDetails({
       scene,
@@ -476,9 +492,28 @@ export function loadWorldAssets(opts: {
       windowMats: scenery.windows,
       propsCtrl: streetProps,
       onWindowsUpdated: opts.onCityLoaded,
+      excludeInstances: landmarksMetaPromise ? landmarksMetaPromise.then((m) => m?.excludes.details ?? null) : undefined,
       onDetailsLoaded: (attach) => {
         if (streetProps) attach(streetProps)
-        else pendingDetailsAttach = attach
+        else pendingPropsAttach.push(attach)
+      },
+    })
+  }
+
+  if (landmarksMetaPromise) {
+    void loadLandmarks({
+      cityGroup: scenery.group,
+      victoriaWorld,
+      windowMats: scenery.windows,
+      metaPromise: landmarksMetaPromise,
+      onWindowsUpdated: opts.onCityLoaded,
+      onPropsAttach: (attach) => {
+        if (streetProps) attach(streetProps)
+        else pendingPropsAttach.push(attach)
+      },
+      onCollidersReady: (circles, boxes) => {
+        if (propsColliderHash) propsColliderHash.add(circles, boxes)
+        else pendingLandmarkColliders = { circles, boxes }
       },
     })
   }
@@ -534,7 +569,7 @@ export function loadWorldAssets(opts: {
       loadedMapData = data
       victoriaWorld.setMapData(data)
       scenery.group.add(createLandmarkLabels(data.landmarks))
-      scenery.group.add(createFanTanPlaceholder(data.spawn_points))
+      if (skipLandmarks) scenery.group.add(createFanTanPlaceholder(data.spawn_points))
       const douglasStop = data.spawn_points.find((s) => s.id === "bus_stop_douglas_northbound")
       if (douglasStop) {
         scenery.group.add(createBusStopMarker(douglasStop.pos))
