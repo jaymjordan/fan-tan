@@ -538,6 +538,10 @@ export function boot(root: HTMLElement): void {
     renderer,
     scene,
     scenery,
+    onCityLoaded: () => {
+      lastClockApplied = Number.NaN
+      applyClock()
+    },
     onBusLoaded: (bus) => npcsManager.setBus(bus),
     onMapDataLoaded: (data) => {
       npcsManager.setLandmarks(data.landmarks)
@@ -562,6 +566,18 @@ export function boot(root: HTMLElement): void {
         dogX = 15.2
         dogZ = -1.5
         dogYaw = -Math.PI / 2
+        return
+      }
+      if (shotParam === "gov") {
+        px = 38
+        py = 0
+        pz = 140
+        yaw = Math.PI
+        cameraYaw = Math.PI
+        camDist = 5.5
+        dogX = 39.2
+        dogZ = 140.5
+        dogYaw = Math.PI
         return
       }
       if (shotParam === "bus") {
@@ -868,6 +884,21 @@ export function boot(root: HTMLElement): void {
       py = 0
       pz = -2
       yaw = -Math.PI / 2
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 5.5
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "gov") {
+      px = 38
+      py = 0
+      pz = 140
+      yaw = Math.PI
       cameraYaw = yaw
       camExtra = 0
       camDist = 5.5
@@ -1997,14 +2028,15 @@ export function boot(root: HTMLElement): void {
     // Night: dim cool-blue IBL so right-hand buildings still read as dark-blue masonry, not pitch black.
     scene.environmentIntensity =
       (quality === "low" ? 0.34 : 1.2 * dayWeight + 0.72 * duskWeight + 0.34 * nightWeight) * (1 - 0.2 * wet)
+    const winGlow = smoothstep(nightWeight + duskWeight * 0.45, 0.12, 0.88)
     for (const win of scenery.windows) {
-      win.emissiveIntensity = lerp(0.18, 1.45, warmGlow)
+      win.emissiveIntensity = lerp(0.04, 1.3, winGlow)
     }
     for (const signMat of scenery.signs) {
       signMat.emissiveIntensity = lerp(0.04, 1.55, warmGlow)
     }
     bloom.strength = (quality === "high" ? 0.24 : 0.16) + warmGlow * 0.18
-    bloom.threshold = lerp(0.92, 0.90, warmGlow)
+    bloom.threshold = lerp(0.95, 0.90, warmGlow)
     const haloOpacity = quality === "low" ? 0 : lerp(0.08, 0.72, warmGlow)
     for (const halo of scenery.halos) {
       halo.visible = haloOpacity > 0.02

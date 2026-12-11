@@ -441,6 +441,7 @@ export function loadWorldAssets(opts: {
   scenery: Scenery
   onMapDataLoaded?: (data: VictoriaMapData) => void
   onBusLoaded?: (bus: THREE.Group) => void
+  onCityLoaded?: () => void
 }): WorldAssetHandle {
   const { renderer, scene, scenery } = opts
   scenery.group.add(createFoodCourt())
@@ -462,14 +463,32 @@ export function loadWorldAssets(opts: {
     .loadAsync("/map/victoria_downtown_merged.glb")
     .then((gltf) => {
       const root = gltf.scene
+      const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.castShadow = true
           obj.receiveShadow = true
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+          for (const mat of mats) {
+            if (!mat) continue
+            const std = mat as THREE.MeshStandardMaterial & { userData?: Record<string, unknown> }
+            for (const tex of [std.map, std.normalMap, std.roughnessMap, std.emissiveMap]) {
+              if (tex) {
+                tex.anisotropy = maxAniso
+                tex.needsUpdate = true
+              }
+            }
+            if (std.userData?.nightWindows === true && !scenery.windows.includes(std)) {
+              std.emissive.setRGB(1, 1, 1)
+              std.emissiveIntensity = 0.04
+              scenery.windows.push(std)
+            }
+          }
         }
       })
       victoriaWorld.setGlbRoot(root)
       scenery.group.add(root)
+      opts.onCityLoaded?.()
     })
     .catch((err) => {
       console.error("Failed to load victoria_downtown_merged.glb", err)

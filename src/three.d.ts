@@ -144,6 +144,7 @@ export const LoopOnce: number
     toneMapping: number
     toneMappingExposure: number
     domElement: HTMLCanvasElement
+    capabilities: { getMaxAnisotropy(): number }
     shadowMap: { enabled: boolean; type: number }
     info: { render: { calls: number } }
   }
