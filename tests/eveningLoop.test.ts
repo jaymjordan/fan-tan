@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { newGame } from "../src/game/logic"
+import { selectNearestInteractable } from "../src/game/hooks"
 import {
   applyMeal,
   applyNpcTalk,
@@ -83,5 +84,19 @@ describe("evening loop quest & stats", () => {
     })
     expect(save.energy).toBeGreaterThan(rainEnergyBefore)
     expect(save.mood).toBeGreaterThan(rainMoodBefore)
+  })
+
+  it("selects the nearest interactable within range", () => {
+    const picked = selectNearestInteractable(
+      [
+        () => ({ id: "far", label: "Far", x: 10, z: 0, maxDist: 4, onInteract: () => {} }),
+        () => ({ id: "near", label: "Near", x: 1.5, z: 0, maxDist: 3, onInteract: () => {} }),
+        () => null,
+      ],
+      0,
+      0,
+    )
+    expect(picked?.target.id).toBe("near")
+    expect(picked?.dist).toBeCloseTo(1.5, 4)
   })
 })

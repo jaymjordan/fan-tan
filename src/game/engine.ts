@@ -10,8 +10,18 @@ import { dayById, DAYS } from "../content/days"
 import { scriptFor } from "../content/scripts"
 import type { Action, Dir, Pos, Save, Summary } from "../content/types"
 import { loadDogModel, loadHeroModel, loadWorldAssets, type RiggedDog, type RiggedHero } from "../world/assets"
+import { initBusFeature } from "../world/busFeature"
 import { isInsideFoodCourt, nearestFoodCourtSeat, FOOD_COURT_SEATS, type FoodCourtSeat } from "../world/foodCourt"
 import { NpcManager, type NpcTalkHit } from "../npcs/manager"
+import { initUptownFeature } from "../uptown/index"
+import { initAudioFeature } from "../audio/index"
+import { initMenusFeature } from "../menus/index"
+import {
+  selectNearestInteractable,
+  type CameraOverride,
+  type GamePluginContext,
+  type InteractTarget,
+} from "./hooks"
 import {
   applyNpcTalk,
   applyPetDog,
@@ -513,6 +523,13 @@ export function boot(root: HTMLElement): void {
   let watchRainElapsed = 0
   let holdETimer = 0
   let lowEnergyHintShown = false
+  let pluginLocked = false
+  let pluginSeated = false
+  let pluginRainBoost = false
+  let cameraOverride: CameraOverride | null = null
+  const interactProviders: (() => InteractTarget | null)[] = []
+  const frameHooks: ((dt: number, now: number) => void)[] = []
+  const keyHooks: ((event: KeyboardEvent) => boolean)[] = []
   const busDoorVec = new THREE.Vector3()
   const npcsManager = new NpcManager(scene)
   const worldAssets = loadWorldAssets({
@@ -649,6 +666,82 @@ export function boot(root: HTMLElement): void {
       getNpcStats: () => npcsManager.getStats(),
     }
   }
+  const pluginContext: GamePluginContext = {
+    scene,
+    camera,
+    root,
+    worldAssets,
+    getSave: () => save,
+    getHeroPose: () => ({ x: px, y: py, z: pz, yaw }),
+    setHeroPose: (x, y, z, nextYaw) => {
+      px = x
+      py = y
+      pz = z
+      yaw = nextYaw
+      cameraYaw = nextYaw
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+    },
+    setDogPose: (x, y, z, nextYaw) => {
+      dogX = x
+      dogY = y
+      dogZ = z
+      dogYaw = nextYaw
+      dog.group.position.set(dogX, dogY, dogZ)
+      dog.group.rotation.y = dogYaw
+    },
+    setHeroLocked: (v) => {
+      pluginLocked = v
+    },
+    setHeroSeated: (v) => {
+      pluginSeated = v
+    },
+    setCameraOverride: (fn) => {
+      cameraOverride = fn
+    },
+    setHudHidden: (hidden) => {
+      root.querySelector(".screen.play")?.classList.toggle("rain-watch", hidden)
+    },
+    setRainBoost: (boost) => {
+      pluginRainBoost = boost
+    },
+    registerInteractable: (provider) => {
+      interactProviders.push(provider)
+    },
+    registerFrameHook: (fn) => {
+      frameHooks.push(fn)
+    },
+    registerKeyHook: (fn) => {
+      keyHooks.push(fn)
+    },
+    say: (speaker, text) => {
+      run([{ type: "say", speaker, text }])
+    },
+    choose: (speaker, text, options) => {
+      freezeInput()
+      bubble = {
+        kind: "choice",
+        speaker,
+        text,
+        token: ++token,
+        choices: options.map((opt) => ({
+          label: opt.label,
+          actions: [{ type: "toast", text: "" }],
+          onPick: opt.onPick,
+        })) as unknown as { label: string; actions: Action[] }[],
+      }
+      sync()
+    },
+    toast: (text) => {
+      pushToast(text)
+    },
+    persist: () => persist(),
+    sync: () => sync(),
+  }
+  initBusFeature(pluginContext)
+  initUptownFeature(pluginContext)
+  initAudioFeature(pluginContext)
+  initMenusFeature(pluginContext)
   void loadHeroModel().then((loaded) => {
     if (!loaded) return
     for (const child of hero.group.children) child.visible = false
@@ -1405,6 +1498,7 @@ export function boot(root: HTMLElement): void {
   }
 
   type TargetHit =
+    | { kind: "plugin"; item: InteractTarget; dist: number }
     | { kind: "bus"; leg: "north" | "south"; dist: number }
     | { kind: "home_sleep"; dist: number }
     | { kind: "seat"; seat: FoodCourtSeat; dist: number }
@@ -1414,6 +1508,8 @@ export function boot(root: HTMLElement): void {
 
   function target(): TargetHit | null {
     if (!save || ridingBus || seatedAt) return null
+    const pluginHit = selectNearestInteractable(interactProviders, px, pz)
+    if (pluginHit) return { kind: "plugin", item: pluginHit.target, dist: pluginHit.dist }
     let best: TargetHit | null = null
     let bestDist = Number.POSITIVE_INFINITY
 
@@ -1517,6 +1613,10 @@ export function boot(root: HTMLElement): void {
     if (!hit) {
       pushToast("Nothing much here.")
       sync()
+      return
+    }
+    if (hit.kind === "plugin") {
+      hit.item.onInteract()
       return
     }
     if (hit.kind === "home_sleep") {
@@ -1689,8 +1789,10 @@ export function boot(root: HTMLElement): void {
     }
     const hit = bubble ? null : target()
     const prompt = hit
-      ? hit.kind === "home_sleep"
-        ? "Press E to get dry and sleep"
+      ? hit.kind === "plugin"
+        ? hit.item.label
+        : hit.kind === "home_sleep"
+          ? "Press E to get dry and sleep"
         : hit.kind === "bus"
           ? `Press E to board · 30 ${hit.leg === "north" ? "Uptown" : "Downtown"} ($2.50)`
           : hit.kind === "seat"
@@ -1959,9 +2061,10 @@ export function boot(root: HTMLElement): void {
         seatedAt = null
         py = 0
       }
-      if (locked || ridingBus || seatedAt || watchingRain) { walkX = 0; walkZ = 0 }
+      if (locked || ridingBus || seatedAt || watchingRain || pluginLocked) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
+      for (const hook of frameHooks) hook(dt, now)
       let moved = 0
       let dogMoved = 0
       if (seatedAt) {
@@ -2021,7 +2124,7 @@ export function boot(root: HTMLElement): void {
         if (!riggedHero) hero.tick(moving, dt)
         if (riggedHero) {
           const speedNorm = Math.hypot(walkX, walkZ) / Math.max(0.1, feel.speed * speedScale)
-          const atFoodSeat = Math.hypot(px - 66, pz - 66) < 2.4 && speedNorm < 0.1
+          const atFoodSeat = pluginSeated || (Math.hypot(px - 66, pz - 66) < 2.4 && speedNorm < 0.1)
           riggedHero.updateMotion(speedNorm, atFoodSeat, dt)
         }
         const ddx = px - dogX
@@ -2109,7 +2212,10 @@ export function boot(root: HTMLElement): void {
         if (clock > 21.5) clock = 7.6
       }
       applyClock()
-      if (watchingRain && seatedAt) {
+      if (cameraOverride) {
+        cameraOverride(dt, camera, cameraLook)
+        camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
+      } else if (watchingRain && seatedAt) {
         const drift = Math.min(1, watchRainElapsed / 14)
         const sway = Math.sin(watchRainElapsed * 0.16) * 0.28
         const winDest = new THREE.Vector3(
@@ -2209,7 +2315,7 @@ export function boot(root: HTMLElement): void {
       rimLight.target.position.set(px, 1.2, pz)
       rimLight.target.updateMatrixWorld()
       rimLight.intensity = 0.62 * nightW + 0.25 * duskW
-      rainBlend = smoothMotion(rainBlend, watchingRain ? 1 : rainOn ? 1 : 0, dt, watchingRain ? 0.6 : 1.1)
+      rainBlend = smoothMotion(rainBlend, watchingRain || pluginRainBoost ? 1 : rainOn ? 1 : 0, dt, watchingRain || pluginRainBoost ? 0.6 : 1.1)
       const indoors = isInsideFoodCourt(px, pz)
       updateAmbience({
         rainStrength: rainBlend,
@@ -2359,6 +2465,9 @@ export function boot(root: HTMLElement): void {
       return
     }
     const control = controlFrom(event.code, event.key)
+    for (const hook of keyHooks) {
+      if (hook(event)) return
+    }
     if (watchingRain) {
       if (watchRainElapsed > 0.9) {
         event.preventDefault()
@@ -2429,6 +2538,9 @@ export function boot(root: HTMLElement): void {
   }
   const onKeyUp = (event: KeyboardEvent) => {
     const control = controlFrom(event.code, event.key)
+    for (const hook of keyHooks) {
+      if (hook(event)) return
+    }
     if (control === "interact" && holdETimer) {
       window.clearTimeout(holdETimer)
       holdETimer = 0
