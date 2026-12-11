@@ -792,8 +792,9 @@ export function boot(root: HTMLElement): void {
     rainPos[i * 3 + 2] = (Math.random() - 0.5) * 28
   }
   rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3))
-  const rainMat = new THREE.PointsMaterial({ color: "#cfdceb", size: 0.045, transparent: true, opacity: 0, depthWrite: false })
+  const rainMat = new THREE.PointsMaterial({ color: "#e6f0fa", size: 0.09, transparent: true, opacity: 0, depthWrite: false })
   const rain = new THREE.Points(rainGeo, rainMat)
+  rain.frustumCulled = false
   rain.visible = false
   scene.add(rain)
   function layout(): void {
@@ -2330,8 +2331,8 @@ export function boot(root: HTMLElement): void {
       })
       const drizzle = rainBlend > 0.02 && (!indoors || watchingRain)
       rain.visible = drizzle
-      rainMat.size = watchingRain ? 0.12 : 0.055
-      rainMat.opacity = (watchingRain ? 0.85 : 0.55) * rainBlend
+      rainMat.size = watchingRain ? 0.22 : 0.09
+      rainMat.opacity = (watchingRain ? 0.92 : 0.65) * rainBlend
       const wetAmt = quality === "low" ? rainBlend * 0.6 : rainBlend
       for (const mesh of scenery.wet) {
         const mat = mesh.material as THREE.MeshStandardMaterial
