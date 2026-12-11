@@ -98,6 +98,7 @@ export type Hooks = {
   openDay: (day: number) => void
   resume: () => void
   backToCalendar: () => void
+  backToTitle: () => void
   interact: () => void
   advance: () => void
   choose: (index: number) => void
@@ -209,6 +210,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     if (action === "cancel-reset") hooks.cancelReset()
     if (action === "mute") hooks.mute()
     if (action === "days" || action === "back") hooks.backToCalendar()
+    if (action === "title") hooks.backToTitle()
     if (action === "resume") hooks.resume()
     if (action === "journal") hooks.journal(true)
     if (action === "close-journal") hooks.journal(false)
@@ -421,9 +423,10 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
       ${view.clue ? `<div class="hand">${escapeHtml(view.clue.title)}\n\n${escapeHtml(view.clue.text)}</div>` : ""}
       ${view.reveal ? `<div class="eve-reveal"><span class="birthday-lantern" aria-hidden="true">✦</span><p class="eyebrow">A lantern kept for tonight</p><p class="eve-note">${escapeHtml(view.reveal)}</p></div>` : ""}
       ${view.jitteryCleared ? `<p>The jitters clock out around midnight.</p>` : ""}
-      <p class="fine">Energy ${view.energy} · Mood ${view.mood} · $${view.money}${view.allowance ? ` · allowance +$${view.allowance}` : ""}</p>
+      <p class="fine">Energy ${Math.round(view.energy)} · Mood ${Math.round(view.mood)} · $${view.money}${view.allowance ? ` · allowance +$${view.allowance}` : ""}</p>
       <div class="row">
-        <button class="btn" data-act="back" type="button">Back to the calendar</button>
+        <button class="btn" data-act="back" type="button">Start next morning</button>
+        <button class="btn ghost" data-act="title" type="button">Return to title</button>
         ${view.day === 24 ? `<button class="btn ghost" data-act="hunt" type="button">Open Victoria Hunt</button>` : ""}
       </div>`
   }

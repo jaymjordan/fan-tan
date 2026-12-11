@@ -216,6 +216,16 @@ export function boot(root: HTMLElement): void {
       screen = "calendar"
       sync()
     },
+    backToTitle: () => {
+      queue = []
+      bubble = null
+      journalOpen = false
+      boardOpen = false
+      remember()
+      if (save) writeSave(save)
+      screen = "title"
+      sync()
+    },
     interact: () => interact(),
     advance: () => {
       if (bubble?.kind === "say") {
@@ -570,6 +580,18 @@ export function boot(root: HTMLElement): void {
         startRainWatch()
         return
       }
+      if (shotParam === "home_sleep") {
+        px = HERO_HOME_SPAWN.x
+        py = HERO_HOME_SPAWN.y
+        pz = HERO_HOME_SPAWN.z
+        yaw = HERO_HOME_SPAWN.yaw
+        cameraYaw = yaw
+        dogX = DOG_HOME_SPAWN.x
+        dogZ = DOG_HOME_SPAWN.z
+        dogYaw = yaw
+        if (save) setEveningStep(save, "home_dry_sleep")
+        return
+      }
       const home = data.spawn_points.find((s) => s.id === "hero_home_chinatown")
       if (home && Math.hypot(px - HERO_HOME_SPAWN.x, pz - HERO_HOME_SPAWN.z) < 0.5) {
         px = home.pos[0]
@@ -804,6 +826,21 @@ export function boot(root: HTMLElement): void {
       camera.position.set(px, py + 1.55, pz - 1.0)
       cameraLook.set(seat.windowLookPos[0], seat.windowLookPos[1], seat.windowLookPos[2])
       startRainWatch()
+      return
+    }
+    if (shotParam === "home_sleep") {
+      px = HERO_HOME_SPAWN.x
+      py = HERO_HOME_SPAWN.y
+      pz = HERO_HOME_SPAWN.z
+      yaw = HERO_HOME_SPAWN.yaw
+      cameraYaw = yaw
+      camExtra = 0
+      if (save) setEveningStep(save, "home_dry_sleep")
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.2, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
     const spawnPos =
@@ -1352,6 +1389,7 @@ export function boot(root: HTMLElement): void {
 
   type TargetHit =
     | { kind: "bus"; leg: "north" | "south"; dist: number }
+    | { kind: "home_sleep"; dist: number }
     | { kind: "seat"; seat: FoodCourtSeat; dist: number }
     | { kind: "dog"; dist: number }
     | { kind: "npc"; npc: NpcTalkHit }
@@ -1361,6 +1399,11 @@ export function boot(root: HTMLElement): void {
     if (!save || ridingBus || seatedAt) return null
     let best: TargetHit | null = null
     let bestDist = Number.POSITIVE_INFINITY
+
+    const homeDist = Math.hypot(HERO_HOME_SPAWN.x - px, HERO_HOME_SPAWN.z - pz)
+    if (getEveningStep(save) === "home_dry_sleep" && homeDist < 3.4) {
+      return { kind: "home_sleep", dist: homeDist }
+    }
 
     const busState = worldAssets.getBusState()
     if (busState?.dwelling && worldAssets.getBusDoorPos(busDoorVec)) {
@@ -1457,6 +1500,37 @@ export function boot(root: HTMLElement): void {
     if (!hit) {
       pushToast("Nothing much here.")
       sync()
+      return
+    }
+    if (hit.kind === "home_sleep") {
+      freezeInput()
+      rainOn = false
+      ui.flash()
+      pushToast("You towel off by the door and hang up your coat.")
+      setEveningStep(save, "done")
+      const day = save.activeDay ?? 7
+      if (!save.completedDays.includes(day)) save.completedDays.push(day)
+      save.flags[`done.${day}`] = true
+      persist()
+      sync()
+      const fadeEl = root.querySelector<HTMLElement>(".fade")
+      if (fadeEl) fadeEl.classList.add("on")
+      window.setTimeout(() => {
+        if (!save) return
+        if (fadeEl) fadeEl.classList.remove("on")
+        const def = dayById(7)
+        summary = {
+          day: save.activeDay ?? 7,
+          title: "Uptown after dark",
+          wrap: fill(def.wrap ?? "", save),
+          clueIds: [],
+          allowance: 0,
+          jitteryCleared: false,
+        }
+        screen = "summary"
+        sync()
+        persist()
+      }, 950)
       return
     }
     if (hit.kind === "bus") {
@@ -1598,15 +1672,17 @@ export function boot(root: HTMLElement): void {
     }
     const hit = bubble ? null : target()
     const prompt = hit
-      ? hit.kind === "bus"
-        ? `Press E to board · 30 ${hit.leg === "north" ? "Uptown" : "Downtown"} ($2.50)`
-        : hit.kind === "seat"
-          ? "Press E to sit"
-          : hit.kind === "npc"
-            ? `Press E to talk · ${hit.npc.name}`
-            : hit.kind === "dog"
-              ? `Press E to pet ${current.dogName}`
-              : `Look · ${hit.spot.label}`
+      ? hit.kind === "home_sleep"
+        ? "Press E to get dry and sleep"
+        : hit.kind === "bus"
+          ? `Press E to board · 30 ${hit.leg === "north" ? "Uptown" : "Downtown"} ($2.50)`
+          : hit.kind === "seat"
+            ? "Press E to sit"
+            : hit.kind === "npc"
+              ? `Press E to talk · ${hit.npc.name}`
+              : hit.kind === "dog"
+                ? `Press E to pet ${current.dogName}`
+                : `Look · ${hit.spot.label}`
       : null
     const hour = Math.floor(clock)
     const minute = Math.floor((clock % 1) * 60)
@@ -1689,7 +1765,7 @@ export function boot(root: HTMLElement): void {
       mood: save.mood,
       money: save.money,
       jittery: isJittery(save),
-      lead: save.activeDay === 7 ? getEveningStepLabel(save) : currentLead(save),
+      lead: save.activeDay === 1 || save.activeDay === 7 ? getEveningStepLabel(save) : currentLead(save),
       toasts: toasts.map((toast) => toast.text),
       dialogue: bubble
         ? { token: bubble.token, speaker: bubble.speaker, text: bubble.text, choices: bubble.choices?.map((choice) => choice.label), jitter: isJittery(save) }
