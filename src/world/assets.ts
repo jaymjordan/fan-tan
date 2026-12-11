@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
 import { prepareCityMaterials, type WetGroundEntry } from "./atmosphere"
+import { loadBuildingDetails } from "./buildingDetails"
 import { loadStreetProps, type StreetPropsController } from "./streetProps"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
@@ -455,12 +456,32 @@ export function loadWorldAssets(opts: {
   let busObj: THREE.Group | null = null
   let loadedMapData: VictoriaMapData | null = null
   let streetProps: StreetPropsController | null = null
+  let pendingDetailsAttach: ((ctrl: StreetPropsController) => void) | null = null
 
   void loadStreetProps(scene, (hash) => {
     victoriaWorld.setPropColliders(hash)
   }).then((ctrl) => {
     streetProps = ctrl
+    if (ctrl && pendingDetailsAttach) {
+      pendingDetailsAttach(ctrl)
+      pendingDetailsAttach = null
+    }
   })
+
+  const skipDetails = typeof location !== "undefined" && new URLSearchParams(location.search).get("details") === "0"
+  if (!skipDetails) {
+    void loadBuildingDetails({
+      scene,
+      cityGroup: scenery.group,
+      windowMats: scenery.windows,
+      propsCtrl: streetProps,
+      onWindowsUpdated: opts.onCityLoaded,
+      onDetailsLoaded: (attach) => {
+        if (streetProps) attach(streetProps)
+        else pendingDetailsAttach = attach
+      },
+    })
+  }
 
   const gltfLoader = new GLTFLoader()
 

@@ -109,7 +109,7 @@ export class PropColliderHash {
   }
 }
 
-type PropChunk = {
+export type PropChunk = {
   meshes: THREE.InstancedMesh[]
   cx: number
   cy: number
@@ -118,12 +118,12 @@ type PropChunk = {
   drawDistance: number
 }
 
-type NightMatEntry = {
+export type NightMatEntry = {
   mat: THREE.MeshStandardMaterial
-  isLantern: boolean
+  maxIntensity: number
 }
 
-type LampPoint = {
+export type LampPoint = {
   x: number
   y: number
   z: number
@@ -132,6 +132,9 @@ type LampPoint = {
 export type StreetPropsController = {
   colliderHash: PropColliderHash
   setDrawScale(scale: number): void
+  addChunks(newChunks: PropChunk[]): void
+  addNightMats(mats: NightMatEntry[]): void
+  addLampPoints(pts: LampPoint[]): void
   update(
     now: number,
     camX: number,
@@ -155,138 +158,167 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t
 }
 
+export async function createChunkedInstancedLayer(opts: {
+  glbUrl: string
+  placementsUrl: string
+  scene: THREE.Scene
+  onColliders?: (colliders: PropsPlacementsData["colliders"]) => void
+  onMaterial?: (mat: THREE.MeshStandardMaterial & { name?: string; userData?: Record<string, unknown> }) => void
+  onTypeInstances?: (typeName: string, typeSpec: PropTypeData) => void
+  drawDistanceTransform?: (typeName: string, dist: number) => number
+}): Promise<{ chunks: PropChunk[]; nightMats: NightMatEntry[] }> {
+  const [gltf, data] = await Promise.all([
+    new GLTFLoader().loadAsync(opts.glbUrl),
+    fetch(opts.placementsUrl).then((r) => r.json() as Promise<PropsPlacementsData>),
+  ])
+
+  if (data.colliders) opts.onColliders?.(data.colliders)
+
+  const rootGroup = new THREE.Group()
+  const chunks: PropChunk[] = []
+  const nightMats: NightMatEntry[] = []
+  const seenNight = new Set<THREE.MeshStandardMaterial>()
+
+  const prototypes = new Map<string, THREE.Object3D>()
+  for (const child of gltf.scene.children) {
+    const nm = (child as unknown as { name?: string }).name
+    if (nm) prototypes.set(nm, child)
+  }
+
+  const dummy = new THREE.Object3D()
+
+  for (const [typeName, typeSpec] of Object.entries(data.types)) {
+    const proto = prototypes.get(typeSpec.node || typeName)
+    if (!proto || !typeSpec.instances?.length) continue
+
+    const protoMeshes: THREE.Mesh[] = []
+    proto.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        protoMeshes.push(obj)
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+        for (const rawMat of mats) {
+          if (!rawMat) continue
+          const mat = rawMat as THREE.MeshStandardMaterial & { name?: string; userData?: Record<string, unknown> }
+          opts.onMaterial?.(mat)
+          if (mat.userData?.nightLights === true && !seenNight.has(mat)) {
+            seenNight.add(mat)
+            const matName = (mat.name ?? "").toLowerCase()
+            const maxIntensity = matName.includes("lantern") ? 1.0 : matName.includes("det_glow") ? 1.4 : 1.6
+            nightMats.push({ mat, maxIntensity })
+          }
+        }
+      }
+    })
+    if (!protoMeshes.length) continue
+
+    opts.onTypeInstances?.(typeName, typeSpec)
+
+    const byChunk = new Map<string, PropInstance[]>()
+    for (const inst of typeSpec.instances) {
+      const kx = Math.floor(inst[0] / CHUNK_SIZE)
+      const kz = Math.floor(inst[2] / CHUNK_SIZE)
+      const key = `${kx},${kz}`
+      let arr = byChunk.get(key)
+      if (!arr) {
+        arr = []
+        byChunk.set(key, arr)
+      }
+      arr.push(inst)
+    }
+
+    for (const chunkInsts of byChunk.values()) {
+      let minX = Infinity
+      let minY = Infinity
+      let minZ = Infinity
+      let maxX = -Infinity
+      let maxY = -Infinity
+      let maxZ = -Infinity
+      for (const [x, y, z] of chunkInsts) {
+        if (x < minX) minX = x
+        if (y < minY) minY = y
+        if (z < minZ) minZ = z
+        if (x > maxX) maxX = x
+        if (y > maxY) maxY = y
+        if (z > maxZ) maxZ = z
+      }
+      const cx = (minX + maxX) * 0.5
+      const cy = (minY + maxY) * 0.5 + 2
+      const cz = (minZ + maxZ) * 0.5
+      const radius = Math.max(8, Math.hypot(maxX - cx, maxZ - cz) + 8)
+
+      const chunkMeshes: THREE.InstancedMesh[] = []
+      for (const srcMesh of protoMeshes) {
+        const instMesh = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, chunkInsts.length)
+        instMesh.castShadow = !!typeSpec.castShadow
+        instMesh.receiveShadow = true
+        instMesh.frustumCulled = true
+        instMesh.matrixAutoUpdate = false
+
+        for (let i = 0; i < chunkInsts.length; i++) {
+          const [x, y, z, yaw, scale] = chunkInsts[i]
+          dummy.position.set(x, y, z)
+          dummy.rotation.set(0, yaw, 0)
+          dummy.scale.set(scale, scale, scale)
+          dummy.updateMatrix()
+          instMesh.setMatrixAt(i, dummy.matrix)
+        }
+        instMesh.instanceMatrix.needsUpdate = true
+        instMesh.computeBoundingSphere()
+        rootGroup.add(instMesh)
+        chunkMeshes.push(instMesh)
+      }
+
+      const rawDist = typeSpec.drawDistance || 150
+      chunks.push({
+        meshes: chunkMeshes,
+        cx,
+        cy,
+        cz,
+        radius,
+        drawDistance: opts.drawDistanceTransform ? opts.drawDistanceTransform(typeName, rawDist) : rawDist,
+      })
+    }
+  }
+
+  opts.scene.add(rootGroup)
+  return { chunks, nightMats }
+}
+
 export async function loadStreetProps(
   scene: THREE.Scene,
   onCollidersReady?: (hash: PropColliderHash) => void,
 ): Promise<StreetPropsController | null> {
   try {
-    const [gltf, data] = await Promise.all([
-      new GLTFLoader().loadAsync("/props/props.glb"),
-      fetch("/props/props_placements.json").then((r) => r.json() as Promise<PropsPlacementsData>),
-    ])
-
-    const colliderHash = new PropColliderHash(data.colliders.circles, data.colliders.boxes)
-    onCollidersReady?.(colliderHash)
-
-    const rootGroup = new THREE.Group()
-    const chunks: PropChunk[] = []
-    const nightMats: NightMatEntry[] = []
-    const seenNight = new Set<THREE.MeshStandardMaterial>()
+    let colliderHash = new PropColliderHash()
     const lampPoints: LampPoint[] = []
 
-    const prototypes = new Map<string, THREE.Object3D>()
-    for (const child of gltf.scene.children) {
-      const nm = (child as unknown as { name?: string }).name
-      if (nm) prototypes.set(nm, child)
-    }
-
-    const dummy = new THREE.Object3D()
-
-    for (const [typeName, typeSpec] of Object.entries(data.types)) {
-      const proto = prototypes.get(typeSpec.node || typeName)
-      if (!proto || !typeSpec.instances?.length) continue
-
-      // Collect meshes in prototype
-      const protoMeshes: THREE.Mesh[] = []
-      proto.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          protoMeshes.push(obj)
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
-          for (const rawMat of mats) {
-            if (!rawMat) continue
-            const mat = rawMat as THREE.MeshStandardMaterial & { name?: string; userData?: Record<string, unknown> }
-            const matName = (mat.name ?? "").toLowerCase()
-            if (matName === "glass") {
-              mat.transparent = true
-              mat.depthWrite = false
-              mat.needsUpdate = true
-            }
-            if (mat.userData?.nightLights === true && !seenNight.has(mat)) {
-              seenNight.add(mat)
-              nightMats.push({ mat, isLantern: matName.includes("lantern") })
-            }
+    const { chunks, nightMats } = await createChunkedInstancedLayer({
+      glbUrl: "/props/props.glb",
+      placementsUrl: "/props/props_placements.json",
+      scene,
+      onColliders: (c) => {
+        colliderHash = new PropColliderHash(c.circles, c.boxes)
+        onCollidersReady?.(colliderHash)
+      },
+      onMaterial: (mat) => {
+        const matName = (mat.name ?? "").toLowerCase()
+        if (matName === "glass") {
+          mat.transparent = true
+          mat.depthWrite = false
+          mat.needsUpdate = true
+        }
+      },
+      onTypeInstances: (typeName, typeSpec) => {
+        if (typeName === "lamp_heritage" || typeName === "lamp_heritage_twin" || typeName === "lamp_cobra") {
+          const yOff = typeName === "lamp_cobra" ? 8.2 : 4.5
+          for (const [x, y, z] of typeSpec.instances) {
+            lampPoints.push({ x, y: y + yOff, z })
           }
         }
-      })
-      if (!protoMeshes.length) continue
-
-      // Collect lamp light anchors for ahead-of-hero PointLight pool
-      if (typeName === "lamp_heritage" || typeName === "lamp_heritage_twin" || typeName === "lamp_cobra") {
-        const yOff = typeName === "lamp_cobra" ? 8.2 : 4.5
-        for (const [x, y, z] of typeSpec.instances) {
-          lampPoints.push({ x, y: y + yOff, z })
-        }
-      }
-
-      // Group instances into ~128 m spatial chunks
-      const byChunk = new Map<string, PropInstance[]>()
-      for (const inst of typeSpec.instances) {
-        const kx = Math.floor(inst[0] / CHUNK_SIZE)
-        const kz = Math.floor(inst[2] / CHUNK_SIZE)
-        const key = `${kx},${kz}`
-        let arr = byChunk.get(key)
-        if (!arr) {
-          arr = []
-          byChunk.set(key, arr)
-        }
-        arr.push(inst)
-      }
-
-      for (const chunkInsts of byChunk.values()) {
-        let minX = Infinity
-        let minY = Infinity
-        let minZ = Infinity
-        let maxX = -Infinity
-        let maxY = -Infinity
-        let maxZ = -Infinity
-        for (const [x, y, z] of chunkInsts) {
-          if (x < minX) minX = x
-          if (y < minY) minY = y
-          if (z < minZ) minZ = z
-          if (x > maxX) maxX = x
-          if (y > maxY) maxY = y
-          if (z > maxZ) maxZ = z
-        }
-        const cx = (minX + maxX) * 0.5
-        const cy = (minY + maxY) * 0.5 + 2
-        const cz = (minZ + maxZ) * 0.5
-        const radius = Math.max(8, Math.hypot(maxX - cx, maxZ - cz) + 8)
-
-        const chunkMeshes: THREE.InstancedMesh[] = []
-        for (const srcMesh of protoMeshes) {
-          const instMesh = new THREE.InstancedMesh(srcMesh.geometry, srcMesh.material, chunkInsts.length)
-          instMesh.castShadow = !!typeSpec.castShadow
-          instMesh.receiveShadow = true
-          instMesh.frustumCulled = true
-          instMesh.matrixAutoUpdate = false
-
-          for (let i = 0; i < chunkInsts.length; i++) {
-            const [x, y, z, yaw, scale] = chunkInsts[i]
-            dummy.position.set(x, y, z)
-            dummy.rotation.set(0, yaw, 0)
-            dummy.scale.set(scale, scale, scale)
-            dummy.updateMatrix()
-            instMesh.setMatrixAt(i, dummy.matrix)
-          }
-          instMesh.instanceMatrix.needsUpdate = true
-          instMesh.computeBoundingSphere()
-          rootGroup.add(instMesh)
-          chunkMeshes.push(instMesh)
-        }
-
-        const isTreeOrLamp = typeName.startsWith("tree_") || typeName.startsWith("lamp_")
-        chunks.push({
-          meshes: chunkMeshes,
-          cx,
-          cy,
-          cz,
-          radius,
-          drawDistance: (typeSpec.drawDistance || 150) * (isTreeOrLamp ? 0.5 : 1),
-        })
-      }
-    }
-
-    scene.add(rootGroup)
+      },
+      drawDistanceTransform: (typeName, dist) =>
+        typeName.startsWith("tree_") || typeName.startsWith("lamp_") ? dist * 0.5 : dist,
+    })
 
     // Pool of 6 warm shadowless PointLights snapping to nearest lamps ahead of hero
     const pool = Array.from({ length: 6 }, () => {
@@ -306,11 +338,22 @@ export async function loadStreetProps(
       setDrawScale(s: number) {
         drawScale = s
       },
+      addChunks(newChunks: PropChunk[]) {
+        chunks.push(...newChunks)
+        lastCullAt = -1
+      },
+      addNightMats(mats: NightMatEntry[]) {
+        nightMats.push(...mats)
+      },
+      addLampPoints(pts: LampPoint[]) {
+        lampPoints.push(...pts)
+        lastLightsAt = -1
+      },
       update(now, camX, camY, camZ, heroX, heroZ, heroYaw, quality, nightWeight, duskWeight) {
         // Night emissives
         const k = smoothstep(nightWeight + duskWeight * 0.45, 0.12, 0.88)
         for (const entry of nightMats) {
-          entry.mat.emissiveIntensity = entry.isLantern ? lerp(0, 1.0, k) : lerp(0, 1.6, k)
+          entry.mat.emissiveIntensity = lerp(0, entry.maxIntensity, k)
         }
 
         // Distance culling every 0.25 s

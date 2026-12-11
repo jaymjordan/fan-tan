@@ -602,15 +602,15 @@ export function boot(root: HTMLElement): void {
         return
       }
       if (shotParam === "harbour") {
-        px = -175
+        px = -260
         py = 0
-        pz = 920
-        yaw = -0.35
-        cameraYaw = -0.35
+        pz = 800
+        yaw = 0.88
+        cameraYaw = 0.88
         camDist = 6.5
-        dogX = -173.8
-        dogZ = 920.5
-        dogYaw = -0.35
+        dogX = -258.8
+        dogZ = 800.5
+        dogYaw = 0.88
         return
       }
       if (shotParam === "bus") {
@@ -958,18 +958,18 @@ export function boot(root: HTMLElement): void {
       return
     }
     if (shotParam === "harbour") {
-      px = -175
+      px = -260
       py = 0
-      pz = 920
-      yaw = -0.35
-      cameraYaw = -0.35
+      pz = 800
+      yaw = 0.88
+      cameraYaw = 0.88
       camExtra = 0
       camDist = 6.5
       hero.group.position.set(px, py, pz)
       hero.group.rotation.y = yaw
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 6.5, py + 2.35, pz + Math.cos(behind) * 6.5)
-      cameraLook.set(px + Math.sin(yaw) * 2.0, py + 1.55, pz + Math.cos(yaw) * 2.0)
+      cameraLook.set(px + Math.sin(yaw) * 16.0, py + 7.5, pz + Math.cos(yaw) * 16.0)
       return
     }
     if (shotParam === "bus") {
@@ -2346,7 +2346,7 @@ export function boot(root: HTMLElement): void {
       const guides = guideMarkers(save)
       const active = activeGuides(save)[0]
       const mark = guides.find((item) => item.id === active?.objectId) ?? guides[0]
-      marker.visible = !!mark && !bubble
+      marker.visible = !!mark && !bubble && !shotParam
       if (mark) {
         marker.position.set(mark.x, 2.1 + Math.sin(now / 280) * 0.15, mark.z)
         ;(marker.material as THREE.MeshBasicMaterial).color.set(mark.side ? "#7dcea0" : "#f0d78a")
@@ -2407,7 +2407,7 @@ export function boot(root: HTMLElement): void {
         const faceZ = Math.cos(cameraYaw)
         camera.position.lerp(dest, 1 - Math.pow(0.0004, dt))
         const lookDistance = lerp(0.9, 3.8, smoothstep(safe, 3.0, 7.2))
-        const lookHeight = py + lerp(1.28, 1.65, smoothstep(safe, 3.0, 7.2))
+        const lookHeight = shotParam === "harbour" ? py + 2.05 : py + lerp(1.28, 1.65, smoothstep(safe, 3.0, 7.2))
         const lookEase = 1 - Math.exp(-dt * 12)
         cameraLook.set(
           lerp(cameraLook.x, px + faceX * lookDistance, lookEase),
