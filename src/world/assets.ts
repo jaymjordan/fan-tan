@@ -17,9 +17,14 @@ import {
 import { buildHomeDetailExcludes, fetchHomeMeta, loadHomeLayer, type HomeInteriorController } from "./home"
 import {
   fetchInteriorsAManifest,
-  RoomInteriorController,
+  RoomInteriorController as BatchARoomController,
   type InteriorARoomKey,
 } from "./interiorsBatchA"
+import {
+  createRoomControllers,
+  fetchInteriorsManifest,
+  type RoomInteriorController as BatchBRoomController,
+} from "./interiorRooms"
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
@@ -447,8 +452,10 @@ export type WorldAssetHandle = {
   getStreetProps(): StreetPropsController | null
   getHomeInterior(): HomeInteriorController | null
   getDragonAlley(): DragonAlleyController | null
-  getInteriorsARooms(): RoomInteriorController[]
-  whenInteriorsAReady(): Promise<RoomInteriorController[]>
+  getInteriorsARooms(): BatchARoomController[]
+  whenInteriorsAReady(): Promise<BatchARoomController[]>
+  getInteriorsBRooms(): BatchBRoomController[]
+  whenInteriorsBReady(): Promise<BatchBRoomController[]>
   updateBus(dt: number): void
   getBusState(): BusState | null
   getBusDoorPos(out: THREE.Vector3): THREE.Vector3 | null
@@ -488,6 +495,7 @@ export function loadWorldAssets(opts: {
   const skipLandmarksV2 = searchParams?.get("landmarks_v2") === "0"
   const skipDragonAlley = searchParams?.get("dragon_alley") === "0"
   const skipInteriorsA = searchParams?.get("interiors_a") === "0"
+  const skipInteriorsB = searchParams?.get("interiors_b") === "0"
   const skipBusPack = searchParams?.get("bus_pack") === "0"
   setBusPackEnabled(!skipBusPack)
   const landmarksMetaPromise = !skipLandmarks ? fetchLandmarksMeta() : null
@@ -497,15 +505,27 @@ export function loadWorldAssets(opts: {
   const homeMetaPromise = fetchHomeMeta()
   let homeInterior: HomeInteriorController | null = null
   let dragonAlley: DragonAlleyController | null = null
-  const interiorsARooms: RoomInteriorController[] = []
-  const interiorsAReadyPromise: Promise<RoomInteriorController[]> = !skipInteriorsA
+  const interiorsARooms: BatchARoomController[] = []
+  const interiorsAReadyPromise: Promise<BatchARoomController[]> = !skipInteriorsA
     ? fetchInteriorsAManifest().then((manifest) => {
         if (!manifest) return []
         for (const key of ["pace", "claremont", "ballet"] as InteriorARoomKey[]) {
           const spec = manifest.rooms?.[key]
-          if (spec) interiorsARooms.push(new RoomInteriorController(key, spec, scene))
+          if (spec) interiorsARooms.push(new BatchARoomController(key, spec, scene))
         }
         return interiorsARooms
+      })
+    : Promise.resolve([])
+  const interiorsBRooms: BatchBRoomController[] = []
+  const interiorsBReadyPromise: Promise<BatchBRoomController[]> = !skipInteriorsB
+    ? fetchInteriorsManifest("b").then((manifest) => {
+        if (!manifest) return []
+        const ctrls = createRoomControllers(manifest, "b")
+        for (const c of ctrls) {
+          scene.add(c.group)
+          interiorsBRooms.push(c)
+        }
+        return interiorsBRooms
       })
     : Promise.resolve([])
 
@@ -919,6 +939,12 @@ export function loadWorldAssets(opts: {
     },
     whenInteriorsAReady() {
       return interiorsAReadyPromise
+    },
+    getInteriorsBRooms() {
+      return interiorsBRooms
+    },
+    whenInteriorsBReady() {
+      return interiorsBReadyPromise
     },
     updateBus(dt: number) {
       busController?.update(dt)

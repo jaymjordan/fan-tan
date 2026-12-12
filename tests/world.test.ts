@@ -68,12 +68,9 @@ describe("3d victoria", () => {
     expect(zoneAt(ROOMS.harbour.x, ROOMS.harbour.y).name).toMatch(/Harbour/)
   })
 
-  it("can walk from home to the alley, the harbour, and the malls", () => {
+  it("can walk from home to the harbour", () => {
     const home = APARTMENT_START
     expect(reachable(home.x, home.y, ROOMS.harbour.x, ROOMS.harbour.y)).toBe(true)
-    expect(reachable(home.x, home.y, ROOMS.mayfair.x, ROOMS.mayfair.y)).toBe(true)
-    expect(reachable(home.x, home.y, ROOMS.uptown.x, ROOMS.uptown.y)).toBe(true)
-    expect(reachable(home.x, home.y, ROOMS.village.x, ROOMS.village.y)).toBe(true)
     expect(reachable(home.x, home.y, 31, 20)).toBe(true)
     const lmMeta = JSON.parse(
       // @ts-expect-error process used in Vitest only

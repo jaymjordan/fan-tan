@@ -1,0 +1,1799 @@
+{
+ "version": "interiors_batch_b_v1",
+ "generated": "2026-12-12",
+ "attribution": "Procedural interiors for Fan Tan / Lantern Days. World frame and units match map_data.json (\u00a9 OpenStreetMap contributors, ODbL 1.0). No logos, trademarks or brand text.",
+ "coordinateSystem": "three.js world frame: metres, +X east, +Y up, -Z north. Load every GLB at (0,0,0), scale 1, no rotation. Floors are at y = 0.",
+ "colliderFormat": {
+  "circles": "[x, z, r]",
+  "boxes": "[x, z, halfX, halfZ, yaw] (same as PropColliderHash; yaw is always 0 here)"
+ },
+ "pointLightFormat": "[x, y, z, colour]",
+ "companionPack": "interiors_batch_a_v1 (PACE, Claremont, Ballet at x 4500, z 4500 / 4560 / 4620). Batch B continues the same lot at z 4680 / 4740 / 4800 with the same manifest schema and material hook names.",
+ "lot": {
+  "note": "The three rooms continue the off-map interiors lot started by interiors_batch_a_v1, on the same x = 4500 strip, south of the Ballet studio. The legacy city.ts coordinates for Mayfair (-64, 74), Uptown (64, 74) and Value Village (-66, 44) sit inside the real downtown OSM map, where VictoriaWorld.buildingBlocked() and surfaceAt() would trap or drop the player. The nearest Batch B room is about 5 km from every building, street and stop vertex in map_data.json and 4.6 km past the corner of the downtown GLB bounds (x 1297, z 1209), beyond the 3000 m camera far plane. The rooms are fully enclosed (walls, ceiling or canopy, closed glazing), and the integration hides the city scenery while you are inside, as enterHome() does.",
+  "downtownGlbBounds": {
+   "min": [
+    -1713,
+    -2,
+    -3541
+   ],
+   "max": [
+    1297,
+    88,
+    1209
+   ]
+  },
+  "origins": {
+   "mayfair": [
+    4500.0,
+    0.0,
+    4680.0
+   ],
+   "uptown": [
+    4500.0,
+    0.0,
+    4740.0
+   ],
+   "village": [
+    4500.0,
+    0.0,
+    4800.0
+   ]
+  },
+  "batchARooms": {
+   "pace": [
+    4491.8,
+    4508.2,
+    4493.8,
+    4506.2
+   ],
+   "claremont": [
+    4488.8,
+    4511.2,
+    4551.8,
+    4568.2
+   ],
+   "ballet": [
+    4491.8,
+    4508.2,
+    4614.3,
+    4625.7
+   ]
+  }
+ },
+ "files": {
+  "mayfair_interior_v1.glb": {
+   "bytes": 1358156,
+   "triangles": 11587,
+   "drawCalls": 16,
+   "embeddedImages": 9,
+   "imageBytes": 734944,
+   "nodes": {
+    "mayfair_room": {
+     "triangles": 106,
+     "drawCalls": 3,
+     "materials": [
+      "ia_plaster",
+      "ia_paint",
+      "ib_window_rain"
+     ],
+     "userData": {
+      "interior": "mayfair",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "mayfair_floor": {
+     "triangles": 4,
+     "drawCalls": 2,
+     "materials": [
+      "ib_mterrazzo",
+      "ib_pavers"
+     ],
+     "userData": {
+      "interior": "mayfair",
+      "walkMesh": true,
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    },
+    "mayfair_props": {
+     "triangles": 11357,
+     "drawCalls": 10,
+     "materials": [
+      "ia_paint",
+      "ia_oak",
+      "ia_metal",
+      "ia_fabric",
+      "ia_glass_clear",
+      "ia_books",
+      "ia_glow_warm",
+      "ia_glow_strip",
+      "ia_leaf",
+      "ib_sign"
+     ],
+     "userData": {
+      "interior": "mayfair",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "mayfair_pretzel_shutter": {
+     "triangles": 120,
+     "drawCalls": 1,
+     "materials": [
+      "ia_metal"
+     ],
+     "userData": {
+      "interior": "mayfair",
+      "storyHook": "mayfair_pretzel",
+      "showWhenFlag": "d5.pretzel",
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    }
+   }
+  },
+  "uptown_interior_v1.glb": {
+   "bytes": 1133396,
+   "triangles": 11936,
+   "drawCalls": 17,
+   "embeddedImages": 7,
+   "imageBytes": 475540,
+   "nodes": {
+    "uptown_room": {
+     "triangles": 156,
+     "drawCalls": 3,
+     "materials": [
+      "ia_plaster",
+      "ia_paint",
+      "ib_window_rain"
+     ],
+     "userData": {
+      "interior": "uptown",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "uptown_floor": {
+     "triangles": 2,
+     "drawCalls": 1,
+     "materials": [
+      "ib_pavers"
+     ],
+     "userData": {
+      "interior": "uptown",
+      "walkMesh": true,
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    },
+    "uptown_props": {
+     "triangles": 10644,
+     "drawCalls": 7,
+     "materials": [
+      "ia_paint",
+      "ia_oak",
+      "ia_metal",
+      "ia_glass_clear",
+      "ia_glow_warm",
+      "ia_leaf",
+      "ib_sign"
+     ],
+     "userData": {
+      "interior": "uptown",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "uptown_jacket_window": {
+     "triangles": 1134,
+     "drawCalls": 6,
+     "materials": [
+      "ia_paint",
+      "ia_metal",
+      "ia_fabric",
+      "ia_glass_clear",
+      "ia_glow_warm",
+      "ib_sign"
+     ],
+     "userData": {
+      "interior": "uptown",
+      "storyHook": "uptown_jacket16",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    }
+   }
+  },
+  "village_interior_v1.glb": {
+   "bytes": 1135060,
+   "triangles": 7872,
+   "drawCalls": 18,
+   "embeddedImages": 9,
+   "imageBytes": 568178,
+   "nodes": {
+    "village_room": {
+     "triangles": 152,
+     "drawCalls": 3,
+     "materials": [
+      "ia_plaster",
+      "ia_paint",
+      "ib_window_rain"
+     ],
+     "userData": {
+      "interior": "village",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "village_floor": {
+     "triangles": 2,
+     "drawCalls": 1,
+     "materials": [
+      "ib_vinyl"
+     ],
+     "userData": {
+      "interior": "village",
+      "walkMesh": true,
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    },
+    "village_props": {
+     "triangles": 7478,
+     "drawCalls": 10,
+     "materials": [
+      "ia_paint",
+      "ia_oak",
+      "ia_metal",
+      "ia_fabric",
+      "ia_glass_clear",
+      "ia_books",
+      "ia_glow_warm",
+      "ia_glow_strip",
+      "ib_sign",
+      "ib_garments"
+     ],
+     "userData": {
+      "interior": "village",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "village_cardigan": {
+     "triangles": 240,
+     "drawCalls": 4,
+     "materials": [
+      "ia_paint",
+      "ia_metal",
+      "ia_fabric",
+      "ib_sign"
+     ],
+     "userData": {
+      "interior": "village",
+      "storyHook": "village_tag",
+      "hideWhenOutfit": "wool",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    }
+   }
+  }
+ },
+ "rooms": {
+  "mayfair": {
+   "file": "mayfair_interior_v1.glb",
+   "roomKey": "mayfair",
+   "map": "mayfair",
+   "storyDays": [
+    5,
+    14
+   ],
+   "zone": {
+    "id": "mayfair",
+    "name": "Mayfair Mall",
+    "music": "school",
+    "minX": 4484.8,
+    "maxX": 4515.2,
+    "minZ": 4671.8,
+    "maxZ": 4688.2
+   },
+   "origin": [
+    4500.0,
+    0.0,
+    4680.0
+   ],
+   "size": {
+    "width": 30,
+    "depth": 16,
+    "ceiling": 5.0
+   },
+   "bounds": {
+    "minX": 4485.0,
+    "maxX": 4515.0,
+    "minZ": 4672.0,
+    "maxZ": 4688.0
+   },
+   "floorPolygon": [
+    [
+     4485.0,
+     4672.0
+    ],
+    [
+     4515.0,
+     4672.0
+    ],
+    [
+     4515.0,
+     4688.0
+    ],
+    [
+     4485.0,
+     4688.0
+    ]
+   ],
+   "floorY": 0.0,
+   "spawn": {
+    "map": "mayfair",
+    "x": 4512.6,
+    "y": 4682.6,
+    "facing": "left"
+   },
+   "legacySpawn": [
+    -64,
+    74
+   ],
+   "spots": [
+    {
+     "id": "mayfair_coats",
+     "x": 4493.8,
+     "z": 4675.25,
+     "radius": 1.8,
+     "anchor": [
+      4493.8,
+      1.2,
+      4673.05
+     ],
+     "prop": "COATS & KNITS display window: three winter coats on forms, the middle one a deep teal that is nearly your colour",
+     "legacy": [
+      -72.0,
+      78.0
+     ],
+     "rest": "label: \"Coat window\""
+    },
+    {
+     "id": "mayfair_pretzel",
+     "x": 4504.0,
+     "z": 4679.4,
+     "radius": 1.7,
+     "anchor": [
+      4504.0,
+      1.25,
+      4680.4
+     ],
+     "prop": "pretzel kiosk with a warm glass case, striped canopy and PRETZELS fascia; little metal shutter node mayfair_pretzel_shutter drops after the Day 5 visit",
+     "legacy": [
+      -64.0,
+      68.0
+     ],
+     "rest": "label: \"Pretzel stand\""
+    },
+    {
+     "id": "mayfair_canopy14",
+     "x": 4512.3,
+     "z": 4674.5,
+     "radius": 1.6,
+     "anchor": [
+      4512.3,
+      3.4,
+      4674.5
+     ],
+     "prop": "covered entrance porch under the canopy, by the bench, rain running down the glass on three sides",
+     "legacy": [
+      -56.0,
+      69.0
+     ],
+     "rest": "label: \"Rain shelter\", days: [14]"
+    },
+    {
+     "id": "mayfair_exit",
+     "x": 4510.35,
+     "z": 4680.0,
+     "radius": 1.7,
+     "anchor": [
+      4509.5,
+      1.4,
+      4680.0
+     ],
+     "prop": "open sliding glass mall doors under the MAYFAIR sign",
+     "legacy": [
+      -54.0,
+      72.0
+     ],
+     "rest": "label: \"Mall doors\""
+    }
+   ],
+   "colliders": {
+    "boxes": [
+     [
+      4500.0,
+      4671.85,
+      15.3,
+      0.15,
+      0.0
+     ],
+     [
+      4500.0,
+      4688.15,
+      15.3,
+      0.15,
+      0.0
+     ],
+     [
+      4484.85,
+      4680.0,
+      0.15,
+      8.0,
+      0.0
+     ],
+     [
+      4515.15,
+      4680.0,
+      0.15,
+      8.0,
+      0.0
+     ],
+     [
+      4497.25,
+      4672.925,
+      12.25,
+      1.225,
+      0.0
+     ],
+     [
+      4497.25,
+      4687.075,
+      12.25,
+      1.225,
+      0.0
+     ],
+     [
+      4488.0,
+      4680.0,
+      1.1,
+      0.55,
+      0.0
+     ],
+     [
+      4494.4,
+      4680.0,
+      1.1,
+      0.55,
+      0.0
+     ],
+     [
+      4500.4,
+      4680.0,
+      1.1,
+      0.55,
+      0.0
+     ],
+     [
+      4491.2,
+      4680.0,
+      1.0,
+      0.24,
+      0.0
+     ],
+     [
+      4497.4,
+      4680.0,
+      1.0,
+      0.24,
+      0.0
+     ],
+     [
+      4504.0,
+      4681.1,
+      1.12,
+      0.82,
+      0.0
+     ],
+     [
+      4509.5,
+      4675.3,
+      0.08,
+      3.3,
+      0.0
+     ],
+     [
+      4509.5,
+      4684.7,
+      0.08,
+      3.3,
+      0.0
+     ],
+     [
+      4512.25,
+      4672.125,
+      2.75,
+      0.125,
+      0.0
+     ],
+     [
+      4512.25,
+      4687.875,
+      2.75,
+      0.125,
+      0.0
+     ],
+     [
+      4514.875,
+      4680.0,
+      0.125,
+      8.0,
+      0.0
+     ],
+     [
+      4512.3,
+      4672.65,
+      1.35,
+      0.4,
+      0.0
+     ]
+    ],
+    "circles": [
+     [
+      4486.4,
+      4675.6,
+      0.62
+     ],
+     [
+      4486.4,
+      4684.4,
+      0.62
+     ],
+     [
+      4514.2,
+      4673.1,
+      0.3
+     ],
+     [
+      4510.2,
+      4677.6,
+      0.2
+     ],
+     [
+      4514.2,
+      4676.4,
+      0.14
+     ],
+     [
+      4514.2,
+      4683.6,
+      0.14
+     ]
+    ]
+   },
+   "colliderLabels": {
+    "boxes": [
+     "north wall",
+     "south wall",
+     "west wall",
+     "east wall",
+     "north shops",
+     "south shops",
+     "planter",
+     "planter",
+     "planter",
+     "bench",
+     "bench",
+     "pretzel kiosk",
+     "glass storefront",
+     "glass storefront",
+     "porch kerb wall",
+     "porch kerb wall",
+     "porch kerb wall",
+     "porch bench"
+    ],
+    "circles": [
+     "potted tree nw",
+     "potted tree sw",
+     "bin",
+     "umbrella stand",
+     "bollard light",
+     "bollard light"
+    ]
+   },
+   "pointLightPositions": [
+    [
+     4488.0,
+     2.6,
+     4673.1,
+     "#ffd8a8"
+    ],
+    [
+     4493.8,
+     2.6,
+     4673.1,
+     "#ffd8a8"
+    ],
+    [
+     4499.8,
+     2.6,
+     4673.1,
+     "#ffd8a8"
+    ],
+    [
+     4505.9,
+     2.6,
+     4673.1,
+     "#ffd8a8"
+    ],
+    [
+     4488.0,
+     2.6,
+     4686.9,
+     "#ffd8a8"
+    ],
+    [
+     4493.8,
+     2.6,
+     4686.9,
+     "#ffd8a8"
+    ],
+    [
+     4499.8,
+     2.6,
+     4686.9,
+     "#ffd8a8"
+    ],
+    [
+     4505.9,
+     2.6,
+     4686.9,
+     "#ffd8a8"
+    ],
+    [
+     4504.0,
+     2.2,
+     4680.2,
+     "#ffcf96"
+    ],
+    [
+     4509.2,
+     3.1,
+     4680.0,
+     "#7dffa0"
+    ],
+    [
+     4512.0,
+     3.0,
+     4676.0,
+     "#ffd9a8"
+    ],
+    [
+     4512.0,
+     3.0,
+     4683.5,
+     "#ffd9a8"
+    ],
+    [
+     4489.0,
+     3.6,
+     4676.1,
+     "#ffe0bc"
+    ],
+    [
+     4489.0,
+     3.6,
+     4683.9,
+     "#ffe0bc"
+    ],
+    [
+     4495.0,
+     3.6,
+     4676.1,
+     "#ffe0bc"
+    ],
+    [
+     4495.0,
+     3.6,
+     4683.9,
+     "#ffe0bc"
+    ],
+    [
+     4501.0,
+     3.6,
+     4676.1,
+     "#ffe0bc"
+    ],
+    [
+     4501.0,
+     3.6,
+     4683.9,
+     "#ffe0bc"
+    ],
+    [
+     4506.5,
+     3.6,
+     4676.1,
+     "#ffe0bc"
+    ],
+    [
+     4506.5,
+     3.6,
+     4683.9,
+     "#ffe0bc"
+    ]
+   ],
+   "pointLightLabels": [
+    "display window",
+    "display window",
+    "display window",
+    "display window",
+    "display window",
+    "display window",
+    "display window",
+    "display window",
+    "pretzel kiosk",
+    "exit sign",
+    "canopy downlight",
+    "canopy downlight",
+    "concourse globe",
+    "concourse globe",
+    "concourse globe",
+    "concourse globe",
+    "concourse globe",
+    "concourse globe",
+    "concourse globe",
+    "concourse globe"
+   ],
+   "walkMeshes": [
+    "mayfair_floor"
+   ],
+   "walkCheck": {
+    "radii": [
+     0.32,
+     0.24
+    ],
+    "fail": [],
+    "spawnToExit": 3.44,
+    "exitRadius": 1.7,
+    "nearestMapFeature_m": 5008.0,
+    "byRadius": {
+     "0.32": {
+      "walkArea": 294.37,
+      "reachableArea": 294.37,
+      "pathFromSpawn": {
+       "mayfair_pretzel": 11.8,
+       "mayfair_coats": 26.15,
+       "mayfair_canopy14": 8.4,
+       "mayfair_exit": 4.85
+      }
+     },
+     "0.24": {
+      "walkArea": 309.78,
+      "reachableArea": 309.7,
+      "pathFromSpawn": {
+       "mayfair_pretzel": 11.8,
+       "mayfair_coats": 26.15,
+       "mayfair_canopy14": 8.4,
+       "mayfair_exit": 4.85
+      }
+     }
+    },
+    "clearance": {
+     "mayfair_pretzel": 0.88,
+     "mayfair_coats": 1.1,
+     "mayfair_canopy14": 1.45,
+     "mayfair_exit": 1.598
+    }
+   },
+   "storyNodes": {
+    "mayfair_pretzel_shutter": {
+     "storyHook": "mayfair_pretzel",
+     "showWhenFlag": "d5.pretzel",
+     "note": "little metal shutters over the pretzel kiosk front; show once d5.pretzel is set (\"The stand is closing its little metal shutters for the evening\")"
+    }
+   },
+   "canopy": {
+    "note": "The east 5.5 m of the room is the covered entrance porch: canopy soffit at y = 3.4, stone pavers, rain glazing on three sides, bench. Treat it as indoors (no rain particles); the rain is on the glass.",
+    "minX": 4509.5,
+    "maxX": 4515.0,
+    "minZ": 4672.0,
+    "maxZ": 4688.0
+   }
+  },
+  "uptown": {
+   "file": "uptown_interior_v1.glb",
+   "roomKey": "uptown",
+   "map": "uptown",
+   "storyDays": [
+    7,
+    16
+   ],
+   "zone": {
+    "id": "uptown",
+    "name": "Uptown Mall",
+    "music": "school",
+    "minX": 4486.8,
+    "maxX": 4513.2,
+    "minZ": 4730.8,
+    "maxZ": 4749.2
+   },
+   "origin": [
+    4500.0,
+    0.0,
+    4740.0
+   ],
+   "size": {
+    "width": 26,
+    "depth": 18,
+    "ceiling": 5.6
+   },
+   "bounds": {
+    "minX": 4487.0,
+    "maxX": 4513.0,
+    "minZ": 4731.0,
+    "maxZ": 4749.0
+   },
+   "floorPolygon": [
+    [
+     4487.0,
+     4731.0
+    ],
+    [
+     4513.0,
+     4731.0
+    ],
+    [
+     4513.0,
+     4749.0
+    ],
+    [
+     4487.0,
+     4749.0
+    ]
+   ],
+   "floorY": 0.0,
+   "spawn": {
+    "map": "uptown",
+    "x": 4510.0,
+    "y": 4741.8,
+    "facing": "left"
+   },
+   "legacySpawn": [
+    64,
+    74
+   ],
+   "spots": [
+    {
+     "id": "uptown_food",
+     "x": 4493.7,
+     "z": 4739.45,
+     "radius": 1.8,
+     "anchor": [
+      4493.7,
+      0.45,
+      4738.72
+     ],
+     "prop": "food court seating: an empty bench seat at the planter trough, tables all round, stalls along the west wall",
+     "legacy": [
+      66.0,
+      66.0
+     ],
+     "rest": "label: \"Food court\""
+    },
+    {
+     "id": "uptown_window",
+     "x": 4498.6,
+     "z": 4732.2,
+     "radius": 1.8,
+     "anchor": [
+      4498.6,
+      1.7,
+      4731.0
+     ],
+     "prop": "the long rain window; the lit bus shelter is the small square of light right behind this spot",
+     "legacy": [
+      73.0,
+      78.0
+     ],
+     "rest": "label: \"Rainy window\""
+    },
+    {
+     "id": "uptown_jacket16",
+     "x": 4505.6,
+     "z": 4745.6,
+     "radius": 1.5,
+     "anchor": [
+      4505.8,
+      1.1,
+      4747.4
+     ],
+     "prop": "OUTERWEAR window: the brown jacket with a broad, easy shoulder and a cloudy-morning lining under bright glass",
+     "legacy": [
+      73.0,
+      76.0
+     ],
+     "rest": "label: \"Jacket window\", days: [16]"
+    },
+    {
+     "id": "uptown_bench16",
+     "x": 4505.5,
+     "z": 4732.9,
+     "radius": 1.6,
+     "anchor": [
+      4505.5,
+      0.45,
+      4731.95
+     ],
+     "prop": "backless bench facing the rain window; the bus stop shows through the glass",
+     "legacy": [
+      61.0,
+      78.0
+     ],
+     "rest": "label: \"Mall bench\", days: [16]"
+    },
+    {
+     "id": "uptown_exit",
+     "x": 4511.9,
+     "z": 4740.0,
+     "radius": 1.7,
+     "anchor": [
+      4513.0,
+      1.4,
+      4740.0
+     ],
+     "prop": "glass double doors onto the bus stop under the UPTOWN PLAZA sign",
+     "legacy": [
+      51.6,
+      72.0
+     ],
+     "rest": "label: \"Mall doors\""
+    }
+   ],
+   "colliders": {
+    "boxes": [
+     [
+      4500.0,
+      4730.85,
+      13.3,
+      0.15,
+      0.0
+     ],
+     [
+      4500.0,
+      4749.15,
+      13.3,
+      0.15,
+      0.0
+     ],
+     [
+      4486.85,
+      4740.0,
+      0.15,
+      9.0,
+      0.0
+     ],
+     [
+      4513.15,
+      4740.0,
+      0.15,
+      9.0,
+      0.0
+     ],
+     [
+      4488.35,
+      4738.875,
+      1.35,
+      7.875,
+      0.0
+     ],
+     [
+      4489.99,
+      4746.0,
+      0.29,
+      0.48,
+      0.0
+     ],
+     [
+      4493.4,
+      4731.625,
+      3.0,
+      0.625,
+      0.0
+     ],
+     [
+      4493.7,
+      4738.2,
+      2.9,
+      0.3,
+      0.0
+     ],
+     [
+      4492.2,
+      4738.74,
+      0.8,
+      0.24,
+      0.0
+     ],
+     [
+      4495.2,
+      4738.74,
+      0.8,
+      0.24,
+      0.0
+     ],
+     [
+      4505.5,
+      4731.95,
+      1.5,
+      0.25,
+      0.0
+     ],
+     [
+      4500.0,
+      4748.025,
+      13.0,
+      1.275,
+      0.0
+     ]
+    ],
+    "circles": [
+     [
+      4492.0,
+      4734.8,
+      1.05
+     ],
+     [
+      4495.4,
+      4734.8,
+      1.05
+     ],
+     [
+      4492.0,
+      4741.6,
+      1.05
+     ],
+     [
+      4495.4,
+      4741.6,
+      1.05
+     ],
+     [
+      4492.0,
+      4744.9,
+      1.05
+     ],
+     [
+      4495.4,
+      4744.9,
+      1.05
+     ],
+     [
+      4501.2,
+      4740.0,
+      1.75
+     ],
+     [
+      4511.8,
+      4737.0,
+      0.55
+     ],
+     [
+      4511.8,
+      4743.2,
+      0.55
+     ]
+    ]
+   },
+   "colliderLabels": {
+    "boxes": [
+     "north wall",
+     "south wall",
+     "west wall",
+     "east wall",
+     "food stalls",
+     "tray return",
+     "window ledge and stools",
+     "planter trough",
+     "planter bench",
+     "planter bench",
+     "window bench",
+     "south shops"
+    ],
+    "circles": [
+     "table and chairs",
+     "table and chairs",
+     "table and chairs",
+     "table and chairs",
+     "table and chairs",
+     "table and chairs",
+     "courtyard planter and ring bench",
+     "entry planter",
+     "entry planter"
+    ]
+   },
+   "pointLightPositions": [
+    [
+     4491.0,
+     4.4,
+     4736.2,
+     "#ffd7a0"
+    ],
+    [
+     4497.0,
+     4.4,
+     4736.2,
+     "#ffd7a0"
+    ],
+    [
+     4491.0,
+     4.4,
+     4740.8,
+     "#ffd7a0"
+    ],
+    [
+     4497.0,
+     4.4,
+     4740.8,
+     "#ffd7a0"
+    ],
+    [
+     4503.0,
+     4.4,
+     4736.2,
+     "#ffd7a0"
+    ],
+    [
+     4509.0,
+     4.4,
+     4736.2,
+     "#ffd7a0"
+    ],
+    [
+     4503.0,
+     4.4,
+     4745.2,
+     "#ffd7a0"
+    ],
+    [
+     4509.0,
+     4.4,
+     4745.2,
+     "#ffd7a0"
+    ],
+    [
+     4488.6,
+     2.1,
+     4733.3,
+     "#ffd0a0"
+    ],
+    [
+     4488.6,
+     2.1,
+     4737.5,
+     "#ffd0a0"
+    ],
+    [
+     4488.6,
+     2.1,
+     4741.7,
+     "#ffd0a0"
+    ],
+    [
+     4488.6,
+     2.1,
+     4745.3,
+     "#ffd0a0"
+    ],
+    [
+     4501.2,
+     4.6,
+     4740.0,
+     "#ffe2b8"
+    ],
+    [
+     4489.7,
+     2.6,
+     4747.7,
+     "#ffd8a8"
+    ],
+    [
+     4494.9,
+     2.6,
+     4747.7,
+     "#ffd8a8"
+    ],
+    [
+     4510.8,
+     2.6,
+     4747.7,
+     "#ffd8a8"
+    ],
+    [
+     4505.8,
+     2.6,
+     4747.7,
+     "#ffd8a8"
+    ],
+    [
+     4505.8,
+     2.4,
+     4747.3,
+     "#fff0dc"
+    ],
+    [
+     4512.7,
+     3.0,
+     4740.0,
+     "#7dffa0"
+    ]
+   ],
+   "pointLightLabels": [
+    "string lights",
+    "string lights",
+    "string lights",
+    "string lights",
+    "string lights",
+    "string lights",
+    "string lights",
+    "string lights",
+    "food stall",
+    "food stall",
+    "food stall",
+    "food stall",
+    "courtyard",
+    "display window",
+    "display window",
+    "display window",
+    "display window",
+    "jacket window",
+    "exit sign"
+   ],
+   "walkMeshes": [
+    "uptown_floor"
+   ],
+   "walkCheck": {
+    "radii": [
+     0.32,
+     0.24
+    ],
+    "fail": [],
+    "spawnToExit": 2.62,
+    "exitRadius": 1.7,
+    "nearestMapFeature_m": 5050.8,
+    "byRadius": {
+     "0.32": {
+      "walkArea": 265.45,
+      "reachableArea": 265.45,
+      "pathFromSpawn": {
+       "uptown_food": 19.25,
+       "uptown_window": 21.0,
+       "uptown_bench16": 13.4,
+       "uptown_jacket16": 8.2,
+       "uptown_exit": 3.7
+      }
+     },
+     "0.24": {
+      "walkArea": 281.48,
+      "reachableArea": 281.48,
+      "pathFromSpawn": {
+       "uptown_food": 19.05,
+       "uptown_window": 21.0,
+       "uptown_bench16": 13.4,
+       "uptown_jacket16": 8.2,
+       "uptown_exit": 3.7
+      }
+     }
+    },
+    "clearance": {
+     "uptown_food": 0.843,
+     "uptown_window": 1.2,
+     "uptown_bench16": 0.7,
+     "uptown_jacket16": 1.15,
+     "uptown_exit": 1.1
+    }
+   },
+   "storyNodes": {
+    "uptown_jacket_window": {
+     "storyHook": "uptown_jacket16",
+     "note": "OUTERWEAR display window with the brown jacket (broad shoulder, cloudy-morning lining); always visible"
+    }
+   },
+   "rainWindow": {
+    "note": "The lit bus shelter in the rain-window picture repeats every 6.9 m along the north glass so it sits right behind uptown_window and uptown_bench16 (\"The bus stop is a small square of light below\").",
+    "glassZ": 4731.22,
+    "minX": 4488.0,
+    "maxX": 4509.0
+   }
+  },
+  "village": {
+   "file": "village_interior_v1.glb",
+   "roomKey": "village",
+   "map": "village",
+   "storyDays": [
+    9
+   ],
+   "zone": {
+    "id": "village",
+    "name": "Value Village",
+    "music": "alley",
+    "minX": 4488.8,
+    "maxX": 4511.2,
+    "minZ": 4791.8,
+    "maxZ": 4808.2
+   },
+   "origin": [
+    4500.0,
+    0.0,
+    4800.0
+   ],
+   "size": {
+    "width": 22,
+    "depth": 16,
+    "ceiling": 4.2
+   },
+   "bounds": {
+    "minX": 4489.0,
+    "maxX": 4511.0,
+    "minZ": 4792.0,
+    "maxZ": 4808.0
+   },
+   "floorPolygon": [
+    [
+     4489.0,
+     4792.0
+    ],
+    [
+     4511.0,
+     4792.0
+    ],
+    [
+     4511.0,
+     4808.0
+    ],
+    [
+     4489.0,
+     4808.0
+    ]
+   ],
+   "floorY": 0.0,
+   "spawn": {
+    "map": "village",
+    "x": 4508.4,
+    "y": 4801.8,
+    "facing": "left"
+   },
+   "legacySpawn": [
+    -66,
+    44
+   ],
+   "spots": [
+    {
+     "id": "village_clerk",
+     "x": 4504.4,
+     "z": 4795.0,
+     "radius": 1.6,
+     "anchor": [
+      4504.4,
+      0.0,
+      4795.0
+     ],
+     "prop": "clerk stepping out from the west end of the checkout counter",
+     "legacy": [
+      -68.0,
+      42.0
+     ],
+     "rest": "label: \"Clerk\", who: \"clerk\", script: \"village_clerk\""
+    },
+    {
+     "id": "village_rack",
+     "x": 4498.0,
+     "z": 4799.9,
+     "radius": 1.7,
+     "anchor": [
+      4498.0,
+      1.2,
+      4801.08
+     ],
+     "prop": "aisle three: the long rack of greys and soft neutrals under the AISLE 3 blade",
+     "legacy": [
+      -73.0,
+      43.0
+     ],
+     "rest": "label: \"Long rack\", days: [9]"
+    },
+    {
+     "id": "village_tag",
+     "x": 4491.6,
+     "z": 4799.9,
+     "radius": 1.5,
+     "anchor": [
+      4490.4,
+      1.45,
+      4799.8
+     ],
+     "prop": "end of the long rack: the soft grey wool cardigan with a mended cuff and a $12 tag, on a face-out arm above the folded knits (node village_cardigan)",
+     "legacy": [
+      -74.0,
+      47.0
+     ],
+     "rest": "label: \"Wool cardigan\", days: [9]"
+    },
+    {
+     "id": "village_exit",
+     "x": 4510.1,
+     "z": 4800.0,
+     "radius": 1.6,
+     "anchor": [
+      4511.0,
+      1.4,
+      4800.0
+     ],
+     "prop": "glass front doors, fogged windows either side",
+     "legacy": [
+      -59.6,
+      42.0
+     ],
+     "rest": "label: \"Front doors\""
+    }
+   ],
+   "colliders": {
+    "boxes": [
+     [
+      4500.0,
+      4791.85,
+      11.3,
+      0.15,
+      0.0
+     ],
+     [
+      4500.0,
+      4808.15,
+      11.3,
+      0.15,
+      0.0
+     ],
+     [
+      4488.85,
+      4800.0,
+      0.15,
+      8.0,
+      0.0
+     ],
+     [
+      4511.15,
+      4800.0,
+      0.15,
+      8.0,
+      0.0
+     ],
+     [
+      4497.1,
+      4795.4,
+      5.5,
+      0.32,
+      0.0
+     ],
+     [
+      4497.1,
+      4798.4,
+      5.5,
+      0.32,
+      0.0
+     ],
+     [
+      4497.0,
+      4801.4,
+      6.4,
+      0.32,
+      0.0
+     ],
+     [
+      4497.1,
+      4804.4,
+      5.5,
+      0.32,
+      0.0
+     ],
+     [
+      4497.0,
+      4792.29,
+      7.05,
+      0.29,
+      0.0
+     ],
+     [
+      4489.31,
+      4800.0,
+      0.31,
+      6.6,
+      0.0
+     ],
+     [
+      4490.035,
+      4799.8,
+      0.415,
+      0.82,
+      0.0
+     ],
+     [
+      4497.25,
+      4807.71,
+      7.3,
+      0.29,
+      0.0
+     ],
+     [
+      4494.8,
+      4807.1,
+      2.6,
+      0.32,
+      0.0
+     ],
+     [
+      4507.1,
+      4793.04,
+      2.2,
+      1.04,
+      0.0
+     ],
+     [
+      4508.475,
+      4806.45,
+      2.525,
+      1.55,
+      0.0
+     ],
+     [
+      4505.6,
+      4797.9,
+      1.05,
+      0.55,
+      0.0
+     ],
+     [
+      4510.2,
+      4797.4,
+      0.3,
+      0.25,
+      0.0
+     ],
+     [
+      4503.9,
+      4806.5,
+      0.47,
+      0.45,
+      0.0
+     ],
+     [
+      4505.5,
+      4801.4,
+      0.95,
+      0.45,
+      0.0
+     ]
+    ],
+    "circles": [
+     [
+      4505.6,
+      4803.6,
+      0.4
+     ],
+     [
+      4503.1,
+      4806.9,
+      0.2
+     ]
+    ]
+   },
+   "colliderLabels": {
+    "boxes": [
+     "north wall",
+     "south wall",
+     "west wall",
+     "east wall",
+     "rack aisle 1/2",
+     "rack aisle 2/3",
+     "the long rack (aisle 3)",
+     "rack aisle 4/5",
+     "housewares shelving",
+     "vintage coat rail",
+     "end-cap knits shelf",
+     "books and records shelving",
+     "record bins",
+     "checkout counter",
+     "fitting rooms",
+     "bric-a-brac table",
+     "basket stack",
+     "armchair",
+     "display table"
+    ],
+    "circles": [
+     "dress form",
+     "floor lamp"
+    ]
+   },
+   "pointLightPositions": [
+    [
+     4491.5,
+     3.9,
+     4795.5,
+     "#fff4e6"
+    ],
+    [
+     4491.5,
+     3.9,
+     4801.5,
+     "#fff4e6"
+    ],
+    [
+     4491.5,
+     3.9,
+     4806.0,
+     "#fff4e6"
+    ],
+    [
+     4498.5,
+     3.9,
+     4795.5,
+     "#fff4e6"
+    ],
+    [
+     4498.5,
+     3.9,
+     4801.5,
+     "#fff4e6"
+    ],
+    [
+     4498.5,
+     3.9,
+     4806.0,
+     "#fff4e6"
+    ],
+    [
+     4505.5,
+     3.9,
+     4795.5,
+     "#fff4e6"
+    ],
+    [
+     4505.5,
+     3.9,
+     4801.5,
+     "#fff4e6"
+    ],
+    [
+     4505.5,
+     3.9,
+     4806.0,
+     "#fff4e6"
+    ],
+    [
+     4505.6,
+     2.5,
+     4793.5,
+     "#ffe0bc"
+    ],
+    [
+     4507.2,
+     2.5,
+     4793.5,
+     "#ffe0bc"
+    ],
+    [
+     4503.1,
+     1.5,
+     4806.9,
+     "#ffd6a0"
+    ]
+   ],
+   "pointLightLabels": [
+    "fluorescent tubes",
+    "fluorescent tubes",
+    "fluorescent tubes",
+    "fluorescent tubes",
+    "fluorescent tubes",
+    "fluorescent tubes",
+    "fluorescent tubes",
+    "fluorescent tubes",
+    "fluorescent tubes",
+    "checkout pendant",
+    "checkout pendant",
+    "floor lamp"
+   ],
+   "walkMeshes": [
+    "village_floor"
+   ],
+   "walkCheck": {
+    "radii": [
+     0.32,
+     0.24
+    ],
+    "fail": [],
+    "spawnToExit": 2.48,
+    "exitRadius": 1.6,
+    "nearestMapFeature_m": 5095.4,
+    "byRadius": {
+     "0.32": {
+      "walkArea": 197.01,
+      "reachableArea": 197.01,
+      "pathFromSpawn": {
+       "village_rack": 12.3,
+       "village_tag": 18.7,
+       "village_clerk": 10.8,
+       "village_exit": 3.5
+      }
+     },
+     "0.24": {
+      "walkArea": 211.24,
+      "reachableArea": 211.24,
+      "pathFromSpawn": {
+       "village_rack": 12.3,
+       "village_tag": 18.7,
+       "village_clerk": 10.8,
+       "village_exit": 3.5
+      }
+     }
+    },
+    "clearance": {
+     "village_rack": 1.18,
+     "village_tag": 1.15,
+     "village_clerk": 1.047,
+     "village_exit": 0.9
+    }
+   },
+   "storyNodes": {
+    "village_cardigan": {
+     "storyHook": "village_tag",
+     "hideWhenOutfit": "wool",
+     "note": "the soft grey wool cardigan with the mended cuff and $12 tag at the end of the long rack; hide it once save.outfits includes \"wool\""
+    }
+   },
+   "aisles": {
+    "note": "AISLE 1 to AISLE 5 blades hang over the aisles; the long rack of greys is aisle three, matching the clerk (\"probably in aisle three\")."
+   }
+  }
+ },
+ "materialHooks": {
+  "alwaysOn": [
+   "ib_sign",
+   "ia_glow_warm",
+   "ia_glow_strip"
+  ],
+  "daylightWindow": [
+   "ib_window_rain"
+  ]
+ },
+ "cityTs": {
+  "ROOMS": {
+   "mayfair": "  mayfair: { map: \"mayfair\", x: 4512.6, y: 4682.6, facing: \"left\" },",
+   "uptown": "  uptown: { map: \"uptown\", x: 4510.0, y: 4741.8, facing: \"left\" },",
+   "village": "  village: { map: \"village\", x: 4508.4, y: 4801.8, facing: \"left\" },"
+  },
+  "SPOTS": [
+   "  { id: \"mayfair_coats\", x: 4493.8, z: 4675.25, radius: 1.8, label: \"Coat window\" },",
+   "  { id: \"mayfair_pretzel\", x: 4504.0, z: 4679.4, radius: 1.7, label: \"Pretzel stand\" },",
+   "  { id: \"mayfair_canopy14\", x: 4512.3, z: 4674.5, radius: 1.6, label: \"Rain shelter\", days: [14] },",
+   "  { id: \"mayfair_exit\", x: 4510.35, z: 4680.0, radius: 1.7, label: \"Mall doors\" },",
+   "  { id: \"uptown_food\", x: 4493.7, z: 4739.45, radius: 1.8, label: \"Food court\" },",
+   "  { id: \"uptown_window\", x: 4498.6, z: 4732.2, radius: 1.8, label: \"Rainy window\" },",
+   "  { id: \"uptown_jacket16\", x: 4505.6, z: 4745.6, radius: 1.5, label: \"Jacket window\", days: [16] },",
+   "  { id: \"uptown_bench16\", x: 4505.5, z: 4732.9, radius: 1.6, label: \"Mall bench\", days: [16] },",
+   "  { id: \"uptown_exit\", x: 4511.9, z: 4740.0, radius: 1.7, label: \"Mall doors\" },",
+   "  { id: \"village_clerk\", x: 4504.4, z: 4795.0, radius: 1.6, label: \"Clerk\", who: \"clerk\", script: \"village_clerk\" },",
+   "  { id: \"village_rack\", x: 4498.0, z: 4799.9, radius: 1.7, label: \"Long rack\", days: [9] },",
+   "  { id: \"village_tag\", x: 4491.6, z: 4799.9, radius: 1.5, label: \"Wool cardigan\", days: [9] },",
+   "  { id: \"village_exit\", x: 4510.1, z: 4800.0, radius: 1.6, label: \"Front doors\" },"
+  ],
+  "ZONES": [
+   "  { id: \"mayfair\", name: \"Mayfair Mall\", music: \"school\", minX: 4484.8, maxX: 4515.2, minZ: 4671.8, maxZ: 4688.2 },",
+   "  { id: \"uptown\", name: \"Uptown Mall\", music: \"school\", minX: 4486.8, maxX: 4513.2, minZ: 4730.8, maxZ: 4749.2 },",
+   "  { id: \"village\", name: \"Value Village\", music: \"alley\", minX: 4488.8, maxX: 4511.2, minZ: 4791.8, maxZ: 4808.2 },"
+  ]
+ }
+}

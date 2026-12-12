@@ -923,6 +923,54 @@ export function boot(root: HTMLElement): void {
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
+    if (shotParam === "mayfair") {
+      syncActiveBatchARoom("mayfair")
+      px = ROOMS.mayfair.x
+      py = 0
+      pz = ROOMS.mayfair.y
+      yaw = yawFromFacing(ROOMS.mayfair.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "uptown_mall") {
+      syncActiveBatchARoom("uptown")
+      px = ROOMS.uptown.x
+      py = 0
+      pz = ROOMS.uptown.y
+      yaw = yawFromFacing(ROOMS.uptown.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "village") {
+      syncActiveBatchARoom("village")
+      px = ROOMS.village.x
+      py = 0
+      pz = ROOMS.village.y
+      yaw = yawFromFacing(ROOMS.village.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
     if (shotParam === "pace") {
       syncActiveBatchARoom("pace")
       px = ROOMS.pace.x
@@ -1201,33 +1249,43 @@ export function boot(root: HTMLElement): void {
   }
 
   function syncActiveBatchARoom(mapName: string): void {
-    const rooms = worldAssets.getInteriorsARooms()
-    if (!rooms.length) {
-      if (mapName === "pace" || mapName === "claremont" || mapName === "ballet") {
-        void worldAssets.whenInteriorsAReady().then((loadedRooms) => {
-          if (loadedRooms.length && save?.pos?.map === mapName) {
-            syncActiveBatchARoom(mapName)
-          }
-        })
-      }
+    const roomsA = worldAssets.getInteriorsARooms()
+    const roomsB = worldAssets.getInteriorsBRooms()
+    const isB = mapName === "mayfair" || mapName === "uptown" || mapName === "village"
+    const isA = mapName === "pace" || mapName === "claremont" || mapName === "ballet"
+    if (isA && !roomsA.length) {
+      void worldAssets.whenInteriorsAReady().then((loaded) => {
+        if (loaded.length && save?.pos?.map === mapName) syncActiveBatchARoom(mapName)
+      })
       return
     }
-    const targetRoom = rooms.find((r) => r.map === mapName) ?? null
+    if (isB && !roomsB.length) {
+      void worldAssets.whenInteriorsBReady().then((loaded) => {
+        if (loaded.length && save?.pos?.map === mapName) syncActiveBatchARoom(mapName)
+      })
+      return
+    }
+    const targetA = roomsA.find((r) => r.map === mapName) ?? null
+    const targetB = roomsB.find((r) => r.map === mapName) ?? null
+    const targetRoom = targetA ?? targetB
     const prevRoom = worldAssets.victoriaWorld.getActiveRoom()
+    for (const r of roomsA) r.group.visible = r === targetA
+    for (const r of roomsB) r.group.visible = r === targetB
     if (targetRoom) {
-      for (const r of rooms) r.group.visible = r === targetRoom
       worldAssets.victoriaWorld.setActiveRoom(targetRoom)
       scenery.group.visible = false
       worldAssets.getStreetProps()?.setHidden(true)
       worldAssets.getStreetProps()?.setOverrideLampPoints(targetRoom.lampPoints)
-      targetRoom.setActiveDay(save?.activeDay ?? null)
+      if (targetA) targetA.setActiveDay(save?.activeDay ?? null)
+      if (targetB && save) {
+        targetB.applyStory({ activeDay: save.activeDay ?? null, flags: save.flags, outfits: save.outfits })
+      }
       const fadeEl = root.querySelector<HTMLElement>(".fade")
       if (fadeEl) fadeEl.classList.add("on")
       void targetRoom.ensureLoaded().finally(() => {
         if (fadeEl) fadeEl.classList.remove("on")
       })
     } else if (prevRoom) {
-      for (const r of rooms) r.group.visible = false
       worldAssets.victoriaWorld.setActiveRoom(null)
       if (!worldAssets.victoriaWorld.isInHomeInterior()) {
         scenery.group.visible = true
@@ -1550,6 +1608,54 @@ export function boot(root: HTMLElement): void {
       hero.group.rotation.y = yaw
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 4.6, py + 2.35, pz + Math.cos(behind) * 4.6)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "mayfair") {
+      syncActiveBatchARoom("mayfair")
+      px = ROOMS.mayfair.x
+      py = 0
+      pz = ROOMS.mayfair.y
+      yaw = yawFromFacing(ROOMS.mayfair.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "uptown_mall") {
+      syncActiveBatchARoom("uptown")
+      px = ROOMS.uptown.x
+      py = 0
+      pz = ROOMS.uptown.y
+      yaw = yawFromFacing(ROOMS.uptown.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "village") {
+      syncActiveBatchARoom("village")
+      px = ROOMS.village.x
+      py = 0
+      pz = ROOMS.village.y
+      yaw = yawFromFacing(ROOMS.village.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
@@ -2552,16 +2658,32 @@ export function boot(root: HTMLElement): void {
             ? "school"
             : [4, 12, 13].includes(day)
               ? "ballet"
-              : null
+              : [5, 14].includes(day)
+                ? "mayfair"
+                : day === 16
+                  ? "uptown"
+                  : day === 9
+                    ? "village"
+                    : null
       const busDest = currentDest(save) ?? inferredDest
       if (busDest === "school" || busDest === "pace" || busDest === "ballet") {
         const roomMap = busDest === "school" ? "claremont" : busDest
         void worldAssets.getInteriorsARooms().find((r) => r.map === roomMap)?.ensureLoaded()
+      } else if (busDest === "mayfair" || busDest === "uptown" || busDest === "village") {
+        void worldAssets.getInteriorsBRooms().find((r) => r.map === busDest)?.ensureLoaded()
       }
       const started = worldAssets.boardBusRide((arrivedLeg) => {
         ridingBus = null
         if (!save) return
-        if (arrivedLeg === "north" && (busDest === "school" || busDest === "pace" || busDest === "ballet")) {
+        if (
+          arrivedLeg === "north" &&
+          (busDest === "school" ||
+            busDest === "pace" ||
+            busDest === "ballet" ||
+            busDest === "mayfair" ||
+            busDest === "uptown" ||
+            busDest === "village")
+        ) {
           place(ROOMS[busDest])
           persist()
           sync()
@@ -3007,6 +3129,13 @@ export function boot(root: HTMLElement): void {
       if (activeBatchARoom) {
         activeBatchARoom.setActiveDay(save.activeDay ?? null)
         activeBatchARoom.update(now * 0.001, save.activeDay ?? null, save.flags, 1 - Math.max(nightW, duskW * 0.65))
+      }
+      const activeBatchBRoom = worldAssets
+        .getInteriorsBRooms()
+        .find((r) => r === worldAssets.victoriaWorld.getActiveRoom())
+      if (activeBatchBRoom) {
+        activeBatchBRoom.applyStory({ activeDay: save.activeDay ?? null, flags: save.flags, outfits: save.outfits })
+        activeBatchBRoom.setDaylight(0.12 + (1.0 - 0.12) * Math.max(0, Math.min(1, 1 - Math.max(nightW, duskW * 0.72))))
       }
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
       for (const hook of frameHooks) hook(dt, now)
