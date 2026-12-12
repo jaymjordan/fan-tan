@@ -3,6 +3,7 @@ import { labelTexture } from "./textures"
 import { foodCourtBlocked } from "./foodCourt"
 import type { PropColliderHash } from "./streetProps"
 import type { HomeInteriorController } from "./home"
+import { busFloorY, busInteriorBlocked, insideBusPack } from "./busPackGeometry"
 
 export type MapSpawn = {
   id: string
@@ -231,6 +232,7 @@ export class VictoriaWorld {
     if (this.activeRoom && this.activeRoom.contains(x, z)) {
       return this.activeRoom.surfaceAt(x, z)
     }
+    if (insideBusPack(x, z)) return { walkable: true, y: busFloorY(x, z, feetY) }
     // Allow walking at the Uptown bus stop & Food Court hall (north of core_bounds_xz)
     if (x >= -616 && x <= -578 && z >= -2688 && z <= -2662) {
       return { walkable: true, y: 0 }
@@ -259,6 +261,7 @@ export class VictoriaWorld {
       return this.activeRoom.blocked(x, z, radius)
     }
     if (this.buildingBlocked(x, z, radius)) return true
+    if (busInteriorBlocked(x, z, feetY, radius)) return true
     return !this.surfaceAt(x, z, feetY).walkable
   }
 

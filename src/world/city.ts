@@ -1,4 +1,6 @@
 import type { Dest, Dir, Pos } from "../content/types"
+import { busFloorY, busInteriorBlocked, spotLevelOk } from "./busPackGeometry"
+export { busFloorY, busInteriorBlocked, spotLevelOk }
 
 /** World X and Z. Save `pos.y` is world Z so older fields still travel. */
 
@@ -18,6 +20,8 @@ export type Spot = {
   days?: number[]
   requireFlag?: string
   hideFlag?: string
+  /** Optional deck gate for double-decker bus spots ("lower" | "upper"). */
+  level?: "lower" | "upper"
 }
 
 export type Zone = {
@@ -38,7 +42,7 @@ export const ROOMS = {
   comeHome: { map: "apartment", x: -22, y: 5.2, facing: "up" },
   studioIn: { map: "studio", x: -74.423, y: -58.039, facing: "down" },
   studioOut: { map: "chinatown", x: -74.818, y: -63.631, facing: "left" },
-  bus: { map: "bus", x: 13.6, y: 11.2, facing: "right" },
+  bus: { map: "bus", x: -28.403, y: -193.527, facing: "right" },
   school: { map: "claremont", x: 4508.2, y: 4560.8, facing: "left" },
   pace: { map: "pace", x: 4494.8, y: 4501.0, facing: "right" },
   harbour: { map: "harbour", x: 0, y: 54, facing: "down" },
@@ -157,11 +161,6 @@ function buildSolids(): AABB[] {
     else solids.push(...hollow(building))
   }
   solids.push(
-    // Double-decker bus perimeter at (16.5, 11.2) with front-door opening on sidewalk (-Z) side
-    wallBox(9.9, 9.94, 0.45, 2.52),
-    wallBox(22.4, 9.94, 0.65, 2.52),
-    wallBox(9.9, 12.42, 13.15, 0.45),
-    wallBox(11.9, 9.85, 11.15, 0.45),
     wallBox(-70, 4, 1.2, 4),
     wallBox(-58, 6, 3, 1.1),
     wallBox(56, 2, 1.2, 5),
@@ -235,45 +234,6 @@ export function freeSpot(x: number, z: number, radius = 0.32): { x: number; z: n
   return { x, z }
 }
 
-function hitsBox(x: number, z: number, minX: number, minZ: number, maxX: number, maxZ: number, radius: number): boolean {
-  const cx = Math.max(minX, Math.min(x, maxX))
-  const cz = Math.max(minZ, Math.min(z, maxZ))
-  const dx = x - cx
-  const dz = z - cz
-  return dx * dx + dz * dz < radius * radius
-}
-
-export function busFloorY(x: number, z: number, currentY = 0): number {
-  if (x < 9.98 || x > 23.02 || z < 9.94 || z > 12.46) return 0
-  if (x >= 13.45 && x <= 15.65 && z >= 11.62) {
-    const t = Math.max(0, Math.min(1, (x - 13.45) / (15.65 - 13.45)))
-    return 0.38 + t * (2.39 - 0.38)
-  }
-  if (currentY >= 1.8) return 2.39
-  if (x >= 18.25) return 0.76
-  return 0.38
-}
-
-export function busInteriorBlocked(x: number, z: number, y: number, radius = 0.32): boolean {
-  if (x < 9.8 || x > 23.2 || z < 9.7 || z > 12.7) return false
-  if (y < 1.6) {
-    // Lower deck: driver's cab, stairwell partition wall, and seat rows
-    if (hitsBox(x, z, 10.1, 11.45, 11.6, 12.45, radius)) return true
-    if (hitsBox(x, z, 13.45, 11.52, 15.85, 11.62, radius)) return true
-    if (hitsBox(x, z, 12.2, 9.98, 22.4, 10.55, radius)) return true
-    if (hitsBox(x, z, 16.2, 11.82, 22.4, 12.42, radius)) return true
-    return false
-  }
-  // Upper deck: close front door void, stairwell hole side/front railing, and upper seat rows
-  if (hitsBox(x, z, 10.3, 9.85, 11.95, 10.32, radius)) return true
-  if (hitsBox(x, z, 13.4, 11.52, 15.65, 11.62, radius)) return true
-  if (hitsBox(x, z, 13.35, 11.52, 13.5, 12.42, radius)) return true
-  if (hitsBox(x, z, 10.6, 9.98, 22.4, 10.48, radius)) return true
-  if (hitsBox(x, z, 10.6, 11.82, 13.35, 12.42, radius)) return true
-  if (hitsBox(x, z, 16.4, 11.82, 22.4, 12.42, radius)) return true
-  return false
-}
-
 export function slide(x: number, z: number, dx: number, dz: number, radius = 0.32, y = 0): { x: number; z: number } {
   let nx = x
   let nz = z
@@ -301,15 +261,15 @@ export const SPOTS: Spot[] = [
   { id: "chin_lamp", x: -77.39, z: -62.514, radius: 1.6, label: "Flickering lamp" },
   { id: "chin_studio", x: -74.783, z: -62.281, radius: 1, label: "Voice studio", step: true },
   { id: "chin_starbucks", x: 31, z: 18.6, radius: 1.6, label: "Counter" },
-  { id: "chin_bus", x: 10.8, z: 9.1, radius: 1.8, label: "Bus stop" },
-  { id: "bus_routes", x: 13.0, z: 9.1, radius: 1.6, label: "Route board", script: "bus_routes" },
+  { id: "chin_bus", x: -29.04, z: -195.602, radius: 1.8, label: "Bus stop" },
+  { id: "bus_routes", x: -26.966, z: -196.289, radius: 1.6, label: "Route board", script: "bus_routes" },
   { id: "studio_okada", x: -72.583, z: -56.486, radius: 1.6, label: "Ms. Okada", who: "okada" },
   { id: "studio_piano", x: -72.266, z: -57.906, radius: 1.5, label: "Piano" },
   { id: "studio_water", x: -71.114, z: -59.375, radius: 1.3, label: "Water" },
   { id: "studio_exit", x: -74.719, z: -59.782, radius: 0.85, label: "To the alley", step: true },
-  { id: "bus_driver", x: 11.0, z: 11.6, radius: 1.8, label: "Driver", who: "driver" },
-  { id: "bus_cord", x: 15.8, z: 11.2, radius: 1.5, label: "Stop cord" },
-  { id: "bus_window", x: 18.2, z: 11.5, radius: 1.5, label: "Window" },
+  { id: "bus_driver", x: -28.654, z: -192.346, radius: 1.8, label: "Driver", who: "driver", level: "lower" },
+  { id: "bus_cord", x: -22.342, z: -193.41, radius: 1.5, label: "Stop cord" },
+  { id: "bus_window", x: -28.287, z: -193.162, radius: 1.5, label: "Window", level: "upper" },
   { id: "school_jules", x: 4501.8, z: 4562.4, radius: 1.6, label: "Jules", who: "jules" },
   { id: "school_alvarez", x: 4500.4, z: 4554.6, radius: 1.6, label: "Mr. Alvarez", who: "alvarez" },
   { id: "school_cart", x: 4498.1, z: 4553.65, radius: 1.6, label: "History cart" },
@@ -359,7 +319,7 @@ export const SPOTS: Spot[] = [
 export const ZONES: Zone[] = [
   { id: "apartment", name: "555 Chatham · Home", music: "home", minX: -27.5, maxX: -16.2, minZ: 0.6, maxZ: 8.2 },
   { id: "studio", name: "Voice Studio", music: "home", minX: -77.572, maxX: -69.891, minZ: -60.832, maxZ: -52.511 },
-  { id: "bus", name: "The bus", music: "bus", minX: 10.0, maxX: 23.0, minZ: 9.8, maxZ: 12.6 },
+  { id: "bus", name: "The bus", music: "bus", minX: -29.74, maxX: -18.14, minZ: -194.9, maxZ: -191.75 },
   { id: "claremont", name: "Claremont Secondary", music: "school", minX: 4488.8, maxX: 4511.2, minZ: 4551.8, maxZ: 4568.2 },
   { id: "pace", name: "PACE rehearsal room", music: "rehearsal", minX: 4491.8, maxX: 4508.2, minZ: 4493.8, maxZ: 4506.2 },
   { id: "ballet", name: "Victoria Academy of Ballet", music: "rehearsal", minX: 4491.8, maxX: 4508.2, minZ: 4614.3, maxZ: 4625.7 },

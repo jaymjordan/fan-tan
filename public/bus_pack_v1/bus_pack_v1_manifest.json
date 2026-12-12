@@ -1,0 +1,729 @@
+{
+ "version": "bus_pack_v1",
+ "generated": "2026-12-12",
+ "attribution": "© OpenStreetMap contributors. Kerb line, Chatham Street (OSM way w494031633) and footprints from OpenStreetMap, available under the Open Database Licence (ODbL) 1.0, https://www.openstreetmap.org/copyright. Models and textures are procedural. No logos, trademarks, operator or manufacturer names; generic civic lettering only (BUS STOP, ROUTE BOARD, DOWNTOWN, STOP, TIMES, VICTORIA, street and place names).",
+ "coordinateSystem": "three.js world: metres, +X east, +Y up, -Z north. Origin at the Gate of Harmonious Interest, same frame as map_data.json, landmarks_v2 and dragon_alley_v1. Load bus_pack_v1.glb at (0,0,0), scale 1, no rotation. Sidewalk y=0, road y=-0.15.",
+ "colliderFormat": "circles [x, z, r]; boxes [x, z, halfX, halfZ, yaw] (PropColliderHash convention: local X = (cos yaw, -sin yaw), local Z = (sin yaw, cos yaw))",
+ "pointLightFormat": "[x, y, z, colourHex, label] candidate positions for the existing PointLight pool; do not create one light per entry",
+ "location": {
+  "street": "Chatham Street, north kerb, westbound kerb lane, between Government St and the 555 Chatham St block (OSM way w494031633)",
+  "whyHere": "555 Chatham St (OSM w151011176, home_chatham_101_v3) sits on the south side of Chatham; its sidewalk is only about 2 to 3.5 m deep. The north sidewalk in front of Capital Square is about 8.5 m deep (kerb z about -194.8, building face z about -203.7), so the shelter, pole and boarding ramp fit with room to walk past. There is no OSM bus_stop node on this block: the nearest mapped stops are Pandora at Government (OSM 1534836659, about 265 m away) and Douglas at Herald (about 260 m). This is a story stop on real OSM geometry, not a mapped stop.",
+  "kerbFitFromMapGlb": "north kerb sampled from victoria_downtown_merged.glb (road_surface/sidewalks edge) every 1 m: z = -0.04171 * x + -195.7579",
+  "busCentre": [
+   -23.938,
+   -193.263
+  ],
+  "busForward": [
+   -0.99913,
+   0.04168
+  ],
+  "busRight": [
+   -0.04168,
+   -0.99913
+  ],
+  "busYaw": -3.0999,
+  "heading": "westbound (front faces west, toward Store St); the front door is on the right (north, kerb) side",
+  "kerbGap_m": [
+   0.17,
+   0.308
+  ],
+  "walkFromHome": "Leave 555 Chatham by the east alley gate (home_meta spawnPoints.world_alley_gate -17.63, -172.6), walk north up the alley to Chatham St (about 6 m), cross to the north sidewalk, and the shelter is about 7 m west. Straight-line distance gate to chin_bus about 25.7 m."
+ },
+ "files": {
+  "bus_pack_v1.glb": {
+   "bytes": 798776,
+   "nodes": [
+    "bus_stop_shelter",
+    "bus_stop_pole",
+    "double_decker_bus",
+    "double_decker_bus_interior",
+    "bus_walk_lower",
+    "bus_walk_stairs",
+    "bus_walk_upper"
+   ],
+   "triangles": 9095,
+   "drawCalls": 24,
+   "embeddedTextures": 5,
+   "textureBytes": 238539,
+   "maxTextureSize": 1024
+  }
+ },
+ "nodes": {
+  "bus_stop_shelter": {
+   "triangles": 410,
+   "vertices": 820,
+   "drawCalls": 5,
+   "materials": [
+    "bp_glass_clear",
+    "bp_metal",
+    "bp_wood",
+    "bp_sign",
+    "bp_glow_warm"
+   ],
+   "file": "bus_pack_v1.glb"
+  },
+  "bus_stop_pole": {
+   "triangles": 126,
+   "vertices": 163,
+   "drawCalls": 2,
+   "materials": [
+    "bp_metal",
+    "bp_sign"
+   ],
+   "file": "bus_pack_v1.glb"
+  },
+  "double_decker_bus": {
+   "triangles": 3603,
+   "vertices": 4795,
+   "drawCalls": 7,
+   "materials": [
+    "bp_paint",
+    "bp_rubber",
+    "bp_glass",
+    "bp_metal",
+    "bp_led",
+    "bp_headlight",
+    "bp_taillight"
+   ],
+   "file": "bus_pack_v1.glb"
+  },
+  "double_decker_bus_interior": {
+   "triangles": 4940,
+   "vertices": 7483,
+   "drawCalls": 7,
+   "materials": [
+    "bp_paint",
+    "bp_glass",
+    "bp_metal",
+    "bp_fabric",
+    "bp_floor",
+    "bp_sign",
+    "bp_glow_warm"
+   ],
+   "file": "bus_pack_v1.glb"
+  },
+  "bus_walk_lower": {
+   "triangles": 8,
+   "vertices": 14,
+   "drawCalls": 1,
+   "materials": [
+    "bp_walk"
+   ],
+   "file": "bus_pack_v1.glb"
+  },
+  "bus_walk_stairs": {
+   "triangles": 2,
+   "vertices": 4,
+   "drawCalls": 1,
+   "materials": [
+    "bp_walk"
+   ],
+   "file": "bus_pack_v1.glb"
+  },
+  "bus_walk_upper": {
+   "triangles": 6,
+   "vertices": 8,
+   "drawCalls": 1,
+   "materials": [
+    "bp_walk"
+   ],
+   "file": "bus_pack_v1.glb"
+  }
+ },
+ "busLocalFrame": {
+  "note": "a = metres forward along the bus (front = +a), b = metres to the bus right (kerb side = +b). world (x,z) = busCentre + a*busForward + b*busRight. busPackGeometry.ts implements this; everything below is in this frame.",
+  "halfLength": 5.75,
+  "halfWidth": 1.275,
+  "innerHalfWidth": 1.18,
+  "innerFrontA": 5.55,
+  "innerRearA": -5.6,
+  "levels": {
+   "roadY": -0.15,
+   "lowerFloorY": 0.1,
+   "cabFloorY": 0.32,
+   "lowerCeilingY": 2.0,
+   "upperFloorY": 2.12,
+   "upperCeilingY": 3.95,
+   "roofY": 4.12,
+   "levelSplitY": 1.2,
+   "lowerCollidersWhen": "feetY < 1.6",
+   "upperCollidersWhen": "feetY >= 1.3"
+  },
+  "door": {
+   "a0": 3.95,
+   "a1": 5.25,
+   "clearWidth_m": 1.3,
+   "height_m": 1.88,
+   "side": "kerb (+b)"
+  },
+  "boardingPlate": {
+   "a0": 3.95,
+   "a1": 5.25,
+   "b0": 1.18,
+   "b1": 1.8,
+   "y": "lowerFloorY at b0 sloping to 0 (sidewalk) at b1"
+  },
+  "stairs": {
+   "a0": 0.9,
+   "a1": 3.9,
+   "b0": -1.18,
+   "b1": -0.38,
+   "steps": 11,
+   "rise_m": 0.184,
+   "run_m": 0.273,
+   "direction": "climbs forward (toward the front) along the road-side wall, entered from the landing at a 0 to 0.9 behind it"
+  },
+  "aisleLower": {
+   "b0": -0.32,
+   "b1": 0.48
+  },
+  "aisleUpper": {
+   "b0": -0.32,
+   "b1": 0.48
+  },
+  "colliders": [
+   [
+    -5.75,
+    5.75,
+    -1.275,
+    -1.18,
+    "all"
+   ],
+   [
+    -5.75,
+    3.95,
+    1.18,
+    1.275,
+    "all"
+   ],
+   [
+    5.25,
+    5.75,
+    1.18,
+    1.275,
+    "all"
+   ],
+   [
+    5.55,
+    5.75,
+    -1.275,
+    1.275,
+    "all"
+   ],
+   [
+    -5.75,
+    -5.6,
+    -1.275,
+    1.275,
+    "all"
+   ],
+   [
+    5.7,
+    6.08,
+    1.28,
+    1.59,
+    "all"
+   ],
+   [
+    5.7,
+    6.08,
+    -1.59,
+    -1.28,
+    "all"
+   ],
+   [
+    0.9,
+    3.95,
+    -0.38,
+    -0.32,
+    "all"
+   ],
+   [
+    3.95,
+    5.55,
+    -1.18,
+    -0.25,
+    "lower"
+   ],
+   [
+    2.59,
+    3.91,
+    0.62,
+    1.18,
+    "lower"
+   ],
+   [
+    -4.95,
+    2.55,
+    0.48,
+    1.18,
+    "lower"
+   ],
+   [
+    -4.95,
+    -0.1,
+    -1.18,
+    -0.48,
+    "lower"
+   ],
+   [
+    -5.6,
+    -4.95,
+    -1.18,
+    1.18,
+    "lower"
+   ],
+   [
+    3.95,
+    4.01,
+    0.86,
+    1.18,
+    "lower"
+   ],
+   [
+    5.19,
+    5.25,
+    0.86,
+    1.18,
+    "lower"
+   ],
+   [
+    3.95,
+    5.25,
+    1.18,
+    1.275,
+    "upper"
+   ],
+   [
+    0.84,
+    0.9,
+    -1.18,
+    -0.38,
+    "upper"
+   ],
+   [
+    -4.95,
+    4.1,
+    0.48,
+    1.18,
+    "upper"
+   ],
+   [
+    -4.95,
+    0.0,
+    -1.18,
+    -0.48,
+    "upper"
+   ],
+   [
+    -5.6,
+    -4.95,
+    -1.18,
+    1.18,
+    "upper"
+   ],
+   [
+    4.82,
+    5.55,
+    -1.18,
+    -0.3,
+    "upper"
+   ],
+   [
+    4.82,
+    5.55,
+    0.3,
+    1.18,
+    "upper"
+   ],
+   [
+    5.43,
+    5.55,
+    -0.3,
+    0.3,
+    "upper"
+   ],
+   [
+    3.57,
+    3.63,
+    0.47,
+    0.53,
+    "lower"
+   ],
+   [
+    1.47,
+    1.53,
+    0.47,
+    0.53,
+    "lower"
+   ],
+   [
+    -1.63,
+    -1.57,
+    0.47,
+    0.53,
+    "lower"
+   ],
+   [
+    -3.93,
+    -3.87,
+    0.47,
+    0.53,
+    "lower"
+   ],
+   [
+    -1.63,
+    -1.57,
+    -0.53,
+    -0.47,
+    "lower"
+   ],
+   [
+    -3.93,
+    -3.87,
+    -0.53,
+    -0.47,
+    "lower"
+   ],
+   [
+    4.07,
+    4.13,
+    -0.3,
+    -0.24,
+    "lower"
+   ],
+   [
+    1.97,
+    2.03,
+    0.47,
+    0.53,
+    "upper"
+   ],
+   [
+    -1.63,
+    -1.57,
+    0.47,
+    0.53,
+    "upper"
+   ],
+   [
+    -3.93,
+    -3.87,
+    0.47,
+    0.53,
+    "upper"
+   ],
+   [
+    3.92,
+    3.98,
+    -0.38,
+    -0.32,
+    "upper"
+   ],
+   [
+    -1.63,
+    -1.57,
+    -0.53,
+    -0.47,
+    "upper"
+   ]
+  ],
+  "colliderLabels": [
+   "shell left (road side) wall",
+   "shell right (kerb side) wall, behind the door",
+   "shell right wall, ahead of the door",
+   "shell front",
+   "shell rear",
+   "kerb-side mirror",
+   "road-side mirror",
+   "stair partition / upper balustrade",
+   "driver's cab",
+   "front wheel housing + luggage shelf",
+   "lower seats, kerb side",
+   "lower seats, road side",
+   "lower rear bench",
+   "folded door leaf (rear jamb)",
+   "folded door leaf (front jamb)",
+   "no door upstairs (closes the shell gap above the doorway)",
+   "stairwell rear guard",
+   "upper seats, kerb side",
+   "upper seats, road side",
+   "upper rear bench",
+   "upper front seats, road side",
+   "upper front seats, kerb side",
+   "front ledge under the panoramic window",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole",
+   "grab pole"
+  ]
+ },
+ "colliders": {
+  "circles": [
+   [
+    -22.739,
+    -195.715,
+    0.06
+   ],
+   [
+    -26.236,
+    -195.569,
+    0.06
+   ],
+   [
+    -22.797,
+    -197.114,
+    0.06
+   ],
+   [
+    -26.294,
+    -196.968,
+    0.06
+   ],
+   [
+    -24.546,
+    -197.041,
+    0.06
+   ],
+   [
+    -30.313,
+    -194.949,
+    0.06
+   ]
+  ],
+  "boxes": [
+   [
+    -24.546,
+    -197.041,
+    1.8,
+    0.03,
+    -3.0999
+   ],
+   [
+    -26.287,
+    -196.268,
+    0.062,
+    0.65,
+    -3.0999
+   ],
+   [
+    -22.779,
+    -196.689,
+    0.025,
+    0.425,
+    -3.0999
+   ],
+   [
+    -24.236,
+    -196.804,
+    1.15,
+    0.25,
+    -3.0999
+   ],
+   [
+    -23.887,
+    -192.037,
+    5.75,
+    0.047,
+    -3.0999
+   ],
+   [
+    -23.09,
+    -194.527,
+    4.85,
+    0.047,
+    -3.0999
+   ],
+   [
+    -29.484,
+    -194.26,
+    0.25,
+    0.047,
+    -3.0999
+   ],
+   [
+    -29.583,
+    -193.028,
+    0.1,
+    1.275,
+    -3.0999
+   ],
+   [
+    -18.268,
+    -193.5,
+    0.075,
+    1.275,
+    -3.0999
+   ],
+   [
+    -29.882,
+    -194.451,
+    0.19,
+    0.155,
+    -3.0999
+   ],
+   [
+    -29.763,
+    -191.584,
+    0.19,
+    0.155,
+    -3.0999
+   ]
+  ],
+  "note": "2D PropColliderHash entries: shelter posts, back glass, route board panel, end glass, bench, stop pole, and the bus shell walls and mirrors (with the 1.30 m door gap). Interior and per-deck colliders are not 2D: they live in busPackGeometry.ts (busInteriorBlocked)."
+ },
+ "walkMeshes": {
+  "nodes": [
+   "bus_walk_lower",
+   "bus_walk_stairs",
+   "bus_walk_upper"
+  ],
+  "note": "Hidden (userData.hidden). Do NOT pass them to victoriaWorld.addWalkMesh: surfaceAt raycasts from y=5 straight down and would always land on the upper deck. busFloorY (busPackGeometry.ts) is the authoritative surface inside the bus footprint and matches these meshes to the millimetre (checked by verify_bus_pack_r170.mjs with per-level raycasts from feetY + 0.9)."
+ },
+ "storyHooks": {
+  "spots": [
+   {
+    "id": "chin_bus",
+    "x": -29.04,
+    "z": -195.602,
+    "radius": 1.8,
+    "label": "Bus stop"
+   },
+   {
+    "id": "bus_routes",
+    "x": -26.966,
+    "z": -196.289,
+    "radius": 1.6,
+    "label": "Route board",
+    "script": "bus_routes"
+   },
+   {
+    "id": "bus_driver",
+    "x": -28.654,
+    "z": -192.346,
+    "radius": 1.8,
+    "label": "Driver",
+    "who": "driver",
+    "level": "lower"
+   },
+   {
+    "id": "bus_cord",
+    "x": -22.342,
+    "z": -193.41,
+    "radius": 1.5,
+    "label": "Stop cord"
+   },
+   {
+    "id": "bus_window",
+    "x": -28.287,
+    "z": -193.162,
+    "radius": 1.5,
+    "label": "Window",
+    "level": "upper"
+   }
+  ],
+  "rooms": {
+   "bus": {
+    "map": "bus",
+    "x": -28.403,
+    "y": -193.527,
+    "facing": "right",
+    "yaw": 1.6125
+   }
+  },
+  "zones": [
+   {
+    "id": "bus",
+    "name": "The bus",
+    "music": "bus",
+    "minX": -29.74,
+    "maxX": -18.14,
+    "minZ": -194.9,
+    "maxZ": -191.75
+   }
+  ],
+  "levelField": "spots with level \"upper\" only trigger when the hero feetY >= 1.2; level \"lower\" only when feetY < 1.2 (see spotLevelOk)",
+  "npc": "bus_driver stands on the raised cab floor (y = 0.32), which already matches the hard-coded 0.32 in engine.ts"
+ },
+ "excludeInstances": {
+  "props": [],
+  "details": []
+ },
+ "pointLightPositions": [
+  [
+   -24.517,
+   2.45,
+   -196.342,
+   "#ffd9a0",
+   "shelter light"
+  ],
+  [
+   -26.665,
+   1.3,
+   -196.252,
+   "#d6e8ff",
+   "route board glow"
+  ],
+  [
+   -25.936,
+   1.8,
+   -193.18,
+   "#ffe2b8",
+   "lower deck front"
+  ],
+  [
+   -21.44,
+   1.8,
+   -193.367,
+   "#ffe2b8",
+   "lower deck rear"
+  ],
+  [
+   -26.535,
+   3.75,
+   -193.155,
+   "#ffe2b8",
+   "upper deck front"
+  ],
+  [
+   -21.44,
+   3.75,
+   -193.367,
+   "#ffe2b8",
+   "upper deck rear"
+  ],
+  [
+   -30.532,
+   0.7,
+   -192.988,
+   "#fff1d8",
+   "headlight pool"
+  ]
+ ],
+ "nightMaterials": {
+  "nightLights": [
+   "bp_glow_warm",
+   "bp_headlight",
+   "bp_taillight",
+   "bp_sign",
+   "bp_led"
+  ],
+  "alwaysOn": [
+   "bp_led"
+  ],
+  "note": "bp_led (DOWNTOWN destination board) stays lit day and night; the rest follow the night ramp like lv2_glow_warm."
+ },
+ "neighbours": {
+  "chinatownRedLamp": "landmarks_v2 streetscape lamp at (-32.323, -195.171) stands 2.1 m ahead of the stop pole on the same sidewalk; left in place (it lights the boarding area at night).",
+  "plane_tree": "props tree_plane at (-18.99, -197.12) is 4.4 m east of the shelter",
+  "parked_car": "props car_hatch_teal at (-7.14, -194.05) is 11 m behind the bus in the same lane"
+ }
+}

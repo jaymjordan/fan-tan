@@ -38,11 +38,13 @@ import { createDog, createGhost, createHero, createNpc, smoothMotion } from "../
 import { AdaptivePixelRatio, loadQuality, nextQuality, storeQuality, type Quality } from "../world/quality"
 import { paintPoster, createScenery } from "../world/scenery"
 import { makeEnvironmentTexture } from "../world/textures"
+import { insideBusPack } from "../world/busPackGeometry"
 import {
   busFloorY,
   freeSpot,
   ROOMS,
   SPOTS,
+  spotLevelOk,
   spotVisible,
   yawFromFacing,
   zoneAt,
@@ -906,6 +908,21 @@ export function boot(root: HTMLElement): void {
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
+    if (shotParam === "bus_pack") {
+      px = -29.5
+      py = 0
+      pz = -197.5
+      yaw = 0.35
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.6
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.6, py + 2.35, pz + Math.cos(behind) * 4.6)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
     if (shotParam === "pace") {
       syncActiveBatchARoom("pace")
       px = ROOMS.pace.x
@@ -1518,6 +1535,21 @@ export function boot(root: HTMLElement): void {
       hero.group.rotation.y = yaw
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "bus_pack") {
+      px = -29.5
+      py = 0
+      pz = -197.5
+      yaw = 0.35
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.6
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.6, py + 2.35, pz + Math.cos(behind) * 4.6)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
@@ -2382,6 +2414,7 @@ export function boot(root: HTMLElement): void {
     let bestScore = 99
     for (const spot of SPOTS) {
       if (!spotVisible(spot, save.activeDay ?? 0, save.flags)) continue
+      if (!spotLevelOk(spot.level, py)) continue
       const dx = spot.x - px
       const dz = spot.z - pz
       const dist = Math.hypot(dx, dz)
@@ -2641,7 +2674,7 @@ export function boot(root: HTMLElement): void {
   function checkSteps(): void {
     if (!save || bubble || screen !== "play") return
     for (const spot of SPOTS) {
-      if (!spot.step || !spotVisible(spot, save.activeDay ?? 0, save.flags)) continue
+      if (!spot.step || !spotVisible(spot, save.activeDay ?? 0, save.flags) || !spotLevelOk(spot.level, py)) continue
       const near = Math.hypot(spot.x - px, spot.z - pz) < spot.radius
       if (near && !inside.has(spot.id)) {
         inside.add(spot.id)
@@ -3153,7 +3186,8 @@ export function boot(root: HTMLElement): void {
       const mark = guides.find((item) => item.id === active?.objectId) ?? guides[0]
       marker.visible = !!mark && !bubble && !shotParam
       if (mark) {
-        marker.position.set(mark.x, 2.1 + Math.sin(now / 280) * 0.15, mark.z)
+        const markBaseY = insideBusPack(mark.x, mark.z) ? (py >= 1.2 ? 3.6 : 1.72) : 2.1
+        marker.position.set(mark.x, markBaseY + Math.sin(now / 280) * 0.15, mark.z)
         ;(marker.material as THREE.MeshBasicMaterial).color.set(mark.side ? "#7dcea0" : "#f0d78a")
       }
       if (!pauseOpen) {
