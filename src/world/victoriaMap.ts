@@ -43,11 +43,17 @@ export type VictoriaMapData = {
 }
 
 type BuildingCollider = {
+  osmId: string
   minX: number
   minZ: number
   maxX: number
   maxZ: number
   ring: [number, number][]
+}
+
+export type ColliderCarve = {
+  osmIds: string[]
+  polygons: Record<string, [number, number][]>
 }
 
 const WHEEL_RADIUS = 0.499
@@ -58,18 +64,22 @@ const STOP_DWELL = 14.0
 function buildColliders(buildings: MapBuilding[]): BuildingCollider[] {
   const out: BuildingCollider[] = []
   for (const b of buildings) {
-    if ((b.min_height_m ?? 0) > 2.5 || !b.footprint || b.footprint.length < 3) continue
+    if ((b.min_height_m ?? 0) > 2.5 || !b.footprint || !b.footprint.length) continue
+    const ring = Array.isArray((b.footprint[0] as unknown[])?.[0])
+      ? (b.footprint[0] as unknown as [number, number][])
+      : b.footprint
+    if (!ring || ring.length < 3) continue
     let minX = Infinity
     let minZ = Infinity
     let maxX = -Infinity
     let maxZ = -Infinity
-    for (const [x, z] of b.footprint) {
+    for (const [x, z] of ring) {
       if (x < minX) minX = x
       if (z < minZ) minZ = z
       if (x > maxX) maxX = x
       if (z > maxZ) maxZ = z
     }
-    out.push({ minX, minZ, maxX, maxZ, ring: b.footprint })
+    out.push({ osmId: b.osm_id ?? "", minX, minZ, maxX, maxZ, ring })
   }
   return out
 }
@@ -104,6 +114,7 @@ export class VictoriaWorld {
   private extraWalkMeshes: THREE.Object3D[] = []
   waterMeshes: THREE.Object3D[] = []
   private propColliders: PropColliderHash | null = null
+  private colliderCarve: ColliderCarve | null = null
   private homeInterior: HomeInteriorController | null = null
   private inHomeInterior = false
   private raycaster = new THREE.Raycaster()
@@ -117,6 +128,10 @@ export class VictoriaWorld {
 
   setPropColliders(hash: PropColliderHash): void {
     this.propColliders = hash
+  }
+
+  setColliderCarve(carve: ColliderCarve | null): void {
+    this.colliderCarve = carve
   }
 
   setHomeInterior(ctrl: HomeInteriorController | null): void {
@@ -172,6 +187,16 @@ export class VictoriaWorld {
     const rSq = radius * radius
     for (const b of this.colliders) {
       if (x < b.minX - radius || x > b.maxX + radius || z < b.minZ - radius || z > b.maxZ + radius) continue
+      if (this.colliderCarve && this.colliderCarve.osmIds.includes(b.osmId)) {
+        let carved = false
+        for (const poly of Object.values(this.colliderCarve.polygons)) {
+          if (pointInRing(x, z, poly)) {
+            carved = true
+            break
+          }
+        }
+        if (carved) continue
+      }
       const ring = b.ring
       if (pointInRing(x, z, ring)) return true
       for (let i = 0; i < ring.length; i++) {

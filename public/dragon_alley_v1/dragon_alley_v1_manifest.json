@@ -1,0 +1,2057 @@
+{
+ "version": "dragon_alley_v1",
+ "generated": "2026-12-12",
+ "attribution": "© OpenStreetMap contributors. Footprints, the Dragon Alley footway (OSM ways w336593816, w336593817, w336593820, w1305207521) and street geometry from OpenStreetMap, available under the Open Database Licence (ODbL) 1.0, https://www.openstreetmap.org/copyright. Models and textures are procedural. No logos, trademarks or business names; only historic/story inscriptions (HART'S BLOCK 1891, DRAGON ALLEY, VOICE STUDIO).",
+ "coordinateSystem": "three.js world: metres, +X east, +Y up, -Z north (+Z south). Origin at the Gate of Harmonious Interest (LAT0=48.4293723, LON0=-123.3673384), same transverse Mercator frame as map_data.json and landmarks_v2. Load both GLBs at (0,0,0), scale 1, no rotation. Sidewalk y=0; the Dragon Alley floor is y=0.03 (3 cm above the map paving it overlaps, so no z-fighting).",
+ "colliderFormat": "circles [x, z, r]; boxes [x, z, halfX, halfZ, yaw] (PropColliderHash convention: local X = (cos yaw, -sin yaw))",
+ "pointLightFormat": "[x, y, z, colourHex] candidate positions for the existing PointLight pool; do not create one light per entry",
+ "files": {
+  "dragon_alley_v1.glb": {
+   "bytes": 4787532,
+   "nodes": [
+    "harts_block_da",
+    "fisgard_532_536",
+    "dragon_alley_walls",
+    "chin_lamp_stutter",
+    "dragon_alley_dressing",
+    "dragon_alley_corridor_floor",
+    "studio_okada_walk_floor",
+    "studio_okada_impostor"
+   ],
+   "triangles": 70469,
+   "drawCalls": 45,
+   "embeddedTextures": 13,
+   "textureBytes": 705957
+  },
+  "studio_okada_interior_v1.glb": {
+   "bytes": 501892,
+   "nodes": [
+    "studio_okada_room",
+    "studio_okada_props",
+    "studio_okada_floor"
+   ],
+   "triangles": 4050,
+   "drawCalls": 14,
+   "embeddedTextures": 4,
+   "textureBytes": 204565,
+   "lazyLoad": true
+  }
+ },
+ "nodes": {
+  "harts_block_da": {
+   "triangles": 9161,
+   "vertices": 14787,
+   "drawCalls": 9,
+   "materials": [
+    "da_brick",
+    "da_stone",
+    "da_glass",
+    "da_glass_clear",
+    "da_sign",
+    "da_paint",
+    "da_metal",
+    "da_roof",
+    "da_glow_warm"
+   ],
+   "file": "dragon_alley_v1.glb"
+  },
+  "fisgard_532_536": {
+   "triangles": 13957,
+   "vertices": 23463,
+   "drawCalls": 11,
+   "materials": [
+    "da_brick",
+    "da_stone",
+    "da_glass",
+    "da_glass_clear",
+    "da_sign",
+    "da_paint",
+    "da_wood",
+    "da_metal",
+    "da_roof",
+    "da_fabric",
+    "da_glow_warm"
+   ],
+   "file": "dragon_alley_v1.glb"
+  },
+  "dragon_alley_walls": {
+   "triangles": 24898,
+   "vertices": 41412,
+   "drawCalls": 13,
+   "materials": [
+    "da_brick",
+    "da_stone",
+    "da_stucco",
+    "da_glass",
+    "da_glass_clear",
+    "da_sign",
+    "da_paint",
+    "da_wood",
+    "da_metal",
+    "da_fabric",
+    "da_leaf",
+    "da_glow_warm",
+    "da_studio_glow"
+   ],
+   "file": "dragon_alley_v1.glb"
+  },
+  "chin_lamp_stutter": {
+   "triangles": 342,
+   "vertices": 314,
+   "drawCalls": 3,
+   "materials": [
+    "da_glass_clear",
+    "da_metal",
+    "da_stutter_lamp_glow"
+   ],
+   "file": "dragon_alley_v1.glb"
+  },
+  "dragon_alley_dressing": {
+   "triangles": 22054,
+   "vertices": 20247,
+   "drawCalls": 6,
+   "materials": [
+    "da_stone",
+    "da_sign",
+    "da_paint",
+    "da_wood",
+    "da_metal",
+    "da_leaf"
+   ],
+   "file": "dragon_alley_v1.glb"
+  },
+  "dragon_alley_corridor_floor": {
+   "triangles": 53,
+   "vertices": 55,
+   "drawCalls": 1,
+   "materials": [
+    "da_cobble"
+   ],
+   "file": "dragon_alley_v1.glb"
+  },
+  "studio_okada_walk_floor": {
+   "triangles": 2,
+   "vertices": 4,
+   "drawCalls": 1,
+   "materials": [
+    "da_cobble"
+   ],
+   "file": "dragon_alley_v1.glb"
+  },
+  "studio_okada_impostor": {
+   "triangles": 2,
+   "vertices": 4,
+   "drawCalls": 1,
+   "materials": [
+    "da_glass"
+   ],
+   "file": "dragon_alley_v1.glb"
+  },
+  "studio_okada_room": {
+   "triangles": 218,
+   "vertices": 416,
+   "drawCalls": 5,
+   "materials": [
+    "da_stucco",
+    "da_paint",
+    "da_wood",
+    "da_metal",
+    "da_fabric"
+   ],
+   "file": "studio_okada_interior_v1.glb"
+  },
+  "studio_okada_props": {
+   "triangles": 3830,
+   "vertices": 6712,
+   "drawCalls": 8,
+   "materials": [
+    "da_glass_clear",
+    "da_paint",
+    "da_wood",
+    "da_metal",
+    "da_fabric",
+    "da_leaf",
+    "da_mirror",
+    "da_studio_glow"
+   ],
+   "file": "studio_okada_interior_v1.glb"
+  },
+  "studio_okada_floor": {
+   "triangles": 2,
+   "vertices": 4,
+   "drawCalls": 1,
+   "materials": [
+    "da_oak"
+   ],
+   "file": "studio_okada_interior_v1.glb"
+  }
+ },
+ "replacesLandmarksV2Nodes": {
+  "harts_block": "Hide landmarks_v2.glb node \"harts_block\" (its 1.5 m gated recess). harts_block_da is the same 1891 facade with a 2.40 m open arch and a vaulted through-passage. Also skip manifest.landmarks.harts_block.pointLightPositions from landmarks_v2."
+ },
+ "northEntrance": {
+  "herald_st_sidewalk": [
+   -80.035,
+   -84.4
+  ],
+  "arch_centre": [
+   -80.035,
+   -83.426
+  ],
+  "archClearWidth_m": 2.4,
+  "archClearHeight_m": 3.5,
+  "address": "529-539 Herald St (Hart's Block, OSM w105829527)"
+ },
+ "southEntrance": {
+  "fisgard_st_sidewalk": [
+   -79.1,
+   -6.6
+  ],
+  "arch_centre": [
+   -79.1,
+   -7.919
+  ],
+  "archClearWidth_m": 2.4,
+  "archClearHeight_m": 3.5,
+  "address": "532-536 Fisgard St (OSM w105829525)"
+ },
+ "studioDoor": {
+  "storyHook": "chin_studio",
+  "doorCentre": [
+   -74.751,
+   -61.032
+  ],
+  "facing": "north (into the courtyard)",
+  "stepPad": [
+   -74.783,
+   -62.281
+  ],
+  "stepPadRadius": 1.0,
+  "plaque": "VOICE STUDIO",
+  "osm": "w105829537"
+ },
+ "stutterLamp": {
+  "storyHook": "chin_lamp",
+  "glow": [
+   -77.366,
+   3.05,
+   -61.584
+  ],
+  "interactPad": [
+   -77.39,
+   -62.514
+  ],
+  "interactRadius": 1.6,
+  "node": "chin_lamp_stutter",
+  "material": "da_stutter_lamp_glow",
+  "materialUserData": {
+   "stutterLamp": true
+  },
+  "note": "Only this material carries userData.stutterLamp. Drive its emissiveIntensity (and the PointLight pool entry at the same position) from game code; it is NOT in the nightLights list."
+ },
+ "corridor": {
+  "polyline": [
+   [
+    -80.035,
+    -85.2
+   ],
+   [
+    -80.035,
+    -83.426
+   ],
+   [
+    -80.035,
+    -75.0
+   ],
+   [
+    -80.035,
+    -66.802
+   ],
+   [
+    -79.6,
+    -64.2
+   ],
+   [
+    -78.866,
+    -60.4
+   ],
+   [
+    -78.725,
+    -55.0
+   ],
+   [
+    -78.6,
+    -50.6
+   ],
+   [
+    -78.473,
+    -45.0
+   ],
+   [
+    -78.4,
+    -39.4
+   ],
+   [
+    -78.149,
+    -33.0
+   ],
+   [
+    -78.055,
+    -29.6
+   ],
+   [
+    -78.7,
+    -27.0
+   ],
+   [
+    -79.1,
+    -24.944
+   ],
+   [
+    -79.1,
+    -16.4
+   ],
+   [
+    -79.1,
+    -7.919
+   ],
+   [
+    -79.1,
+    -5.6
+   ]
+  ],
+  "clearWidths_m": {
+   "hartsBlockPassage": 2.4,
+   "fisgardPassage": 2.4,
+   "archClearHeight": 3.5,
+   "narrowAlleyMin": 1.96
+  },
+  "floorNode": "dragon_alley_corridor_floor",
+  "floorY": 0.03,
+  "floorPolygon": [
+   [
+    -81.234,
+    -83.461
+   ],
+   [
+    -81.234,
+    -83.126
+   ],
+   [
+    -81.234,
+    -66.95
+   ],
+   [
+    -81.234,
+    -66.771
+   ],
+   [
+    -86.4,
+    -66.639
+   ],
+   [
+    -86.4,
+    -60.733
+   ],
+   [
+    -79.86,
+    -60.9
+   ],
+   [
+    -79.63,
+    -52.12
+   ],
+   [
+    -80.85,
+    -52.089
+   ],
+   [
+    -80.85,
+    -49.409
+   ],
+   [
+    -79.57,
+    -49.44
+   ],
+   [
+    -79.34,
+    -40.5
+   ],
+   [
+    -80.55,
+    -40.471
+   ],
+   [
+    -80.55,
+    -37.669
+   ],
+   [
+    -79.27,
+    -37.7
+   ],
+   [
+    -79.05,
+    -28.96
+   ],
+   [
+    -84.6,
+    -28.825
+   ],
+   [
+    -84.6,
+    -24.8
+   ],
+   [
+    -83.771,
+    -24.8
+   ],
+   [
+    -80.3,
+    -24.907
+   ],
+   [
+    -80.3,
+    -24.8
+   ],
+   [
+    -80.3,
+    -8.219
+   ],
+   [
+    -80.3,
+    -7.763
+   ],
+   [
+    -80.65,
+    -7.764
+   ],
+   [
+    -80.65,
+    -6.95
+   ],
+   [
+    -77.55,
+    -6.95
+   ],
+   [
+    -77.55,
+    -7.804
+   ],
+   [
+    -77.9,
+    -7.792
+   ],
+   [
+    -77.9,
+    -8.219
+   ],
+   [
+    -77.9,
+    -24.8
+   ],
+   [
+    -77.9,
+    -24.982
+   ],
+   [
+    -72.6,
+    -25.146
+   ],
+   [
+    -72.6,
+    -29.261
+   ],
+   [
+    -77.03,
+    -29.13
+   ],
+   [
+    -77.3,
+    -38.14
+   ],
+   [
+    -76.35,
+    -38.168
+   ],
+   [
+    -76.35,
+    -40.566
+   ],
+   [
+    -77.37,
+    -40.54
+   ],
+   [
+    -77.61,
+    -49.48
+   ],
+   [
+    -76.65,
+    -49.506
+   ],
+   [
+    -76.65,
+    -52.188
+   ],
+   [
+    -77.67,
+    -52.16
+   ],
+   [
+    -77.9,
+    -60.95
+   ],
+   [
+    -70.25,
+    -61.148
+   ],
+   [
+    -70.25,
+    -66.95
+   ],
+   [
+    -74.251,
+    -66.95
+   ],
+   [
+    -78.835,
+    -66.833
+   ],
+   [
+    -78.835,
+    -66.95
+   ],
+   [
+    -78.835,
+    -83.126
+   ],
+   [
+    -78.835,
+    -83.39
+   ],
+   [
+    -78.485,
+    -83.38
+   ],
+   [
+    -78.485,
+    -84.35
+   ],
+   [
+    -81.584,
+    -84.35
+   ],
+   [
+    -81.584,
+    -83.464
+   ],
+   [
+    -81.53,
+    -83.47
+   ]
+  ]
+ },
+ "storyHooks": {
+  "spots": [
+   {
+    "id": "chin_dragon",
+    "x": -80.035,
+    "z": -84.35,
+    "radius": 1.6,
+    "label": "Dragon Alley"
+   },
+   {
+    "id": "chin_lamp",
+    "x": -77.39,
+    "z": -62.514,
+    "radius": 1.6,
+    "label": "Flickering lamp"
+   },
+   {
+    "id": "chin_studio",
+    "x": -74.783,
+    "z": -62.281,
+    "radius": 1.0,
+    "label": "Voice studio",
+    "step": true
+   },
+   {
+    "id": "studio_okada",
+    "x": -72.583,
+    "z": -56.486,
+    "radius": 1.6,
+    "label": "Ms. Okada",
+    "who": "okada"
+   },
+   {
+    "id": "studio_piano",
+    "x": -72.266,
+    "z": -57.906,
+    "radius": 1.5,
+    "label": "Piano"
+   },
+   {
+    "id": "studio_water",
+    "x": -71.114,
+    "z": -59.375,
+    "radius": 1.3,
+    "label": "Water"
+   },
+   {
+    "id": "studio_exit",
+    "x": -74.719,
+    "z": -59.782,
+    "radius": 0.85,
+    "label": "To the alley",
+    "step": true
+   }
+  ],
+  "rooms": {
+   "studioIn": {
+    "map": "studio",
+    "x": -74.423,
+    "y": -58.039,
+    "facing": "down"
+   },
+   "studioOut": {
+    "map": "chinatown",
+    "x": -74.818,
+    "y": -63.631,
+    "facing": "left"
+   }
+  },
+  "zones": [
+   {
+    "id": "studio",
+    "name": "Voice Studio",
+    "music": "home",
+    "minX": -77.572,
+    "maxX": -69.891,
+    "minZ": -60.832,
+    "maxZ": -52.511
+   },
+   {
+    "id": "dragon",
+    "name": "Dragon Alley",
+    "music": "alley",
+    "minX": -86.4,
+    "maxX": -70.3,
+    "minZ": -83.426,
+    "maxZ": -7.919
+   }
+  ],
+  "note": "Replace the legacy stylised-grid values in src/world/city.ts (SPOTS chin_dragon, chin_lamp, chin_studio, studio_okada, studio_piano, studio_water, studio_exit; ROOMS.studioIn / studioOut; ZONES studio and dragon) with these real-world values. The y field in rooms is world Z (city.ts convention)."
+ },
+ "colliders": {
+  "boxes": [
+   [
+    -81.384,
+    -75.116,
+    0.15,
+    8.495,
+    0.0
+   ],
+   [
+    -78.685,
+    -75.112,
+    0.15,
+    8.429,
+    0.0
+   ],
+   [
+    -80.45,
+    -16.403,
+    0.15,
+    8.654,
+    0.0
+   ],
+   [
+    -77.75,
+    -16.46,
+    0.15,
+    8.671,
+    0.0
+   ],
+   [
+    -74.746,
+    -60.832,
+    0.65,
+    0.25,
+    0.0259
+   ],
+   [
+    -83.51,
+    -61.182,
+    2.301,
+    0.375,
+    0.0255
+   ],
+   [
+    -74.49,
+    -66.554,
+    0.9,
+    0.29,
+    -3.116
+   ],
+   [
+    -86.4,
+    -63.685,
+    2.965,
+    0.08,
+    -1.5708
+   ],
+   [
+    -70.25,
+    -64.05,
+    2.85,
+    0.08,
+    -1.5708
+   ],
+   [
+    -80.85,
+    -50.675,
+    1.245,
+    0.08,
+    -1.5708
+   ],
+   [
+    -80.55,
+    -38.925,
+    1.345,
+    0.08,
+    -1.5708
+   ],
+   [
+    -76.65,
+    -50.925,
+    1.245,
+    0.08,
+    -1.5708
+   ],
+   [
+    -76.35,
+    -39.45,
+    1.12,
+    0.08,
+    -1.5708
+   ],
+   [
+    -83.112,
+    -25.211,
+    -0.9,
+    0.29,
+    0.0309
+   ],
+   [
+    -84.6,
+    -26.91,
+    1.91,
+    0.08,
+    -1.5708
+   ],
+   [
+    -72.6,
+    -27.21,
+    2.06,
+    0.08,
+    -1.5708
+   ],
+   [
+    -73.841,
+    -60.895,
+    4.056,
+    0.16,
+    0.0259
+   ],
+   [
+    -73.622,
+    -52.458,
+    4.056,
+    0.15,
+    0.0259
+   ],
+   [
+    -77.627,
+    -56.581,
+    0.16,
+    4.375,
+    0.0259
+   ],
+   [
+    -69.837,
+    -56.782,
+    0.16,
+    4.375,
+    0.0259
+   ],
+   [
+    -70.487,
+    -57.941,
+    0.46,
+    0.75,
+    0.0259
+   ],
+   [
+    -71.396,
+    -57.892,
+    0.2,
+    0.375,
+    0.0259
+   ],
+   [
+    -72.038,
+    -60.557,
+    1.0,
+    0.225,
+    0.0259
+   ],
+   [
+    -72.988,
+    -52.804,
+    1.5,
+    0.18,
+    0.0259
+   ],
+   [
+    -76.486,
+    -53.684,
+    0.525,
+    0.5,
+    0.0259
+   ]
+  ],
+  "circles": [
+   [
+    -82.6,
+    -66.2,
+    0.39
+   ],
+   [
+    -83.5,
+    -65.9,
+    0.31
+   ],
+   [
+    -71.4,
+    -66.2,
+    0.39
+   ],
+   [
+    -72.2,
+    -61.75,
+    0.33
+   ],
+   [
+    -85.2,
+    -64.0,
+    0.75
+   ],
+   [
+    -81.4,
+    -25.55,
+    0.35
+   ],
+   [
+    -76.6,
+    -25.6,
+    0.35
+   ],
+   [
+    -74.4,
+    -28.6,
+    0.39
+   ],
+   [
+    -83.6,
+    -28.4,
+    0.31
+   ],
+   [
+    -70.677,
+    -59.887,
+    0.32
+   ],
+   [
+    -75.255,
+    -57.317,
+    0.2
+   ],
+   [
+    -77.087,
+    -54.669,
+    0.2
+   ],
+   [
+    -77.096,
+    -60.021,
+    0.28
+   ],
+   [
+    -73.585,
+    -60.442,
+    0.2
+   ]
+  ],
+  "labels": {
+   "boxes": [
+    "Hart tunnel wall west",
+    "Hart tunnel wall east",
+    "Fisgard tunnel wall west",
+    "Fisgard tunnel wall east",
+    "studio door (closed; entry is the chin_studio step pad)",
+    "courtyard trough (543 north face)",
+    "courtyard bench (Hart back wall)",
+    "courtyard west fence + gate",
+    "courtyard east fence + gate",
+    "side gap gate W1",
+    "side gap gate W2",
+    "side gap gate E1",
+    "side gap gate E2",
+    "nook bench (Fisgard back wall)",
+    "nook west fence + gate",
+    "nook east fence + gate",
+    "studio north wall (inside)",
+    "studio south wall",
+    "studio west wall",
+    "studio east wall",
+    "piano",
+    "piano bench",
+    "window seat",
+    "bookshelf",
+    "armchair"
+   ],
+   "circles": [
+    "courtyard planter",
+    "courtyard planter",
+    "courtyard planter",
+    "courtyard planter",
+    "courtyard maple planter",
+    "nook planter",
+    "nook planter",
+    "nook planter",
+    "nook planter",
+    "water table",
+    "music stand",
+    "floor lamp",
+    "fig",
+    "coat stand"
+   ]
+  }
+ },
+ "colliderCarve": {
+  "osmIds": [
+   "w105829527",
+   "w105829525",
+   "w105829537"
+  ],
+  "rule": "In VictoriaWorld.buildingBlocked(), skip a map_data.json footprint collider whose osm_id is listed here when the test point (x, z) lies inside ANY of these polygons. The tunnel walls, studio walls and the closed studio door are provided as manifest colliders instead.",
+  "polygons": {
+   "harts_block_passage": [
+    [
+     -81.234,
+     -84.326
+    ],
+    [
+     -78.835,
+     -84.326
+    ],
+    [
+     -78.835,
+     -65.902
+    ],
+    [
+     -81.234,
+     -65.902
+    ]
+   ],
+   "fisgard_passage": [
+    [
+     -80.3,
+     -25.844
+    ],
+    [
+     -77.9,
+     -25.844
+    ],
+    [
+     -77.9,
+     -7.019
+    ],
+    [
+     -80.3,
+     -7.019
+    ]
+   ],
+   "studio_okada_room": [
+    [
+     -77.572,
+     -60.638
+    ],
+    [
+     -70.102,
+     -60.832
+    ],
+    [
+     -69.891,
+     -52.705
+    ],
+    [
+     -77.361,
+     -52.511
+    ]
+   ]
+  }
+ },
+ "cull": {
+  "appliesTo": "every mesh under \"buildings_merged\" in /map/victoria_downtown_merged.glb, AFTER the landmarks_v2 cullReplacedBuildings() call.",
+  "rule": "(1) footprints: same rule as landmarks_v2 cull (|ny|>0.7: centroid inside footprintBuffered and not inside keepFootprints; |ny|<=0.7: centroid - 0.8*normalize(nx,nz) inside footprint, or centroid inside footprintShrunk and not inside keepFootprints). (2) faceBands: drop ANY triangle whose world XZ centroid is inside a faceBands[i].band polygon (the alley-facing wall, cornice and parapet faces that dragon_alley_walls re-skins).",
+  "params": {
+   "wallInset_m": 0.8,
+   "roofBuffer_m": 0.6,
+   "shrink_m": 0.05,
+   "horizontalNormalY": 0.7
+  },
+  "footprints": {
+   "w105829525": [
+    [
+     -87.65,
+     -24.68
+    ],
+    [
+     -68.9,
+     -25.26
+    ],
+    [
+     -68.36,
+     -8.1
+    ],
+    [
+     -78.9,
+     -7.76
+    ],
+    [
+     -87.36,
+     -7.78
+    ]
+   ]
+  },
+  "footprintsBuffered": {
+   "w105829525": [
+    [
+     -88.26,
+     -25.261
+    ],
+    [
+     -87.95,
+     -7.181
+    ],
+    [
+     -78.891,
+     -7.16
+    ],
+    [
+     -67.741,
+     -7.52
+    ],
+    [
+     -68.319,
+     -25.878
+    ]
+   ]
+  },
+  "footprintsShrunk": {
+   "w105829525": [
+    [
+     -87.599,
+     -24.632
+    ],
+    [
+     -87.311,
+     -7.83
+    ],
+    [
+     -78.901,
+     -7.81
+    ],
+    [
+     -68.412,
+     -8.148
+    ],
+    [
+     -68.948,
+     -25.208
+    ]
+   ]
+  },
+  "keepFootprints": [
+   {
+    "osm": "w105829516",
+    "footprint": [
+     [
+      -63.02,
+      -38.55
+     ],
+     [
+      -63.12,
+      -42.28
+     ],
+     [
+      -58.75,
+      -42.39
+     ],
+     [
+      -58.73,
+      -41.74
+     ],
+     [
+      -56.27,
+      -41.8
+     ],
+     [
+      -56.0,
+      -30.85
+     ],
+     [
+      -50.46,
+      -30.98
+     ],
+     [
+      -49.89,
+      -8.28
+     ],
+     [
+      -68.41,
+      -7.82
+     ],
+     [
+      -68.36,
+      -8.1
+     ],
+     [
+      -68.9,
+      -25.26
+     ],
+     [
+      -68.93,
+      -29.37
+     ],
+     [
+      -69.19,
+      -38.38
+     ]
+    ]
+   }
+  ],
+  "faceBands": [
+   {
+    "key": "w543_alley",
+    "osm": "w105829543",
+    "face": [
+     [
+      -79.86,
+      -60.9
+     ],
+     [
+      -79.63,
+      -52.12
+     ]
+    ],
+    "band": [
+     [
+      -80.457,
+      -60.764
+     ],
+     [
+      -80.233,
+      -52.224
+     ],
+     [
+      -78.883,
+      -52.26
+     ],
+     [
+      -79.107,
+      -60.8
+     ]
+    ]
+   },
+   {
+    "key": "w543_court",
+    "osm": "w105829543",
+    "face": [
+     [
+      -88.5,
+      -60.68
+     ],
+     [
+      -79.86,
+      -60.9
+     ]
+    ],
+    "band": [
+     [
+      -88.365,
+      -60.083
+     ],
+     [
+      -79.965,
+      -60.297
+     ],
+     [
+      -79.999,
+      -61.647
+     ],
+     [
+      -88.399,
+      -61.433
+     ]
+    ]
+   },
+   {
+    "key": "w537_alley",
+    "osm": "w105829537",
+    "face": [
+     [
+      -77.67,
+      -52.16
+     ],
+     [
+      -77.9,
+      -60.95
+     ]
+    ],
+    "band": [
+     [
+      -77.073,
+      -52.296
+     ],
+     [
+      -77.297,
+      -60.846
+     ],
+     [
+      -78.647,
+      -60.81
+     ],
+     [
+      -78.423,
+      -52.26
+     ]
+    ]
+   },
+   {
+    "key": "w537_court",
+    "osm": "w105829537",
+    "face": [
+     [
+      -77.9,
+      -60.95
+     ],
+     [
+      -69.79,
+      -61.16
+     ]
+    ],
+    "band": [
+     [
+      -77.765,
+      -60.353
+     ],
+     [
+      -69.894,
+      -60.557
+     ],
+     [
+      -69.929,
+      -61.907
+     ],
+     [
+      -77.799,
+      -61.703
+     ]
+    ]
+   },
+   {
+    "key": "w544_alley",
+    "osm": "w105829544",
+    "face": [
+     [
+      -79.57,
+      -49.44
+     ],
+     [
+      -79.34,
+      -40.5
+     ]
+    ],
+    "band": [
+     [
+      -80.167,
+      -49.305
+     ],
+     [
+      -79.943,
+      -40.605
+     ],
+     [
+      -78.593,
+      -40.639
+     ],
+     [
+      -78.817,
+      -49.339
+     ]
+    ]
+   },
+   {
+    "key": "w522_alley",
+    "osm": "w105829522",
+    "face": [
+     [
+      -77.37,
+      -40.54
+     ],
+     [
+      -77.61,
+      -49.48
+     ]
+    ],
+    "band": [
+     [
+      -76.773,
+      -40.676
+     ],
+     [
+      -77.007,
+      -49.376
+     ],
+     [
+      -78.357,
+      -49.34
+     ],
+     [
+      -78.123,
+      -40.64
+     ]
+    ]
+   },
+   {
+    "key": "w535_alley",
+    "osm": "w105829535",
+    "face": [
+     [
+      -79.27,
+      -37.7
+     ],
+     [
+      -79.05,
+      -28.96
+     ]
+    ],
+    "band": [
+     [
+      -79.867,
+      -37.565
+     ],
+     [
+      -79.653,
+      -29.065
+     ],
+     [
+      -78.303,
+      -29.099
+     ],
+     [
+      -78.517,
+      -37.599
+     ]
+    ]
+   },
+   {
+    "key": "w535_nook",
+    "osm": "w105829535",
+    "face": [
+     [
+      -79.05,
+      -28.96
+     ],
+     [
+      -87.69,
+      -28.75
+     ]
+    ],
+    "band": [
+     [
+      -79.185,
+      -29.557
+     ],
+     [
+      -87.585,
+      -29.353
+     ],
+     [
+      -87.552,
+      -28.003
+     ],
+     [
+      -79.152,
+      -28.207
+     ]
+    ]
+   },
+   {
+    "key": "w802_alley",
+    "osm": "w259854802",
+    "face": [
+     [
+      -77.03,
+      -29.13
+     ],
+     [
+      -77.3,
+      -38.14
+     ]
+    ],
+    "band": [
+     [
+      -76.434,
+      -29.268
+     ],
+     [
+      -76.697,
+      -38.038
+     ],
+     [
+      -78.046,
+      -37.998
+     ],
+     [
+      -77.783,
+      -29.227
+     ]
+    ]
+   },
+   {
+    "key": "w802_nook",
+    "osm": "w259854802",
+    "face": [
+     [
+      -68.93,
+      -29.37
+     ],
+     [
+      -77.03,
+      -29.13
+     ]
+    ],
+    "band": [
+     [
+      -69.068,
+      -29.966
+     ],
+     [
+      -76.928,
+      -29.733
+     ],
+     [
+      -76.888,
+      -28.384
+     ],
+     [
+      -69.028,
+      -28.617
+     ]
+    ]
+   }
+  ],
+  "expectedRemovedTriangles": 235
+ },
+ "excludeInstances": {
+  "props": [
+   [
+    "planter_box",
+    -77.62,
+    -34.01,
+    0.0,
+    "inside the Dragon Alley corridor"
+   ]
+  ],
+  "details": [
+   [
+    "awning_ct_crimson_s",
+    -72.32,
+    -7.97,
+    3.4,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "awning_ct_crimson_s",
+    -83.13,
+    -7.77,
+    3.4,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "awning_ct_jade_s",
+    -80.31,
+    -7.77,
+    3.4,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "awning_ct_stripe_s",
+    -69.68,
+    -8.05,
+    3.4,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "awning_ct_stripe_s",
+    -85.95,
+    -7.78,
+    3.4,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "awning_ot_forest_l",
+    -78.74,
+    -83.39,
+    3.4,
+    "inside the Dragon Alley corridor"
+   ],
+   [
+    "fire_escape_base",
+    -87.53,
+    -17.64,
+    3.5,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "fire_escape_base",
+    -80.9,
+    -66.78,
+    3.5,
+    "inside the Dragon Alley corridor"
+   ],
+   [
+    "fire_escape_base",
+    -77.16,
+    -33.64,
+    3.5,
+    "on an alley-facing wall re-skinned by dragon_alley_walls"
+   ],
+   [
+    "fire_escape_top",
+    -87.53,
+    -17.64,
+    6.625,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "fire_escape_top",
+    -80.9,
+    -66.78,
+    6.625,
+    "inside the Dragon Alley corridor"
+   ],
+   [
+    "fire_escape_top",
+    -77.16,
+    -33.64,
+    6.625,
+    "on an alley-facing wall re-skinned by dragon_alley_walls"
+   ],
+   [
+    "wall_lantern_red",
+    -71.0,
+    -8.01,
+    4.2,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "wall_lantern_red",
+    -73.63,
+    -7.93,
+    4.2,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "wall_lantern_red",
+    -81.72,
+    -7.77,
+    4.2,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "wall_lantern_red",
+    -84.54,
+    -7.78,
+    4.2,
+    "on a wall of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "roof_chimney",
+    -84.52,
+    -23.94,
+    9.86,
+    "on the roof of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "roof_chimney",
+    -71.49,
+    -8.83,
+    9.86,
+    "on the roof of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ],
+   [
+    "roof_vents",
+    -72.26,
+    -18.29,
+    9.86,
+    "on the roof of 532-536 Fisgard (rebuilt as fisgard_532_536)"
+   ]
+  ]
+ },
+ "excludeRule": "Same as landmarks_v2: skip props_v1 / building_details_v1 instances whose type matches and whose x and z match to 2 decimals; drop their colliders too. Entries are [type, x, z, y, reason].",
+ "walkMeshes": {
+  "nodes": [
+   "dragon_alley_corridor_floor",
+   "studio_okada_walk_floor"
+  ],
+  "rule": "Pass each node with userData.walkMesh to victoriaWorld.addWalkMesh(). studio_okada_walk_floor has userData.hidden: set visible=false (raycasts still hit it), so the studio is walkable before the interior GLB arrives."
+ },
+ "pointLightPositions": [
+  [
+   -73.71,
+   3.4,
+   -82.44,
+   "#ffc88a"
+  ],
+  [
+   -77.02,
+   3.6,
+   -82.54,
+   "#ffb070"
+  ],
+  [
+   -80.93,
+   2.0,
+   -79.0,
+   "#ffb070"
+  ],
+  [
+   -79.14,
+   2.0,
+   -71.5,
+   "#ffb070"
+  ],
+  [
+   -78.07,
+   2.7,
+   -83.87,
+   "#ffb070"
+  ],
+  [
+   -82.13,
+   2.7,
+   -83.91,
+   "#ffb070"
+  ],
+  [
+   -81.82,
+   2.7,
+   -66.26,
+   "#ffb070"
+  ],
+  [
+   -80.21,
+   6.55,
+   -8.35,
+   "#ff7a50"
+  ],
+  [
+   -78.01,
+   6.55,
+   -8.39,
+   "#ff7a50"
+  ],
+  [
+   -81.19,
+   2.75,
+   -7.43,
+   "#ffb070"
+  ],
+  [
+   -76.99,
+   2.75,
+   -7.5,
+   "#ffb070"
+  ],
+  [
+   -78.2,
+   2.0,
+   -21.0,
+   "#ffb070"
+  ],
+  [
+   -80.0,
+   2.0,
+   -13.5,
+   "#ffb070"
+  ],
+  [
+   -77.32,
+   2.7,
+   -25.5,
+   "#ffb070"
+  ],
+  [
+   -79.4,
+   2.4,
+   -58.6,
+   "#ffb070"
+  ],
+  [
+   -86.22,
+   2.4,
+   -61.14,
+   "#ffb070"
+  ],
+  [
+   -74.77,
+   2.9,
+   -61.83,
+   "#ffc88a"
+  ],
+  [
+   -79.03,
+   2.4,
+   -44.13,
+   "#ffb070"
+  ],
+  [
+   -77.91,
+   2.4,
+   -45.85,
+   "#ffb070"
+  ],
+  [
+   -78.81,
+   2.4,
+   -35.4,
+   "#ffb070"
+  ],
+  [
+   -81.33,
+   2.4,
+   -28.5,
+   "#ffb070"
+  ],
+  [
+   -77.68,
+   2.4,
+   -37.48,
+   "#ffb070"
+  ],
+  [
+   -73.82,
+   2.4,
+   -28.83,
+   "#ffb070"
+  ],
+  [
+   -78.77,
+   4.1,
+   -56.6,
+   "#ff8a5a"
+  ],
+  [
+   -78.47,
+   4.1,
+   -45.05,
+   "#ff8a5a"
+  ],
+  [
+   -78.16,
+   4.1,
+   -33.4,
+   "#ff8a5a"
+  ],
+  [
+   -79.0,
+   4.0,
+   -63.8,
+   "#ff8a5a"
+  ],
+  [
+   -79.0,
+   4.0,
+   -27.0,
+   "#ff8a5a"
+  ]
+ ],
+ "pointLightLabels": [
+  "Hart fairy-light arch",
+  "Hart storefront glow",
+  "Hart tunnel bulkhead 1",
+  "Hart tunnel bulkhead 2",
+  "Herald arch lamp east",
+  "Herald arch lamp west",
+  "Hart courtyard lamp",
+  "Fisgard loggia lantern",
+  "Fisgard loggia lantern",
+  "Fisgard arch lamp",
+  "Fisgard arch lamp",
+  "Fisgard tunnel bulkhead 1",
+  "Fisgard tunnel bulkhead 2",
+  "South nook lamp",
+  "door sconce w543_alley",
+  "door sconce w543_court",
+  "studio canopy light",
+  "door sconce w544_alley",
+  "door sconce w522_alley",
+  "door sconce w535_alley",
+  "door sconce w535_nook",
+  "door sconce w802_alley",
+  "door sconce w802_nook",
+  "alley lantern string",
+  "alley lantern string",
+  "alley lantern string",
+  "courtyard lantern string",
+  "nook lantern strings"
+ ],
+ "stutterLampLight": [
+  -77.366,
+  3.05,
+  -61.584,
+  "#ffc27a"
+ ],
+ "interior": {
+  "file": "studio_okada_interior_v1.glb",
+  "lazyLoad": "load when the hero is within 60 m of studioDoor.doorCentre (or right before go(ROOMS.studioIn)); when loaded hide node studio_okada_impostor",
+  "pointLightPositions": [
+   [
+    -75.22,
+    2.3,
+    -58.02,
+    "#ffd9a0"
+   ],
+   [
+    -72.76,
+    2.3,
+    -55.68,
+    "#ffd9a0"
+   ],
+   [
+    -77.09,
+    1.4,
+    -54.67,
+    "#ffc88a"
+   ]
+  ],
+  "props": [
+   "upright piano against the east wall with a pencil on the lid and a metronome (studio_piano)",
+   "tall vocal warm-up mirror on the west wall",
+   "music stand",
+   "small round table with a water jug and two glasses (studio_water)",
+   "window seat under the tall courtyard window, curtains",
+   "rug, armchair, floor lamp, bookshelf of sheet music, fiddle-leaf fig, coat stand, two pendant lights"
+  ],
+  "okadaSpot": [
+   -72.583,
+   -56.486
+  ]
+ },
+ "materials": {
+  "da_brick": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": true,
+   "role": "heritage brick, tinted per wall by vertex colour"
+  },
+  "da_stone": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": true,
+   "role": "cream stone trim, archivolts, ribs, sills, kerbs"
+  },
+  "da_stucco": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": true,
+   "role": "painted render and interior plaster"
+  },
+  "da_cobble": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": true,
+   "role": "wet dark-brick herringbone paving (walk mesh)"
+  },
+  "da_glass": {
+   "nightLights": false,
+   "nightWindows": true,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": true,
+   "role": "window glass atlas with lit interiors (follows updateCityLights)"
+  },
+  "da_glass_clear": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": true,
+   "transparent": true,
+   "textured": false,
+   "role": "clear glazing on the studio window/door and lantern panes (see-through)"
+  },
+  "da_sign": {
+   "nightLights": true,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": true,
+   "role": "plaques (HART'S BLOCK 1891, DRAGON ALLEY, VOICE STUDIO: never lit) and red paper lantern skins (glow at night)"
+  },
+  "da_paint": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": false,
+   "role": "painted timber, frames, terracotta, small props; vertex colour"
+  },
+  "da_wood": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": true,
+   "role": "dark stained wood: doors, benches, piano"
+  },
+  "da_metal": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": false,
+   "role": "wrought iron, pipes, conduit, brackets, grates"
+  },
+  "da_roof": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": false,
+   "role": "roof membrane"
+  },
+  "da_fabric": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": true,
+   "transparent": false,
+   "textured": false,
+   "role": "blank awnings, canopy, curtains, rug, upholstery; double-sided on purpose"
+  },
+  "da_leaf": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": false,
+   "role": "winter-hardy greenery; vertex colour"
+  },
+  "da_oak": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": true,
+   "role": "warm oak studio floor"
+  },
+  "da_mirror": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": false,
+   "role": "vocal warm-up mirror"
+  },
+  "da_glow_warm": {
+   "nightLights": true,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": false,
+   "role": "amber lamp globes, sconces, fairy lights, bulkheads"
+  },
+  "da_stutter_lamp_glow": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": true,
+   "alwaysOn": false,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": false,
+   "role": "the stuttering lamp globe only; drive emissiveIntensity from game code (Day 1 / Day 8 flicker)"
+  },
+  "da_studio_glow": {
+   "nightLights": false,
+   "nightWindows": false,
+   "stutterLamp": false,
+   "alwaysOn": true,
+   "doubleSided": false,
+   "transparent": false,
+   "textured": false,
+   "role": "studio transom and lamp shades: lit day and night (lessons happen by day)"
+  }
+ },
+ "nightLights": [
+  "da_sign",
+  "da_glow_warm"
+ ],
+ "nightWindows": [
+  "da_glass"
+ ],
+ "alwaysOn": [
+  "da_studio_glow"
+ ]
+}

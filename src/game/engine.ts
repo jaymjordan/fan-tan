@@ -689,6 +689,30 @@ export function boot(root: HTMLElement): void {
         startRainWatch()
         return
       }
+      if (shotParam === "dragon_alley") {
+        px = -80.035
+        py = 0
+        pz = -88.0
+        yaw = 0
+        cameraYaw = 0
+        camDist = 4.8
+        dogX = -79.2
+        dogZ = -88.2
+        dogYaw = 0
+        return
+      }
+      if (shotParam === "dragon_courtyard") {
+        px = -76.0
+        py = 0
+        pz = -64.5
+        yaw = 0
+        cameraYaw = 0
+        camDist = 4.8
+        dogX = -75.2
+        dogZ = -64.7
+        dogYaw = 0
+        return
+      }
       if (shotParam === "herald") {
         px = 10
         py = 0
@@ -761,7 +785,37 @@ export function boot(root: HTMLElement): void {
         dogYaw = Math.PI / 2
         return
       }
-      if (shotParam === "herald") {
+      if (shotParam === "dragon_alley") {
+      px = -80.035
+      py = 0
+      pz = -88.0
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 4.8
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "dragon_courtyard") {
+      px = -76.0
+      py = 0
+      pz = -64.5
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 4.8
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "herald") {
       px = 10
       py = 0
       pz = -96
@@ -1080,9 +1134,19 @@ export function boot(root: HTMLElement): void {
     save.dog = { x: dogX, y: dogZ, facing: "down" }
   }
 
+  let initialShotApplied = false
   function place(pos: Pos): void {
     walkX = 0
     walkZ = 0
+    if (pos.map === "studio") {
+      void worldAssets.getDragonAlley()?.ensureStudioLoaded(() => {
+        lastClockApplied = Number.NaN
+        applyClock()
+      })
+    }
+    const runShot = !!shotParam && !initialShotApplied
+    if (shotParam) initialShotApplied = true
+    if (runShot) {
     if (shotParam === "npc_talk") {
       px = 23.6
       py = 0
@@ -1251,6 +1315,36 @@ export function boot(root: HTMLElement): void {
       startRainWatch()
       return
     }
+    if (shotParam === "dragon_alley") {
+      px = -80.035
+      py = 0
+      pz = -88.0
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 4.8
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "dragon_courtyard") {
+      px = -76.0
+      py = 0
+      pz = -64.5
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 4.8
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
     if (shotParam === "herald") {
       px = 10
       py = 0
@@ -1355,6 +1449,7 @@ export function boot(root: HTMLElement): void {
       camera.position.set(px + Math.sin(behind) * 4.2, py + 2.2, pz + Math.cos(behind) * 4.2)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
+    }
     }
     const spawnPos =
       pos.map === "apartment"
@@ -2714,6 +2809,10 @@ export function boot(root: HTMLElement): void {
       if (locked || ridingBus || seatedAt || watchingRain || pluginLocked) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
       worldAssets.getStreetProps()?.update(now, camera.position.x, camera.position.y, camera.position.z, px, pz, yaw, quality, nightW, duskW)
+      worldAssets.getDragonAlley()?.update(now * 0.001, px, pz, nightW, save.flags, () => {
+        lastClockApplied = Number.NaN
+        applyClock()
+      })
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
       for (const hook of frameHooks) hook(dt, now)
       let moved = 0

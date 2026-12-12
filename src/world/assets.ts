@@ -4,7 +4,14 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
 import { prepareCityMaterials, type WetGroundEntry } from "./atmosphere"
 import { loadBuildingDetails } from "./buildingDetails"
+import { cullDragonAlley } from "./cullDragonAlley.js"
 import { cullReplacedBuildings } from "./cullReplacedBuildings.js"
+import {
+  buildDragonAlleyExcludes,
+  fetchDragonAlleyManifest,
+  loadDragonAlley,
+  type DragonAlleyController,
+} from "./dragonAlley"
 import { buildHomeDetailExcludes, fetchHomeMeta, loadHomeLayer, type HomeInteriorController } from "./home"
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
@@ -432,6 +439,7 @@ export type WorldAssetHandle = {
   wetGroundEntries: WetGroundEntry[]
   getStreetProps(): StreetPropsController | null
   getHomeInterior(): HomeInteriorController | null
+  getDragonAlley(): DragonAlleyController | null
   updateBus(dt: number): void
   getBusState(): BusState | null
   getBusDoorPos(out: THREE.Vector3): THREE.Vector3 | null
@@ -469,19 +477,26 @@ export function loadWorldAssets(opts: {
   const skipDetails = searchParams?.get("details") === "0"
   const skipLandmarks = searchParams?.get("landmarks") === "0"
   const skipLandmarksV2 = searchParams?.get("landmarks_v2") === "0"
+  const skipDragonAlley = searchParams?.get("dragon_alley") === "0"
   const landmarksMetaPromise = !skipLandmarks ? fetchLandmarksMeta() : null
   const landmarksV2ManifestPromise = !skipLandmarksV2 ? fetchLandmarksV2Manifest() : null
+  const dragonAlleyManifestPromise = !skipDragonAlley ? fetchDragonAlleyManifest() : null
   const homeMetaPromise = fetchHomeMeta()
   let homeInterior: HomeInteriorController | null = null
+  let dragonAlley: DragonAlleyController | null = null
 
   const lv2ExcludesPromise = landmarksV2ManifestPromise
     ? landmarksV2ManifestPromise.then((m) => buildLandmarksV2Excludes(m))
+    : Promise.resolve(null)
+  const daExcludesPromise = dragonAlleyManifestPromise
+    ? dragonAlleyManifestPromise.then((m) => buildDragonAlleyExcludes(m))
     : Promise.resolve(null)
 
   const propExcludesPromise = Promise.all([
     landmarksMetaPromise ?? Promise.resolve(null),
     lv2ExcludesPromise,
-  ]).then(([lm, lv2]) => {
+    daExcludesPromise,
+  ]).then(([lm, lv2, da]) => {
     const props = new Set<string>()
     const propXZ = new Set<string>()
     if (lm) {
@@ -492,6 +507,10 @@ export function loadWorldAssets(opts: {
       for (const k of lv2.props) props.add(k)
       for (const k of lv2.propXZ) propXZ.add(k)
     }
+    if (da) {
+      for (const k of da.props) props.add(k)
+      for (const k of da.propXZ) propXZ.add(k)
+    }
     return { props, propXZ }
   })
 
@@ -499,7 +518,8 @@ export function loadWorldAssets(opts: {
     landmarksMetaPromise ?? Promise.resolve(null),
     homeMetaPromise,
     lv2ExcludesPromise,
-  ]).then(([lm, hm, lv2]) => {
+    daExcludesPromise,
+  ]).then(([lm, hm, lv2, da]) => {
     const merged = new Set<string>()
     if (lm?.excludes.details) {
       for (const k of lm.excludes.details) merged.add(k)
@@ -507,6 +527,9 @@ export function loadWorldAssets(opts: {
     for (const k of buildHomeDetailExcludes(hm)) merged.add(k)
     if (lv2) {
       for (const k of lv2.details) merged.add(k)
+    }
+    if (da) {
+      for (const k of da.details) merged.add(k)
     }
     return merged
   })
@@ -568,6 +591,7 @@ export function loadWorldAssets(opts: {
       cityGroup: scenery.group,
       windowMats: scenery.windows,
       manifestPromise: landmarksV2ManifestPromise,
+      hideNodes: skipDragonAlley ? [] : ["harts_block"],
       onWindowsUpdated: opts.onCityLoaded,
       onPropsAttach: (attach) => {
         if (streetProps) attach(streetProps)
@@ -582,6 +606,32 @@ export function loadWorldAssets(opts: {
           pendingLandmarkColliders = prev
         }
       },
+    })
+  }
+
+  if (dragonAlleyManifestPromise) {
+    void loadDragonAlley({
+      scene,
+      cityGroup: scenery.group,
+      victoriaWorld,
+      windowMats: scenery.windows,
+      manifestPromise: dragonAlleyManifestPromise,
+      onWindowsUpdated: opts.onCityLoaded,
+      onPropsAttach: (attach) => {
+        if (streetProps) attach(streetProps)
+        else pendingPropsAttach.push(attach)
+      },
+      onCollidersReady: (circles, boxes) => {
+        if (propsColliderHash) propsColliderHash.add(circles, boxes)
+        else {
+          const prev = pendingLandmarkColliders ?? { circles: [], boxes: [] }
+          prev.circles.push(...circles)
+          prev.boxes.push(...boxes)
+          pendingLandmarkColliders = prev
+        }
+      },
+    }).then((ctrl) => {
+      dragonAlley = ctrl
     })
   }
 
@@ -626,6 +676,13 @@ export function loadWorldAssets(opts: {
         if (manifest?.cull) {
           const removed = cullReplacedBuildings(root, manifest.cull)
           console.info(`cullReplacedBuildings: removed ${removed} triangles`)
+        }
+      }
+      if (dragonAlleyManifestPromise) {
+        const daManifest = await dragonAlleyManifestPromise
+        if (daManifest?.cull) {
+          const removed = cullDragonAlley(root, daManifest.cull)
+          console.info(`cullDragonAlley: removed ${removed} triangles`)
         }
       }
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
@@ -797,6 +854,9 @@ export function loadWorldAssets(opts: {
     },
     getHomeInterior() {
       return homeInterior
+    },
+    getDragonAlley() {
+      return dragonAlley
     },
     updateBus(dt: number) {
       busController?.update(dt)

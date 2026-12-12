@@ -70,19 +70,22 @@ export async function loadLandmarksV2(opts: {
   cityGroup: THREE.Group
   windowMats: THREE.MeshStandardMaterial[]
   manifestPromise: Promise<LandmarksV2Manifest | null>
+  hideNodes?: string[]
   onWindowsUpdated?: () => void
   onPropsAttach: (attach: (ctrl: StreetPropsController) => void) => void
   onCollidersReady: (circles: PropCircle[], boxes: PropBox[]) => void
 }): Promise<void> {
-  const { cityGroup, windowMats, manifestPromise, onWindowsUpdated, onPropsAttach, onCollidersReady } = opts
+  const { cityGroup, windowMats, manifestPromise, hideNodes = [], onWindowsUpdated, onPropsAttach, onCollidersReady } = opts
   const manifest = await manifestPromise
   if (!manifest) return
 
+  const hideSet = new Set(hideNodes)
   const circles: PropCircle[] = []
   const boxes: PropBox[] = []
   const lampPoints: LampPoint[] = []
 
-  for (const lm of Object.values(manifest.landmarks ?? {})) {
+  for (const [key, lm] of Object.entries(manifest.landmarks ?? {})) {
+    if (hideSet.has(key)) continue
     if (lm.colliders?.circles) circles.push(...lm.colliders.circles)
     if (lm.colliders?.boxes) boxes.push(...lm.colliders.boxes)
     for (const [x, y, z, color] of lm.pointLightPositions ?? []) {
@@ -122,6 +125,12 @@ export async function loadLandmarksV2(opts: {
         root.traverse((obj) => {
           obj.matrixAutoUpdate = false
           obj.updateMatrix()
+
+          const objName = (obj as unknown as { name?: string }).name ?? ""
+          if (hideSet.has(objName)) {
+            obj.visible = false
+            return
+          }
 
           const ud = (obj as unknown as { userData?: Record<string, unknown> }).userData
           const drawDist = typeof ud?.drawDistance === "number" ? ud.drawDistance : 0
