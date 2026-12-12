@@ -114,7 +114,7 @@ export class PropColliderHash {
 }
 
 export type PropChunk = {
-  meshes: THREE.InstancedMesh[]
+  meshes: THREE.Object3D[]
   cx: number
   cy: number
   cz: number

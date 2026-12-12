@@ -689,6 +689,54 @@ export function boot(root: HTMLElement): void {
         startRainWatch()
         return
       }
+      if (shotParam === "herald") {
+        px = 10
+        py = 0
+        pz = -96
+        yaw = -Math.PI / 2
+        cameraYaw = -Math.PI / 2
+        camDist = 5.5
+        dogX = 11.2
+        dogZ = -95.5
+        dogYaw = -Math.PI / 2
+        return
+      }
+      if (shotParam === "chatham_alley") {
+        px = -17.7
+        py = 0
+        pz = -180.5
+        yaw = 0
+        cameraYaw = 0
+        camDist = 4.8
+        dogX = -16.9
+        dogZ = -180.8
+        dogYaw = 0
+        return
+      }
+      if (shotParam === "ironworks") {
+        px = -148
+        py = 0
+        pz = -172
+        yaw = Math.PI / 2
+        cameraYaw = Math.PI / 2
+        camDist = 5.0
+        dogX = -148.6
+        dogZ = -171.2
+        dogYaw = Math.PI / 2
+        return
+      }
+      if (shotParam === "store_night") {
+        px = -177
+        py = 0
+        pz = -135
+        yaw = 0
+        cameraYaw = 0
+        camDist = 5.5
+        dogX = -176.2
+        dogZ = -135.4
+        dogYaw = 0
+        return
+      }
       if (shotParam === "home_east_gate") {
         px = -18.18
         py = 0
@@ -713,7 +761,67 @@ export function boot(root: HTMLElement): void {
         dogYaw = Math.PI / 2
         return
       }
-      if (shotParam === "home_east_gate") {
+      if (shotParam === "herald") {
+      px = 10
+      py = 0
+      pz = -96
+      yaw = -Math.PI / 2
+      cameraYaw = -Math.PI / 2
+      camExtra = 0
+      camDist = 5.5
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "chatham_alley") {
+      px = -17.7
+      py = 0
+      pz = -180.5
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 4.8
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "ironworks") {
+      px = -148
+      py = 0
+      pz = -172
+      yaw = Math.PI / 2
+      cameraYaw = Math.PI / 2
+      camExtra = 0
+      camDist = 5.0
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.0, py + 2.35, pz + Math.cos(behind) * 5.0)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "store_night") {
+      px = -177
+      py = 0
+      pz = -135
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 5.5
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "home_east_gate") {
       px = -18.18
       py = 0
       pz = -172.58
@@ -1141,6 +1249,66 @@ export function boot(root: HTMLElement): void {
       camera.position.set(px, py + 1.55, pz - 1.0)
       cameraLook.set(seat.windowLookPos[0], seat.windowLookPos[1], seat.windowLookPos[2])
       startRainWatch()
+      return
+    }
+    if (shotParam === "herald") {
+      px = 10
+      py = 0
+      pz = -96
+      yaw = -Math.PI / 2
+      cameraYaw = -Math.PI / 2
+      camExtra = 0
+      camDist = 5.5
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "chatham_alley") {
+      px = -17.7
+      py = 0
+      pz = -180.5
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 4.8
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "ironworks") {
+      px = -148
+      py = 0
+      pz = -172
+      yaw = Math.PI / 2
+      cameraYaw = Math.PI / 2
+      camExtra = 0
+      camDist = 5.0
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.0, py + 2.35, pz + Math.cos(behind) * 5.0)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "store_night") {
+      px = -177
+      py = 0
+      pz = -135
+      yaw = 0
+      cameraYaw = 0
+      camExtra = 0
+      camDist = 5.5
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
       return
     }
     if (shotParam === "home_east_gate") {

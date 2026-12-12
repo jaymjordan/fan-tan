@@ -4,8 +4,10 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
 import { prepareCityMaterials, type WetGroundEntry } from "./atmosphere"
 import { loadBuildingDetails } from "./buildingDetails"
+import { cullReplacedBuildings } from "./cullReplacedBuildings.js"
 import { buildHomeDetailExcludes, fetchHomeMeta, loadHomeLayer, type HomeInteriorController } from "./home"
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
+import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
@@ -466,19 +468,46 @@ export function loadWorldAssets(opts: {
   const searchParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : null
   const skipDetails = searchParams?.get("details") === "0"
   const skipLandmarks = searchParams?.get("landmarks") === "0"
+  const skipLandmarksV2 = searchParams?.get("landmarks_v2") === "0"
   const landmarksMetaPromise = !skipLandmarks ? fetchLandmarksMeta() : null
+  const landmarksV2ManifestPromise = !skipLandmarksV2 ? fetchLandmarksV2Manifest() : null
   const homeMetaPromise = fetchHomeMeta()
   let homeInterior: HomeInteriorController | null = null
+
+  const lv2ExcludesPromise = landmarksV2ManifestPromise
+    ? landmarksV2ManifestPromise.then((m) => buildLandmarksV2Excludes(m))
+    : Promise.resolve(null)
+
+  const propExcludesPromise = Promise.all([
+    landmarksMetaPromise ?? Promise.resolve(null),
+    lv2ExcludesPromise,
+  ]).then(([lm, lv2]) => {
+    const props = new Set<string>()
+    const propXZ = new Set<string>()
+    if (lm) {
+      for (const k of lm.excludes.props) props.add(k)
+      for (const k of lm.excludes.propXZ) propXZ.add(k)
+    }
+    if (lv2) {
+      for (const k of lv2.props) props.add(k)
+      for (const k of lv2.propXZ) propXZ.add(k)
+    }
+    return { props, propXZ }
+  })
 
   const detailExcludesPromise = Promise.all([
     landmarksMetaPromise ?? Promise.resolve(null),
     homeMetaPromise,
-  ]).then(([lm, hm]) => {
+    lv2ExcludesPromise,
+  ]).then(([lm, hm, lv2]) => {
     const merged = new Set<string>()
     if (lm?.excludes.details) {
       for (const k of lm.excludes.details) merged.add(k)
     }
     for (const k of buildHomeDetailExcludes(hm)) merged.add(k)
+    if (lv2) {
+      for (const k of lv2.details) merged.add(k)
+    }
     return merged
   })
 
@@ -492,7 +521,7 @@ export function loadWorldAssets(opts: {
       }
       victoriaWorld.setPropColliders(hash)
     },
-    landmarksMetaPromise ? landmarksMetaPromise.then((m) => (m ? { props: m.excludes.props, propXZ: m.excludes.propXZ } : null)) : undefined,
+    propExcludesPromise,
   ).then((ctrl) => {
     streetProps = ctrl
     if (ctrl && pendingPropsAttach.length) {
@@ -534,6 +563,28 @@ export function loadWorldAssets(opts: {
     })
   }
 
+  if (landmarksV2ManifestPromise) {
+    void loadLandmarksV2({
+      cityGroup: scenery.group,
+      windowMats: scenery.windows,
+      manifestPromise: landmarksV2ManifestPromise,
+      onWindowsUpdated: opts.onCityLoaded,
+      onPropsAttach: (attach) => {
+        if (streetProps) attach(streetProps)
+        else pendingPropsAttach.push(attach)
+      },
+      onCollidersReady: (circles, boxes) => {
+        if (propsColliderHash) propsColliderHash.add(circles, boxes)
+        else {
+          const prev = pendingLandmarkColliders ?? { circles: [], boxes: [] }
+          prev.circles.push(...circles)
+          prev.boxes.push(...boxes)
+          pendingLandmarkColliders = prev
+        }
+      },
+    })
+  }
+
   void loadHomeLayer({
     scene,
     cityGroup: scenery.group,
@@ -568,8 +619,15 @@ export function loadWorldAssets(opts: {
 
   void gltfLoader
     .loadAsync("/map/victoria_downtown_merged.glb")
-    .then((gltf) => {
+    .then(async (gltf) => {
       const root = gltf.scene
+      if (landmarksV2ManifestPromise) {
+        const manifest = await landmarksV2ManifestPromise
+        if (manifest?.cull) {
+          const removed = cullReplacedBuildings(root, manifest.cull)
+          console.info(`cullReplacedBuildings: removed ${removed} triangles`)
+        }
+      }
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
