@@ -56,6 +56,13 @@ export type ColliderCarve = {
   polygons: Record<string, [number, number][]>
 }
 
+export type RoomLike = {
+  contains(x: number, z: number): boolean
+  blocked(x: number, z: number, radius?: number): boolean
+  surfaceAt(x: number, z: number): { walkable: boolean; y: number }
+  slide(x: number, z: number, dx: number, dz: number, radius?: number): { x: number; z: number; y: number }
+}
+
 const WHEEL_RADIUS = 0.499
 const BUS_SPEED = 11.0
 const BUS_RIDE_SPEED = 48.0
@@ -117,6 +124,7 @@ export class VictoriaWorld {
   private colliderCarve: ColliderCarve | null = null
   private homeInterior: HomeInteriorController | null = null
   private inHomeInterior = false
+  private activeRoom: RoomLike | null = null
   private raycaster = new THREE.Raycaster()
   private rayOrigin = new THREE.Vector3()
   private rayDir = new THREE.Vector3(0, -1, 0)
@@ -148,6 +156,14 @@ export class VictoriaWorld {
 
   getHomeInterior(): HomeInteriorController | null {
     return this.homeInterior
+  }
+
+  setActiveRoom(room: RoomLike | null): void {
+    this.activeRoom = room
+  }
+
+  getActiveRoom(): RoomLike | null {
+    return this.activeRoom
   }
 
   addWalkMesh(mesh: THREE.Object3D): void {
@@ -212,6 +228,9 @@ export class VictoriaWorld {
     if (this.inHomeInterior && this.homeInterior) {
       return this.homeInterior.surfaceAt(x, z, feetY)
     }
+    if (this.activeRoom && this.activeRoom.contains(x, z)) {
+      return this.activeRoom.surfaceAt(x, z)
+    }
     // Allow walking at the Uptown bus stop & Food Court hall (north of core_bounds_xz)
     if (x >= -616 && x <= -578 && z >= -2688 && z <= -2662) {
       return { walkable: true, y: 0 }
@@ -236,6 +255,9 @@ export class VictoriaWorld {
     if (this.inHomeInterior && this.homeInterior) {
       return this.homeInterior.blocked(x, z, radius, feetY)
     }
+    if (this.activeRoom && this.activeRoom.contains(x, z)) {
+      return this.activeRoom.blocked(x, z, radius)
+    }
     if (this.buildingBlocked(x, z, radius)) return true
     return !this.surfaceAt(x, z, feetY).walkable
   }
@@ -243,6 +265,9 @@ export class VictoriaWorld {
   slide(x: number, z: number, dx: number, dz: number, radius = 0.3, feetY = 0): { x: number; z: number; y: number } {
     if (this.inHomeInterior && this.homeInterior) {
       return this.homeInterior.slide(x, z, dx, dz, radius, feetY)
+    }
+    if (this.activeRoom && this.activeRoom.contains(x, z)) {
+      return this.activeRoom.slide(x, z, dx, dz, radius)
     }
     let nx = x
     let nz = z

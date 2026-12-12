@@ -124,7 +124,7 @@ function clearDest(save: Save): void {
   }
 }
 
-function currentDest(save: Save): "school" | "pace" | "ballet" | "mayfair" | "uptown" | "village" | "home" | null {
+export function currentDest(save: Save): "school" | "pace" | "ballet" | "mayfair" | "uptown" | "village" | "home" | null {
   if (save.flags["dest.school"]) return "school"
   if (save.flags["dest.pace"]) return "pace"
   if (save.flags["dest.ballet"]) return "ballet"

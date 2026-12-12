@@ -13,6 +13,11 @@ import {
   type DragonAlleyController,
 } from "./dragonAlley"
 import { buildHomeDetailExcludes, fetchHomeMeta, loadHomeLayer, type HomeInteriorController } from "./home"
+import {
+  fetchInteriorsAManifest,
+  RoomInteriorController,
+  type InteriorARoomKey,
+} from "./interiorsBatchA"
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
@@ -440,6 +445,8 @@ export type WorldAssetHandle = {
   getStreetProps(): StreetPropsController | null
   getHomeInterior(): HomeInteriorController | null
   getDragonAlley(): DragonAlleyController | null
+  getInteriorsARooms(): RoomInteriorController[]
+  whenInteriorsAReady(): Promise<RoomInteriorController[]>
   updateBus(dt: number): void
   getBusState(): BusState | null
   getBusDoorPos(out: THREE.Vector3): THREE.Vector3 | null
@@ -478,12 +485,24 @@ export function loadWorldAssets(opts: {
   const skipLandmarks = searchParams?.get("landmarks") === "0"
   const skipLandmarksV2 = searchParams?.get("landmarks_v2") === "0"
   const skipDragonAlley = searchParams?.get("dragon_alley") === "0"
+  const skipInteriorsA = searchParams?.get("interiors_a") === "0"
   const landmarksMetaPromise = !skipLandmarks ? fetchLandmarksMeta() : null
   const landmarksV2ManifestPromise = !skipLandmarksV2 ? fetchLandmarksV2Manifest() : null
   const dragonAlleyManifestPromise = !skipDragonAlley ? fetchDragonAlleyManifest() : null
   const homeMetaPromise = fetchHomeMeta()
   let homeInterior: HomeInteriorController | null = null
   let dragonAlley: DragonAlleyController | null = null
+  const interiorsARooms: RoomInteriorController[] = []
+  const interiorsAReadyPromise: Promise<RoomInteriorController[]> = !skipInteriorsA
+    ? fetchInteriorsAManifest().then((manifest) => {
+        if (!manifest) return []
+        for (const key of ["pace", "claremont", "ballet"] as InteriorARoomKey[]) {
+          const spec = manifest.rooms?.[key]
+          if (spec) interiorsARooms.push(new RoomInteriorController(key, spec, scene))
+        }
+        return interiorsARooms
+      })
+    : Promise.resolve([])
 
   const lv2ExcludesPromise = landmarksV2ManifestPromise
     ? landmarksV2ManifestPromise.then((m) => buildLandmarksV2Excludes(m))
@@ -857,6 +876,12 @@ export function loadWorldAssets(opts: {
     },
     getDragonAlley() {
       return dragonAlley
+    },
+    getInteriorsARooms() {
+      return interiorsARooms
+    },
+    whenInteriorsAReady() {
+      return interiorsAReadyPromise
     },
     updateBus(dt: number) {
       busController?.update(dt)

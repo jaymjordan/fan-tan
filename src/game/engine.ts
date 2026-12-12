@@ -41,6 +41,7 @@ import { makeEnvironmentTexture } from "../world/textures"
 import {
   busFloorY,
   freeSpot,
+  ROOMS,
   SPOTS,
   spotVisible,
   yawFromFacing,
@@ -50,7 +51,7 @@ import {
 import { getVolume, loadMute, playChime, playMotif, setMuted, setTune, setVolume, unlockAudio, updateAmbience } from "./audio"
 import { adventYear, birthdayAge, birthdayUnlocked, calendarBanner, isDoorUnlocked, isTodayDoor, readOverride, wantsRevealPreview, weekdayFor } from "./calendar"
 import { birthdayChoice, recordBirthday } from "./birthday"
-import { activeGuides, currentLead, displayName, enterDay, fill, guideMarkers, isJittery, newGame, questViews } from "./logic"
+import { activeGuides, currentDest, currentLead, displayName, enterDay, fill, guideMarkers, isJittery, newGame, questViews } from "./logic"
 import { pumpQueue } from "./runner"
 import {
   approveMarks,
@@ -905,6 +906,54 @@ export function boot(root: HTMLElement): void {
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
+    if (shotParam === "pace") {
+      syncActiveBatchARoom("pace")
+      px = ROOMS.pace.x
+      py = 0
+      pz = ROOMS.pace.y
+      yaw = yawFromFacing(ROOMS.pace.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "claremont") {
+      syncActiveBatchARoom("claremont")
+      px = ROOMS.school.x
+      py = 0
+      pz = ROOMS.school.y
+      yaw = yawFromFacing(ROOMS.school.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "ballet") {
+      syncActiveBatchARoom("ballet")
+      px = ROOMS.ballet.x
+      py = 0
+      pz = ROOMS.ballet.y
+      yaw = yawFromFacing(ROOMS.ballet.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
     if (shotParam === "home_sleep") {
         px = HERO_HOME_SPAWN.x
         py = HERO_HOME_SPAWN.y
@@ -1132,6 +1181,43 @@ export function boot(root: HTMLElement): void {
     save.pos = pos
     save.memory[String(save.activeDay)] = pos
     save.dog = { x: dogX, y: dogZ, facing: "down" }
+  }
+
+  function syncActiveBatchARoom(mapName: string): void {
+    const rooms = worldAssets.getInteriorsARooms()
+    if (!rooms.length) {
+      if (mapName === "pace" || mapName === "claremont" || mapName === "ballet") {
+        void worldAssets.whenInteriorsAReady().then((loadedRooms) => {
+          if (loadedRooms.length && save?.pos?.map === mapName) {
+            syncActiveBatchARoom(mapName)
+          }
+        })
+      }
+      return
+    }
+    const targetRoom = rooms.find((r) => r.map === mapName) ?? null
+    const prevRoom = worldAssets.victoriaWorld.getActiveRoom()
+    if (targetRoom) {
+      for (const r of rooms) r.group.visible = r === targetRoom
+      worldAssets.victoriaWorld.setActiveRoom(targetRoom)
+      scenery.group.visible = false
+      worldAssets.getStreetProps()?.setHidden(true)
+      worldAssets.getStreetProps()?.setOverrideLampPoints(targetRoom.lampPoints)
+      targetRoom.setActiveDay(save?.activeDay ?? null)
+      const fadeEl = root.querySelector<HTMLElement>(".fade")
+      if (fadeEl) fadeEl.classList.add("on")
+      void targetRoom.ensureLoaded().finally(() => {
+        if (fadeEl) fadeEl.classList.remove("on")
+      })
+    } else if (prevRoom) {
+      for (const r of rooms) r.group.visible = false
+      worldAssets.victoriaWorld.setActiveRoom(null)
+      if (!worldAssets.victoriaWorld.isInHomeInterior()) {
+        scenery.group.visible = true
+        worldAssets.getStreetProps()?.setHidden(false)
+        worldAssets.getStreetProps()?.setOverrideLampPoints(null)
+      }
+    }
   }
 
   let initialShotApplied = false
@@ -1435,6 +1521,54 @@ export function boot(root: HTMLElement): void {
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
+    if (shotParam === "pace") {
+      syncActiveBatchARoom("pace")
+      px = ROOMS.pace.x
+      py = 0
+      pz = ROOMS.pace.y
+      yaw = yawFromFacing(ROOMS.pace.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "claremont") {
+      syncActiveBatchARoom("claremont")
+      px = ROOMS.school.x
+      py = 0
+      pz = ROOMS.school.y
+      yaw = yawFromFacing(ROOMS.school.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "ballet") {
+      syncActiveBatchARoom("ballet")
+      px = ROOMS.ballet.x
+      py = 0
+      pz = ROOMS.ballet.y
+      yaw = yawFromFacing(ROOMS.ballet.facing)
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
     if (shotParam === "home_sleep") {
       px = HERO_HOME_SPAWN.x
       py = HERO_HOME_SPAWN.y
@@ -1455,6 +1589,7 @@ export function boot(root: HTMLElement): void {
       pos.map === "apartment"
         ? { map: "chinatown", x: HERO_HOME_SPAWN.x, y: HERO_HOME_SPAWN.z, facing: "left" as Dir, yaw: HERO_HOME_SPAWN.yaw }
         : pos
+    syncActiveBatchARoom(spawnPos.map)
     const slid = worldAssets.victoriaWorld.slide(spawnPos.x, spawnPos.y, 0, 0, RADIUS)
     px = slid.x
     pz = slid.z
@@ -1956,7 +2091,7 @@ export function boot(root: HTMLElement): void {
     ensureWorld()
     const now = new Date()
     const def = dayById(day)
-    if (!isDoorUnlocked(day, now, override)) {
+    if (!debug && !isDoorUnlocked(day, now, override)) {
       note = `This door opens on December ${day}.`
       sync()
       return
@@ -2376,9 +2511,29 @@ export function boot(root: HTMLElement): void {
         sync()
         return
       }
+      const day = save.activeDay ?? 0
+      const inferredDest =
+        [3, 6, 17, 21, 22, 23, 24].includes(day)
+          ? "pace"
+          : [2, 10, 15].includes(day)
+            ? "school"
+            : [4, 12, 13].includes(day)
+              ? "ballet"
+              : null
+      const busDest = currentDest(save) ?? inferredDest
+      if (busDest === "school" || busDest === "pace" || busDest === "ballet") {
+        const roomMap = busDest === "school" ? "claremont" : busDest
+        void worldAssets.getInteriorsARooms().find((r) => r.map === roomMap)?.ensureLoaded()
+      }
       const started = worldAssets.boardBusRide((arrivedLeg) => {
         ridingBus = null
         if (!save) return
+        if (arrivedLeg === "north" && (busDest === "school" || busDest === "pace" || busDest === "ballet")) {
+          place(ROOMS[busDest])
+          persist()
+          sync()
+          return
+        }
         if (worldAssets.getBusDoorPos(busDoorVec)) {
           const exit = worldAssets.victoriaWorld.slide(busDoorVec.x, busDoorVec.z, 0, 0, RADIUS)
           px = exit.x
@@ -2813,6 +2968,13 @@ export function boot(root: HTMLElement): void {
         lastClockApplied = Number.NaN
         applyClock()
       })
+      const activeBatchARoom = worldAssets
+        .getInteriorsARooms()
+        .find((r) => r === worldAssets.victoriaWorld.getActiveRoom())
+      if (activeBatchARoom) {
+        activeBatchARoom.setActiveDay(save.activeDay ?? null)
+        activeBatchARoom.update(now * 0.001, save.activeDay ?? null, save.flags, 1 - Math.max(nightW, duskW * 0.65))
+      }
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
       for (const hook of frameHooks) hook(dt, now)
       let moved = 0
@@ -2952,7 +3114,7 @@ export function boot(root: HTMLElement): void {
         running: shiftHeld && moved > 0.0001,
         speedMps: dt > 0 ? moved / dt : 0,
         raining: rainOn,
-        sheltered: !!ridingBus || inFoodCourt,
+        sheltered: !!ridingBus || inFoodCourt || !!worldAssets.victoriaWorld.getActiveRoom(),
         seated: !!ridingBus || !!seatedAt,
         watchingRain,
       })
@@ -3110,7 +3272,7 @@ export function boot(root: HTMLElement): void {
         entry.mat.envMapIntensity = lerp(0.7, 1.85, effectiveWetness)
       }
       wetStreaks.update(px, pz, camera.position.x, camera.position.z, effectiveWetness, Math.max(nightW, duskW * 0.85), lampGlows, quality !== "low")
-      const indoors = isInsideFoodCourt(px, pz)
+      const indoors = isInsideFoodCourt(px, pz) || !!worldAssets.victoriaWorld.getActiveRoom()
       updateAmbience({
         rainStrength: rainBlend,
         indoors,

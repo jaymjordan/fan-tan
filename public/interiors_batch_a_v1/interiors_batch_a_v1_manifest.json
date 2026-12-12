@@ -1,0 +1,1914 @@
+{
+ "version": "interiors_batch_a_v1",
+ "generated": "2026-12-12",
+ "attribution": "Procedural interiors for Fan Tan / Lantern Days. World frame and units match map_data.json (\u00a9 OpenStreetMap contributors, ODbL 1.0). No logos, trademarks or brand text.",
+ "coordinateSystem": "three.js world frame: metres, +X east, +Y up, -Z north. Load every GLB at (0,0,0), scale 1, no rotation. Floors are at y = 0.",
+ "colliderFormat": {
+  "circles": "[x, z, r]",
+  "boxes": "[x, z, halfX, halfZ, yaw] (same as PropColliderHash; yaw is always 0 here)"
+ },
+ "pointLightFormat": "[x, y, z, colour]",
+ "lot": {
+  "note": "The three rooms sit on an off-map interiors lot far south-east of downtown. The legacy room coordinates in city.ts (x = +-50..80, z = -4..42) overlap real OSM buildings in the merged map (Lee Cheong Building w105828062, w105828071, Sheam & Lee Building w105828081 under Claremont; the Capital Regional District building r1371954 under PACE and Ballet), and VictoriaWorld.buildingBlocked() would trap the player inside them. The nearest room is about 4.6 km from the corner of the downtown GLB bounds (x 1297, z 1209), beyond the 3000 m camera far plane, so no part of the city can ever draw behind or through a room. The rooms are also fully enclosed (walls, ceiling, closed doors), and the integration hides the city scenery while you are inside, the same way enterHome() does.",
+  "downtownGlbBounds": {
+   "min": [
+    -1713,
+    -2,
+    -3541
+   ],
+   "max": [
+    1297,
+    88,
+    1209
+   ]
+  },
+  "origins": {
+   "pace": [
+    4500.0,
+    0.0,
+    4500.0
+   ],
+   "claremont": [
+    4500.0,
+    0.0,
+    4560.0
+   ],
+   "ballet": [
+    4500.0,
+    0.0,
+    4620.0
+   ]
+  }
+ },
+ "files": {
+  "pace_interior_v1.glb": {
+   "bytes": 709072,
+   "triangles": 7756,
+   "drawCalls": 13,
+   "embeddedImages": 6,
+   "imageBytes": 257755,
+   "nodes": {
+    "pace_room": {
+     "triangles": 70,
+     "drawCalls": 2,
+     "materials": [
+      "ia_plaster",
+      "ia_paint"
+     ],
+     "userData": {
+      "interior": "pace",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "pace_floor": {
+     "triangles": 2,
+     "drawCalls": 1,
+     "materials": [
+      "ia_marley"
+     ],
+     "userData": {
+      "interior": "pace",
+      "walkMesh": true,
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    },
+    "pace_props": {
+     "triangles": 6936,
+     "drawCalls": 7,
+     "materials": [
+      "ia_paint",
+      "ia_oak",
+      "ia_metal",
+      "ia_fabric",
+      "ia_glass_clear",
+      "ia_sign",
+      "ia_glow_warm"
+     ],
+     "userData": {
+      "interior": "pace",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "pace_work_light": {
+     "triangles": 748,
+     "drawCalls": 3,
+     "materials": [
+      "ia_paint",
+      "ia_metal",
+      "pace_work_light_glow"
+     ],
+     "userData": {
+      "interior": "pace",
+      "storyHook": "pace_light",
+      "workLight": true,
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    }
+   }
+  },
+  "claremont_interior_v1.glb": {
+   "bytes": 1052308,
+   "triangles": 6922,
+   "drawCalls": 16,
+   "embeddedImages": 8,
+   "imageBytes": 577161,
+   "nodes": {
+    "claremont_room": {
+     "triangles": 372,
+     "drawCalls": 3,
+     "materials": [
+      "ia_plaster",
+      "ia_paint",
+      "ia_window"
+     ],
+     "userData": {
+      "interior": "claremont",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "claremont_floor": {
+     "triangles": 2,
+     "drawCalls": 1,
+     "materials": [
+      "ia_terrazzo"
+     ],
+     "userData": {
+      "interior": "claremont",
+      "walkMesh": true,
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    },
+    "claremont_props": {
+     "triangles": 6534,
+     "drawCalls": 10,
+     "materials": [
+      "ia_paint",
+      "ia_oak",
+      "ia_metal",
+      "ia_fabric",
+      "ia_glass_clear",
+      "ia_sign",
+      "ia_books",
+      "ia_glow_warm",
+      "ia_glow_strip",
+      "ia_leaf"
+     ],
+     "userData": {
+      "interior": "claremont",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "school_program10_prop": {
+     "triangles": 14,
+     "drawCalls": 2,
+     "materials": [
+      "ia_paint",
+      "ia_sign"
+     ],
+     "userData": {
+      "interior": "claremont",
+      "storyHook": "school_program10",
+      "showOnDays": [
+       10
+      ],
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    }
+   }
+  },
+  "ballet_interior_v1.glb": {
+   "bytes": 715236,
+   "triangles": 5428,
+   "drawCalls": 13,
+   "embeddedImages": 7,
+   "imageBytes": 376339,
+   "nodes": {
+    "ballet_room": {
+     "triangles": 1130,
+     "drawCalls": 3,
+     "materials": [
+      "ia_plaster",
+      "ia_paint",
+      "ia_window"
+     ],
+     "userData": {
+      "interior": "ballet",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "ballet_floor": {
+     "triangles": 2,
+     "drawCalls": 1,
+     "materials": [
+      "ia_maple"
+     ],
+     "userData": {
+      "interior": "ballet",
+      "walkMesh": true,
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    },
+    "ballet_props": {
+     "triangles": 4286,
+     "drawCalls": 7,
+     "materials": [
+      "ia_paint",
+      "ia_oak",
+      "ia_metal",
+      "ia_fabric",
+      "ia_sign",
+      "ia_glow_warm",
+      "ia_leaf"
+     ],
+     "userData": {
+      "interior": "ballet",
+      "castShadow": true,
+      "drawDistance": 0
+     }
+    },
+    "ballet_mirror_glass": {
+     "triangles": 8,
+     "drawCalls": 1,
+     "materials": [
+      "ia_mirror"
+     ],
+     "userData": {
+      "interior": "ballet",
+      "storyHook": "ballet_mirror",
+      "mirror": true,
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    },
+    "ballet_mirror_notes": {
+     "triangles": 2,
+     "drawCalls": 1,
+     "materials": [
+      "ia_sign"
+     ],
+     "userData": {
+      "interior": "ballet",
+      "storyHook": "ballet_mirror",
+      "showFromDay": 13,
+      "castShadow": false,
+      "drawDistance": 0
+     }
+    }
+   }
+  }
+ },
+ "rooms": {
+  "pace": {
+   "file": "pace_interior_v1.glb",
+   "roomKey": "pace",
+   "map": "pace",
+   "zone": {
+    "id": "pace",
+    "name": "PACE rehearsal room",
+    "music": "rehearsal",
+    "minX": 4491.8,
+    "maxX": 4508.2,
+    "minZ": 4493.8,
+    "maxZ": 4506.2
+   },
+   "origin": [
+    4500.0,
+    0.0,
+    4500.0
+   ],
+   "size": {
+    "width": 16,
+    "depth": 12,
+    "ceiling": 5.4
+   },
+   "bounds": {
+    "minX": 4492.0,
+    "maxX": 4508.0,
+    "minZ": 4494.0,
+    "maxZ": 4506.0
+   },
+   "floorPolygon": [
+    [
+     4492.0,
+     4494.0
+    ],
+    [
+     4508.0,
+     4494.0
+    ],
+    [
+     4508.0,
+     4506.0
+    ],
+    [
+     4492.0,
+     4506.0
+    ]
+   ],
+   "floorY": 0.0,
+   "spawn": {
+    "map": "pace",
+    "x": 4494.8,
+    "y": 4501.0,
+    "facing": "right"
+   },
+   "legacySpawn": [
+    62,
+    8
+   ],
+   "spots": [
+    {
+     "id": "pace_ren",
+     "x": 4502.6,
+     "z": 4500.6,
+     "radius": 1.6,
+     "anchor": [
+      4503.4,
+      1.2,
+      4500.0
+     ],
+     "prop": "standing mark beside the music stand, centre of the taped playing area",
+     "legacy": [
+      60.0,
+      10.0
+     ],
+     "rest": "label: \"Ren\", who: \"ren\", days: [3], hideFlag: \"d3.rehearse\""
+    },
+    {
+     "id": "pace_ren6",
+     "x": 4502.6,
+     "z": 4500.6,
+     "radius": 1.6,
+     "anchor": [
+      4503.4,
+      1.2,
+      4500.0
+     ],
+     "prop": "standing mark beside the music stand, centre of the taped playing area",
+     "legacy": [
+      60.0,
+      10.0
+     ],
+     "rest": "label: \"Ren\", who: \"ren\", days: [6]"
+    },
+    {
+     "id": "pace_ren21",
+     "x": 4502.6,
+     "z": 4500.6,
+     "radius": 1.6,
+     "anchor": [
+      4503.4,
+      1.2,
+      4500.0
+     ],
+     "prop": "standing mark beside the music stand, centre of the taped playing area",
+     "legacy": [
+      60.0,
+      10.0
+     ],
+     "rest": "label: \"Ren\", who: \"ren\", days: [21]"
+    },
+    {
+     "id": "pace_ren22",
+     "x": 4502.6,
+     "z": 4500.6,
+     "radius": 1.6,
+     "anchor": [
+      4503.4,
+      1.2,
+      4500.0
+     ],
+     "prop": "standing mark beside the music stand, centre of the taped playing area",
+     "legacy": [
+      60.0,
+      10.0
+     ],
+     "rest": "label: \"Ren\", who: \"ren\", days: [22]"
+    },
+    {
+     "id": "pace_ren23",
+     "x": 4502.6,
+     "z": 4500.6,
+     "radius": 1.6,
+     "anchor": [
+      4503.4,
+      1.2,
+      4500.0
+     ],
+     "prop": "standing mark beside the music stand, centre of the taped playing area",
+     "legacy": [
+      60.0,
+      10.0
+     ],
+     "rest": "label: \"Ren\", who: \"ren\", days: [23]"
+    },
+    {
+     "id": "pace_ren24",
+     "x": 4502.6,
+     "z": 4500.6,
+     "radius": 1.6,
+     "anchor": [
+      4503.4,
+      1.2,
+      4500.0
+     ],
+     "prop": "standing mark beside the music stand, centre of the taped playing area",
+     "legacy": [
+      60.0,
+      10.0
+     ],
+     "rest": "label: \"Ren\", who: \"ren\", days: [24]"
+    },
+    {
+     "id": "pace_sam",
+     "x": 4498.4,
+     "z": 4497.6,
+     "radius": 1.6,
+     "anchor": [
+      4499.9,
+      0.45,
+      4498.85
+     ],
+     "prop": "by the two rehearsal chairs, between the prop table and the playing area",
+     "legacy": [
+      64.0,
+      9.0
+     ],
+     "rest": "label: \"Sam\", who: \"sam\", days: [3], hideFlag: \"d3.rehearse\""
+    },
+    {
+     "id": "pace_sam17",
+     "x": 4498.4,
+     "z": 4497.6,
+     "radius": 1.6,
+     "anchor": [
+      4499.9,
+      0.45,
+      4498.85
+     ],
+     "prop": "by the two rehearsal chairs, between the prop table and the playing area",
+     "legacy": [
+      64.0,
+      9.0
+     ],
+     "rest": "label: \"Sam\", who: \"sam\", days: [17]"
+    },
+    {
+     "id": "pace_sam23",
+     "x": 4498.4,
+     "z": 4497.6,
+     "radius": 1.6,
+     "anchor": [
+      4499.9,
+      0.45,
+      4498.85
+     ],
+     "prop": "by the two rehearsal chairs, between the prop table and the playing area",
+     "legacy": [
+      64.0,
+      9.0
+     ],
+     "rest": "label: \"Sam\", who: \"sam\", days: [23]"
+    },
+    {
+     "id": "pace_piano",
+     "x": 4501.4,
+     "z": 4503.8,
+     "radius": 1.6,
+     "anchor": [
+      4501.4,
+      1.0,
+      4505.3
+     ],
+     "prop": "upright rehearsal piano with bench, sheet music and the rehearsal schedule taped to the lid",
+     "legacy": [
+      69.7,
+      4.0
+     ],
+     "rest": "label: \"Piano\""
+    },
+    {
+     "id": "pace_light",
+     "x": 4503.7,
+     "z": 4503.0,
+     "radius": 1.5,
+     "anchor": [
+      4503.4,
+      1.97,
+      4504.2
+     ],
+     "prop": "standing ghost light (bare bulb in a wire cage on a tripod), cable to the south-wall outlet",
+     "legacy": [
+      63.0,
+      4.0
+     ],
+     "rest": "label: \"Work light\""
+    },
+    {
+     "id": "pace_ghost",
+     "x": 4506.6,
+     "z": 4496.4,
+     "radius": 1.8,
+     "anchor": [
+      4507.1,
+      1.2,
+      4496.4
+     ],
+     "prop": "upstage alcove between the plum stage curtain and the wing leg, by the old scenery flats",
+     "legacy": [
+      72.0,
+      8.0
+     ],
+     "rest": "label: \"Figure\", days: [3], requireFlag: \"d3.rehearse\", hideFlag: \"d3.seen\""
+    },
+    {
+     "id": "pace_poster",
+     "x": 4496.0,
+     "z": 4495.7,
+     "radius": 1.4,
+     "anchor": [
+      4496.0,
+      1.7,
+      4494.04
+     ],
+     "prop": "pinboard of colour tests above the prop table, with spare sheets on the table",
+     "legacy": [
+      58.0,
+      12.0
+     ],
+     "rest": "label: \"Colour test\""
+    },
+    {
+     "id": "pace_costume21",
+     "x": 4496.7,
+     "z": 4504.1,
+     "radius": 1.6,
+     "anchor": [
+      4497.56,
+      0.7,
+      4505.08
+     ],
+     "prop": "rolling costume rail; the paper-coloured coat at the east end has the H tag sewn in the hem",
+     "legacy": [
+      67.0,
+      7.0
+     ],
+     "rest": "label: \"Costume rail\", days: [21]"
+    },
+    {
+     "id": "pace_exit",
+     "x": 4492.8,
+     "z": 4501.0,
+     "radius": 1.6,
+     "anchor": [
+      4492.0,
+      1.2,
+      4501.0
+     ],
+     "prop": "double rehearsal-room doors under the EXIT sign",
+     "legacy": [
+      50.6,
+      7.0
+     ],
+     "rest": "label: \"Door\""
+    }
+   ],
+   "colliders": {
+    "boxes": [
+     [
+      4500.0,
+      4493.85,
+      8.3,
+      0.15,
+      0.0
+     ],
+     [
+      4500.0,
+      4506.15,
+      8.3,
+      0.15,
+      0.0
+     ],
+     [
+      4491.85,
+      4500.0,
+      0.15,
+      6.0,
+      0.0
+     ],
+     [
+      4508.15,
+      4500.0,
+      0.15,
+      6.0,
+      0.0
+     ],
+     [
+      4496.0,
+      4494.425,
+      1.35,
+      0.425,
+      0.0
+     ],
+     [
+      4492.675,
+      4494.325,
+      0.475,
+      0.325,
+      0.0
+     ],
+     [
+      4507.775,
+      4500.0,
+      0.225,
+      6.0,
+      0.0
+     ],
+     [
+      4506.725,
+      4498.8,
+      1.275,
+      0.22,
+      0.0
+     ],
+     [
+      4506.425,
+      4494.2,
+      0.675,
+      0.2,
+      0.0
+     ],
+     [
+      4507.3,
+      4498.05,
+      0.32,
+      0.45,
+      0.0
+     ],
+     [
+      4501.4,
+      4505.55,
+      0.75,
+      0.45,
+      0.0
+     ],
+     [
+      4501.4,
+      4504.605,
+      0.45,
+      0.175,
+      0.0
+     ],
+     [
+      4496.7,
+      4505.32,
+      1.45,
+      0.38,
+      0.0
+     ]
+    ],
+    "circles": [
+     [
+      4503.4,
+      4504.2,
+      0.42
+     ],
+     [
+      4492.65,
+      4503.2,
+      0.34
+     ],
+     [
+      4492.65,
+      4504.0,
+      0.34
+     ],
+     [
+      4492.65,
+      4504.8,
+      0.34
+     ],
+     [
+      4499.4,
+      4499.0,
+      0.34
+     ],
+     [
+      4500.4,
+      4498.7,
+      0.34
+     ],
+     [
+      4503.4,
+      4500.0,
+      0.26
+     ]
+    ]
+   },
+   "colliderLabels": {
+    "boxes": [
+     "north wall",
+     "south wall",
+     "west wall",
+     "east wall",
+     "prop table",
+     "stacked chairs",
+     "stage curtain",
+     "wing curtain leg",
+     "scenery flats",
+     "A-frame ladder",
+     "rehearsal piano",
+     "piano bench",
+     "costume rail"
+    ],
+    "circles": [
+     "work light tripod",
+     "folding chair",
+     "folding chair",
+     "folding chair",
+     "folding chair",
+     "folding chair",
+     "music stand"
+    ]
+   },
+   "pointLightPositions": [
+    [
+     4492.15,
+     2.75,
+     4501.0,
+     "#7dffa0"
+    ],
+    [
+     4497.3,
+     3.7,
+     4497.96,
+     "#ffcf96"
+    ],
+    [
+     4499.1,
+     3.7,
+     4497.96,
+     "#ffcf96"
+    ],
+    [
+     4502.7,
+     3.7,
+     4497.96,
+     "#ffcf96"
+    ],
+    [
+     4497.3,
+     3.7,
+     4502.76,
+     "#ffcf96"
+    ],
+    [
+     4499.1,
+     3.7,
+     4502.76,
+     "#ffcf96"
+    ],
+    [
+     4502.7,
+     3.7,
+     4502.76,
+     "#ffcf96"
+    ],
+    [
+     4495.0,
+     3.2,
+     4495.4,
+     "#ffc890"
+    ],
+    [
+     4505.6,
+     3.2,
+     4496.4,
+     "#c8a0ff"
+    ]
+   ],
+   "pointLightLabels": [
+    "exit sign",
+    "truss par",
+    "truss par",
+    "truss par",
+    "truss par",
+    "truss par",
+    "truss par",
+    "pinboard wash",
+    "upstage blue-violet wash"
+   ],
+   "walkMeshes": [
+    "pace_floor"
+   ],
+   "walkCheck": {
+    "spawn": {
+     "x": -5.2,
+     "z": 1.0,
+     "blocked": false
+    },
+    "spots": {
+     "pace_poster": {
+      "x": -4.0,
+      "z": -4.3,
+      "blocked": false,
+      "pathFromSpawn": 6.5,
+      "clearance": 0.85
+     },
+     "pace_ghost": {
+      "x": 6.6,
+      "z": -3.6,
+      "blocked": false,
+      "pathFromSpawn": 16.4,
+      "clearance": 0.95
+     },
+     "pace_piano": {
+      "x": 1.4,
+      "z": 3.8,
+      "blocked": false,
+      "pathFromSpawn": 9.4,
+      "clearance": 0.63
+     },
+     "pace_light": {
+      "x": 3.7,
+      "z": 3.0,
+      "blocked": false,
+      "pathFromSpawn": 10.9,
+      "clearance": 0.817
+     },
+     "pace_costume21": {
+      "x": -3.3,
+      "z": 4.1,
+      "blocked": false,
+      "pathFromSpawn": 5.0,
+      "clearance": 0.84
+     },
+     "pace_ren": {
+      "x": 2.6,
+      "z": 0.6,
+      "blocked": false,
+      "pathFromSpawn": 8.2,
+      "clearance": 0.74
+     },
+     "pace_sam": {
+      "x": -1.6,
+      "z": -2.4,
+      "blocked": false,
+      "pathFromSpawn": 7.0,
+      "clearance": 1.38
+     },
+     "pace_exit": {
+      "x": -7.2,
+      "z": 1.0,
+      "blocked": false,
+      "pathFromSpawn": 2.0,
+      "clearance": 0.8
+     }
+    },
+    "walkArea": 147.67,
+    "reachableArea": 147.67,
+    "fail": [],
+    "spawnToExit": 2.0,
+    "exitRadius": 1.6
+   },
+   "workLight": {
+    "node": "pace_work_light",
+    "material": "pace_work_light_glow",
+    "glow": [
+     4503.4,
+     1.97,
+     4504.2
+    ],
+    "tripod": [
+     4503.4,
+     4504.2
+    ],
+    "light": {
+     "colour": "#ffc98a",
+     "distance": 9,
+     "decay": 2,
+     "castShadow": false
+    },
+    "storyHook": "pace_light"
+   }
+  },
+  "claremont": {
+   "file": "claremont_interior_v1.glb",
+   "roomKey": "school",
+   "map": "claremont",
+   "zone": {
+    "id": "claremont",
+    "name": "Claremont Secondary",
+    "music": "school",
+    "minX": 4488.8,
+    "maxX": 4511.2,
+    "minZ": 4551.8,
+    "maxZ": 4568.2
+   },
+   "origin": [
+    4500.0,
+    0.0,
+    4560.0
+   ],
+   "size": {
+    "width": 22,
+    "depth": 16,
+    "ceiling": 3.8
+   },
+   "bounds": {
+    "minX": 4489.0,
+    "maxX": 4511.0,
+    "minZ": 4552.0,
+    "maxZ": 4568.0
+   },
+   "floorPolygon": [
+    [
+     4489.0,
+     4552.0
+    ],
+    [
+     4511.0,
+     4552.0
+    ],
+    [
+     4511.0,
+     4568.0
+    ],
+    [
+     4489.0,
+     4568.0
+    ]
+   ],
+   "floorY": 0.0,
+   "spawn": {
+    "map": "claremont",
+    "x": 4508.2,
+    "y": 4560.8,
+    "facing": "left"
+   },
+   "legacySpawn": [
+    -62,
+    10
+   ],
+   "spots": [
+    {
+     "id": "school_jules",
+     "x": 4501.8,
+     "z": 4562.4,
+     "radius": 1.6,
+     "anchor": [
+      4503.0,
+      0.75,
+      4564.0
+     ],
+     "prop": "commons, beside the round lunch tables",
+     "legacy": [
+      -66.0,
+      12.0
+     ],
+     "rest": "label: \"Jules\", who: \"jules\""
+    },
+    {
+     "id": "school_alvarez",
+     "x": 4500.4,
+     "z": 4554.6,
+     "radius": 1.6,
+     "anchor": [
+      4498.1,
+      0.9,
+      4552.33
+     ],
+     "prop": "standing between the history cart and the study tables",
+     "legacy": [
+      -72.0,
+      6.0
+     ],
+     "rest": "label: \"Mr. Alvarez\", who: \"alvarez\""
+    },
+    {
+     "id": "school_cart",
+     "x": 4498.1,
+     "z": 4553.65,
+     "radius": 1.6,
+     "anchor": [
+      4498.38,
+      1.05,
+      4552.38
+     ],
+     "prop": "rolling local-history cart: archival books, programs box, one page sticking up",
+     "legacy": [
+      -74.0,
+      8.5
+     ],
+     "rest": "label: \"History cart\""
+    },
+    {
+     "id": "school_assembly",
+     "x": 4491.8,
+     "z": 4560.9,
+     "radius": 1.6,
+     "anchor": [
+      4491.8,
+      1.0,
+      4566.3
+     ],
+     "prop": "standing at the back of the two rows of gym chairs, facing the stage and lectern",
+     "legacy": [
+      -71.0,
+      14.0
+     ],
+     "rest": "label: \"Assembly stage\", days: [10]"
+    },
+    {
+     "id": "school_program10",
+     "x": 4495.4,
+     "z": 4564.3,
+     "radius": 1.5,
+     "anchor": [
+      4494.12,
+      0.455,
+      4565.22
+     ],
+     "prop": "folded assembly program on the east front corner of the stage (node school_program10_prop)",
+     "legacy": [
+      -75.0,
+      12.0
+     ],
+     "rest": "label: \"Folded program\", days: [10]"
+    },
+    {
+     "id": "school_lunch",
+     "x": 4506.1,
+     "z": 4565.9,
+     "radius": 1.6,
+     "anchor": [
+      4506.1,
+      0.95,
+      4567.2
+     ],
+     "prop": "cafeteria counter with tray rail, sneeze guard and the LUNCH menu board",
+     "legacy": [
+      -60.0,
+      16.0
+     ],
+     "rest": "label: \"Lunch counter\""
+    },
+    {
+     "id": "school_energy",
+     "x": 4509.3,
+     "z": 4564.7,
+     "radius": 1.5,
+     "anchor": [
+      4510.2,
+      1.0,
+      4564.7
+     ],
+     "prop": "glass-front drink cooler of highlighter-coloured cans",
+     "legacy": [
+      -58.0,
+      8.0
+     ],
+     "rest": "label: \"Drink fridge\""
+    },
+    {
+     "id": "school_exit",
+     "x": 4510.1,
+     "z": 4560.0,
+     "radius": 1.6,
+     "anchor": [
+      4511.0,
+      1.2,
+      4560.0
+     ],
+     "prop": "green-framed double glass front doors under the EXIT sign",
+     "legacy": [
+      -56.4,
+      10.0
+     ],
+     "rest": "label: \"Front doors\""
+    },
+    {
+     "id": "school_board",
+     "x": 4510.0,
+     "z": 4556.6,
+     "radius": 1.4,
+     "anchor": [
+      4511.0,
+      1.64,
+      4556.6
+     ],
+     "prop": "forest-green CLAREMONT welcome board on the entry wall",
+     "legacy": [
+      -60.0,
+      4.0
+     ],
+     "rest": "label: \"Claremont\", decorative: true, line: \"Claremont Secondary. The sign is greener than the weather, and that is its job.\""
+    }
+   ],
+   "colliders": {
+    "boxes": [
+     [
+      4500.0,
+      4551.85,
+      11.3,
+      0.15,
+      0.0
+     ],
+     [
+      4500.0,
+      4568.15,
+      11.3,
+      0.15,
+      0.0
+     ],
+     [
+      4488.85,
+      4560.0,
+      0.15,
+      8.0,
+      0.0
+     ],
+     [
+      4511.15,
+      4560.0,
+      0.15,
+      8.0,
+      0.0
+     ],
+     [
+      4493.15,
+      4552.2,
+      3.85,
+      0.2,
+      0.0
+     ],
+     [
+      4489.2,
+      4555.7,
+      0.2,
+      3.3,
+      0.0
+     ],
+     [
+      4493.2,
+      4554.4,
+      2.45,
+      0.32,
+      0.0
+     ],
+     [
+      4493.2,
+      4556.7,
+      2.45,
+      0.32,
+      0.0
+     ],
+     [
+      4498.14,
+      4552.35,
+      0.74,
+      0.35,
+      0.0
+     ],
+     [
+      4502.8,
+      4555.0,
+      1.8,
+      1.35,
+      0.0
+     ],
+     [
+      4506.9,
+      4555.0,
+      1.8,
+      1.35,
+      0.0
+     ],
+     [
+      4491.725,
+      4566.5,
+      2.675,
+      1.5,
+      0.0
+     ],
+     [
+      4494.65,
+      4567.1,
+      0.25,
+      0.5,
+      0.0
+     ],
+     [
+      4491.8,
+      4562.3,
+      2.15,
+      0.35,
+      0.0
+     ],
+     [
+      4491.8,
+      4563.3,
+      2.15,
+      0.35,
+      0.0
+     ],
+     [
+      4506.1,
+      4567.36,
+      2.55,
+      0.64,
+      0.0
+     ],
+     [
+      4510.585,
+      4564.7,
+      0.415,
+      0.75,
+      0.0
+     ],
+     [
+      4497.6,
+      4567.71,
+      1.45,
+      0.29,
+      0.0
+     ],
+     [
+      4500.6,
+      4558.2,
+      1.25,
+      0.4,
+      0.0
+     ]
+    ],
+    "circles": [
+     [
+      4503.0,
+      4564.0,
+      0.98
+     ],
+     [
+      4498.8,
+      4563.8,
+      0.98
+     ],
+     [
+      4510.3,
+      4553.4,
+      0.34
+     ],
+     [
+      4510.3,
+      4566.8,
+      0.34
+     ],
+     [
+      4504.6,
+      4559.0,
+      0.55
+     ],
+     [
+      4506.0,
+      4559.0,
+      0.55
+     ],
+     [
+      4505.3,
+      4559.8,
+      0.38
+     ]
+    ]
+   },
+   "colliderLabels": {
+    "boxes": [
+     "north wall",
+     "south wall",
+     "west wall",
+     "east wall",
+     "north shelving",
+     "west shelving",
+     "library stack",
+     "library stack",
+     "history cart",
+     "study table and chairs",
+     "study table and chairs",
+     "assembly stage",
+     "stage steps",
+     "assembly chairs",
+     "assembly chairs",
+     "lunch counter",
+     "drink cooler",
+     "archive display case",
+     "circulation desk"
+    ],
+    "circles": [
+     "commons table and stools",
+     "commons table and stools",
+     "potted plant",
+     "potted plant",
+     "reading armchair",
+     "reading armchair",
+     "low table"
+    ]
+   },
+   "pointLightPositions": [
+    [
+     4510.85,
+     2.79,
+     4560.0,
+     "#7dffa0"
+    ],
+    [
+     4491.8,
+     3.0,
+     4565.9,
+     "#ffe2b8"
+    ],
+    [
+     4493.5,
+     2.95,
+     4555.5,
+     "#fff0dc"
+    ],
+    [
+     4500.0,
+     2.95,
+     4555.5,
+     "#fff0dc"
+    ],
+    [
+     4506.0,
+     2.95,
+     4555.5,
+     "#fff0dc"
+    ],
+    [
+     4493.5,
+     2.95,
+     4560.0,
+     "#fff0dc"
+    ],
+    [
+     4500.0,
+     2.95,
+     4560.0,
+     "#fff0dc"
+    ],
+    [
+     4506.0,
+     2.95,
+     4560.0,
+     "#fff0dc"
+    ],
+    [
+     4500.0,
+     2.95,
+     4563.5,
+     "#fff0dc"
+    ],
+    [
+     4506.0,
+     2.95,
+     4563.5,
+     "#fff0dc"
+    ]
+   ],
+   "pointLightLabels": [
+    "exit sign",
+    "stage wash",
+    "linear pendant",
+    "linear pendant",
+    "linear pendant",
+    "linear pendant",
+    "linear pendant",
+    "linear pendant",
+    "linear pendant",
+    "linear pendant"
+   ],
+   "walkMeshes": [
+    "claremont_floor"
+   ],
+   "walkCheck": {
+    "spawn": {
+     "x": 8.2,
+     "z": 0.8,
+     "blocked": false
+    },
+    "spots": {
+     "school_exit": {
+      "x": 10.1,
+      "z": 0.0,
+      "blocked": false,
+      "pathFromSpawn": 2.7,
+      "clearance": 0.9
+     },
+     "school_board": {
+      "x": 10.0,
+      "z": -3.4,
+      "blocked": false,
+      "pathFromSpawn": 6.0,
+      "clearance": 1.0
+     },
+     "school_cart": {
+      "x": -1.9,
+      "z": -6.35,
+      "blocked": false,
+      "pathFromSpawn": 17.25,
+      "clearance": 0.95
+     },
+     "school_alvarez": {
+      "x": 0.4,
+      "z": -5.4,
+      "blocked": false,
+      "pathFromSpawn": 14.0,
+      "clearance": 0.6
+     },
+     "school_program10": {
+      "x": -4.6,
+      "z": 4.3,
+      "blocked": false,
+      "pathFromSpawn": 16.3,
+      "clearance": 1.221
+     },
+     "school_assembly": {
+      "x": -8.2,
+      "z": 0.9,
+      "blocked": false,
+      "pathFromSpawn": 16.5,
+      "clearance": 1.05
+     },
+     "school_lunch": {
+      "x": 6.1,
+      "z": 5.9,
+      "blocked": false,
+      "pathFromSpawn": 7.2,
+      "clearance": 0.82
+     },
+     "school_energy": {
+      "x": 9.3,
+      "z": 4.7,
+      "blocked": false,
+      "pathFromSpawn": 5.0,
+      "clearance": 0.87
+     },
+     "school_jules": {
+      "x": 1.8,
+      "z": 2.4,
+      "blocked": false,
+      "pathFromSpawn": 8.0,
+      "clearance": 1.02
+     }
+    },
+    "walkArea": 216.71,
+    "reachableArea": 216.71,
+    "fail": [],
+    "spawnToExit": 2.06,
+    "exitRadius": 1.6
+   },
+   "dayProps": {
+    "school_program10_prop": {
+     "showOnDays": [
+      10
+     ]
+    }
+   }
+  },
+  "ballet": {
+   "file": "ballet_interior_v1.glb",
+   "roomKey": "ballet",
+   "map": "ballet",
+   "zone": {
+    "id": "ballet",
+    "name": "Victoria Academy of Ballet",
+    "music": "rehearsal",
+    "minX": 4491.8,
+    "maxX": 4508.2,
+    "minZ": 4614.3,
+    "maxZ": 4625.7
+   },
+   "origin": [
+    4500.0,
+    0.0,
+    4620.0
+   ],
+   "size": {
+    "width": 16,
+    "depth": 11,
+    "ceiling": 5.0
+   },
+   "bounds": {
+    "minX": 4492.0,
+    "maxX": 4508.0,
+    "minZ": 4614.5,
+    "maxZ": 4625.5
+   },
+   "floorPolygon": [
+    [
+     4492.0,
+     4614.5
+    ],
+    [
+     4508.0,
+     4614.5
+    ],
+    [
+     4508.0,
+     4625.5
+    ],
+    [
+     4492.0,
+     4625.5
+    ]
+   ],
+   "floorY": 0.0,
+   "spawn": {
+    "map": "ballet",
+    "x": 4494.8,
+    "y": 4621.5,
+    "facing": "right"
+   },
+   "legacySpawn": [
+    62,
+    33
+   ],
+   "spots": [
+    {
+     "id": "ballet_pell",
+     "x": 4501.2,
+     "z": 4620.6,
+     "radius": 1.6,
+     "anchor": [
+      4501.2,
+      0.0,
+      4620.6
+     ],
+     "prop": "centre of the studio floor, facing the mirror",
+     "legacy": [
+      64.0,
+      32.0
+     ],
+     "rest": "label: \"Ms. Pell\", who: \"pell\", script: \"ballet_pell\""
+    },
+    {
+     "id": "ballet_barre12",
+     "x": 4500.5,
+     "z": 4615.7,
+     "radius": 1.6,
+     "anchor": [
+      4500.5,
+      1.06,
+      4614.74
+     ],
+     "prop": "double-height polished wooden wall barres under the arched north windows",
+     "legacy": [
+      66.0,
+      39.0
+     ],
+     "rest": "label: \"Studio barre\", days: [12]"
+    },
+    {
+     "id": "ballet_mirror",
+     "x": 4506.7,
+     "z": 4619.4,
+     "radius": 1.6,
+     "anchor": [
+      4507.97,
+      0.58,
+      4619.4
+     ],
+     "prop": "full-length studio mirror; the pencilled notes (node ballet_mirror_notes) sit low on the glass right here",
+     "legacy": [
+      70.0,
+      36.0
+     ],
+     "rest": "label: \"Studio mirror\""
+    },
+    {
+     "id": "ballet_piano13",
+     "x": 4504.35,
+     "z": 4623.2,
+     "radius": 1.6,
+     "anchor": [
+      4504.35,
+      0.98,
+      4624.87
+     ],
+     "prop": "studio upright piano with bench and pencilled sheet music",
+     "legacy": [
+      69.0,
+      31.0
+     ],
+     "rest": "label: \"Studio piano\", days: [13]"
+    },
+    {
+     "id": "ballet_exit",
+     "x": 4492.8,
+     "z": 4621.5,
+     "radius": 1.6,
+     "anchor": [
+      4492.0,
+      1.3,
+      4621.5
+     ],
+     "prop": "white panelled double studio doors under the academy plaque",
+     "legacy": [
+      53.6,
+      34.0
+     ],
+     "rest": "label: \"Front doors\""
+    }
+   ],
+   "colliders": {
+    "boxes": [
+     [
+      4500.0,
+      4614.35,
+      8.3,
+      0.15,
+      0.0
+     ],
+     [
+      4500.0,
+      4625.65,
+      8.3,
+      0.15,
+      0.0
+     ],
+     [
+      4491.85,
+      4620.0,
+      0.15,
+      5.5,
+      0.0
+     ],
+     [
+      4508.15,
+      4620.0,
+      0.15,
+      5.5,
+      0.0
+     ],
+     [
+      4492.46,
+      4617.2,
+      0.46,
+      2.45,
+      0.0
+     ],
+     [
+      4507.725,
+      4620.0,
+      0.275,
+      5.5,
+      0.0
+     ],
+     [
+      4500.0,
+      4614.72,
+      6.7,
+      0.22,
+      0.0
+     ],
+     [
+      4495.6,
+      4624.92,
+      1.65,
+      0.36,
+      0.0
+     ],
+     [
+      4504.35,
+      4625.05,
+      0.75,
+      0.45,
+      0.0
+     ],
+     [
+      4504.35,
+      4624.105,
+      0.45,
+      0.175,
+      0.0
+     ],
+     [
+      4506.9,
+      4624.9,
+      0.3,
+      0.24,
+      0.0
+     ],
+     [
+      4506.0,
+      4625.2,
+      0.22,
+      0.22,
+      0.0
+     ]
+    ],
+    "circles": [
+     [
+      4492.7,
+      4624.9,
+      0.36
+     ]
+    ]
+   },
+   "colliderLabels": {
+    "boxes": [
+     "north wall",
+     "south wall",
+     "west wall",
+     "east wall",
+     "cubbies and bench",
+     "mirror-wall barre",
+     "north wall barre",
+     "portable barre",
+     "studio piano",
+     "piano bench",
+     "rosin box",
+     "speaker"
+    ],
+    "circles": [
+     "potted fig"
+    ]
+   },
+   "pointLightPositions": [
+    [
+     4492.15,
+     2.92,
+     4621.5,
+     "#7dffa0"
+    ],
+    [
+     4496.0,
+     3.4,
+     4618.4,
+     "#ffe0bc"
+    ],
+    [
+     4496.0,
+     3.4,
+     4622.0,
+     "#ffe0bc"
+    ],
+    [
+     4503.0,
+     3.4,
+     4618.4,
+     "#ffe0bc"
+    ],
+    [
+     4503.0,
+     3.4,
+     4622.0,
+     "#ffe0bc"
+    ]
+   ],
+   "pointLightLabels": [
+    "exit sign",
+    "opal pendant",
+    "opal pendant",
+    "opal pendant",
+    "opal pendant"
+   ],
+   "walkMeshes": [
+    "ballet_floor"
+   ],
+   "walkCheck": {
+    "spawn": {
+     "x": -5.2,
+     "z": 1.5,
+     "blocked": false
+    },
+    "spots": {
+     "ballet_exit": {
+      "x": -7.2,
+      "z": 1.5,
+      "blocked": false,
+      "pathFromSpawn": 2.0,
+      "clearance": 0.8
+     },
+     "ballet_mirror": {
+      "x": 6.7,
+      "z": -0.6,
+      "blocked": false,
+      "pathFromSpawn": 14.0,
+      "clearance": 0.75
+     },
+     "ballet_barre12": {
+      "x": 0.5,
+      "z": -4.3,
+      "blocked": false,
+      "pathFromSpawn": 11.5,
+      "clearance": 0.76
+     },
+     "ballet_piano13": {
+      "x": 4.35,
+      "z": 3.2,
+      "blocked": false,
+      "pathFromSpawn": 11.25,
+      "clearance": 0.73
+     },
+     "ballet_pell": {
+      "x": 1.2,
+      "z": 0.6,
+      "blocked": false,
+      "pathFromSpawn": 7.3,
+      "clearance": 4.287
+     }
+    },
+    "walkArea": 133.86,
+    "reachableArea": 133.86,
+    "fail": [],
+    "spawnToExit": 2.0,
+    "exitRadius": 1.6
+   },
+   "mirror": {
+    "node": "ballet_mirror_glass",
+    "notesNode": "ballet_mirror_notes",
+    "notesShowFromDay": 13,
+    "plane": {
+     "x": 4507.975,
+     "minZ": 4615.1,
+     "maxZ": 4624.9,
+     "minY": 0.25,
+     "maxY": 2.45,
+     "facing": [
+      -1,
+      0,
+      0
+     ]
+    }
+   }
+  }
+ },
+ "materialHooks": {
+  "alwaysOn": [
+   "ia_sign",
+   "ia_glow_warm",
+   "ia_glow_strip"
+  ],
+  "daylightWindow": [
+   "ia_window"
+  ],
+  "workLight": [
+   "pace_work_light_glow"
+  ],
+  "mirror": [
+   "ia_mirror"
+  ]
+ },
+ "cityTs": {
+  "ROOMS": {
+   "pace": "  pace: { map: \"pace\", x: 4494.8, y: 4501.0, facing: \"right\" },",
+   "school": "  school: { map: \"claremont\", x: 4508.2, y: 4560.8, facing: \"left\" },",
+   "ballet": "  ballet: { map: \"ballet\", x: 4494.8, y: 4621.5, facing: \"right\" },"
+  },
+  "SPOTS": [
+   "  { id: \"pace_ren\", x: 4502.6, z: 4500.6, radius: 1.6, label: \"Ren\", who: \"ren\", days: [3], hideFlag: \"d3.rehearse\" },",
+   "  { id: \"pace_ren6\", x: 4502.6, z: 4500.6, radius: 1.6, label: \"Ren\", who: \"ren\", days: [6] },",
+   "  { id: \"pace_ren21\", x: 4502.6, z: 4500.6, radius: 1.6, label: \"Ren\", who: \"ren\", days: [21] },",
+   "  { id: \"pace_ren22\", x: 4502.6, z: 4500.6, radius: 1.6, label: \"Ren\", who: \"ren\", days: [22] },",
+   "  { id: \"pace_ren23\", x: 4502.6, z: 4500.6, radius: 1.6, label: \"Ren\", who: \"ren\", days: [23] },",
+   "  { id: \"pace_ren24\", x: 4502.6, z: 4500.6, radius: 1.6, label: \"Ren\", who: \"ren\", days: [24] },",
+   "  { id: \"pace_sam\", x: 4498.4, z: 4497.6, radius: 1.6, label: \"Sam\", who: \"sam\", days: [3], hideFlag: \"d3.rehearse\" },",
+   "  { id: \"pace_sam17\", x: 4498.4, z: 4497.6, radius: 1.6, label: \"Sam\", who: \"sam\", days: [17] },",
+   "  { id: \"pace_sam23\", x: 4498.4, z: 4497.6, radius: 1.6, label: \"Sam\", who: \"sam\", days: [23] },",
+   "  { id: \"pace_piano\", x: 4501.4, z: 4503.8, radius: 1.6, label: \"Piano\" },",
+   "  { id: \"pace_light\", x: 4503.7, z: 4503.0, radius: 1.5, label: \"Work light\" },",
+   "  { id: \"pace_ghost\", x: 4506.6, z: 4496.4, radius: 1.8, label: \"Figure\", days: [3], requireFlag: \"d3.rehearse\", hideFlag: \"d3.seen\" },",
+   "  { id: \"pace_poster\", x: 4496.0, z: 4495.7, radius: 1.4, label: \"Colour test\" },",
+   "  { id: \"pace_costume21\", x: 4496.7, z: 4504.1, radius: 1.6, label: \"Costume rail\", days: [21] },",
+   "  { id: \"pace_exit\", x: 4492.8, z: 4501.0, radius: 1.6, label: \"Door\" },",
+   "  { id: \"school_jules\", x: 4501.8, z: 4562.4, radius: 1.6, label: \"Jules\", who: \"jules\" },",
+   "  { id: \"school_alvarez\", x: 4500.4, z: 4554.6, radius: 1.6, label: \"Mr. Alvarez\", who: \"alvarez\" },",
+   "  { id: \"school_cart\", x: 4498.1, z: 4553.65, radius: 1.6, label: \"History cart\" },",
+   "  { id: \"school_assembly\", x: 4491.8, z: 4560.9, radius: 1.6, label: \"Assembly stage\", days: [10] },",
+   "  { id: \"school_program10\", x: 4495.4, z: 4564.3, radius: 1.5, label: \"Folded program\", days: [10] },",
+   "  { id: \"school_lunch\", x: 4506.1, z: 4565.9, radius: 1.6, label: \"Lunch counter\" },",
+   "  { id: \"school_energy\", x: 4509.3, z: 4564.7, radius: 1.5, label: \"Drink fridge\" },",
+   "  { id: \"school_exit\", x: 4510.1, z: 4560.0, radius: 1.6, label: \"Front doors\" },",
+   "  { id: \"school_board\", x: 4510.0, z: 4556.6, radius: 1.4, label: \"Claremont\", decorative: true, line: \"Claremont Secondary. The sign is greener than the weather, and that is its job.\" },",
+   "  { id: \"ballet_pell\", x: 4501.2, z: 4620.6, radius: 1.6, label: \"Ms. Pell\", who: \"pell\", script: \"ballet_pell\" },",
+   "  { id: \"ballet_barre12\", x: 4500.5, z: 4615.7, radius: 1.6, label: \"Studio barre\", days: [12] },",
+   "  { id: \"ballet_mirror\", x: 4506.7, z: 4619.4, radius: 1.6, label: \"Studio mirror\" },",
+   "  { id: \"ballet_piano13\", x: 4504.35, z: 4623.2, radius: 1.6, label: \"Studio piano\", days: [13] },",
+   "  { id: \"ballet_exit\", x: 4492.8, z: 4621.5, radius: 1.6, label: \"Front doors\" },"
+  ],
+  "ZONES": [
+   "  { id: \"pace\", name: \"PACE rehearsal room\", music: \"rehearsal\", minX: 4491.8, maxX: 4508.2, minZ: 4493.8, maxZ: 4506.2 },",
+   "  { id: \"claremont\", name: \"Claremont Secondary\", music: \"school\", minX: 4488.8, maxX: 4511.2, minZ: 4551.8, maxZ: 4568.2 },",
+   "  { id: \"ballet\", name: \"Victoria Academy of Ballet\", music: \"rehearsal\", minX: 4491.8, maxX: 4508.2, minZ: 4614.3, maxZ: 4625.7 },"
+  ]
+ }
+}
