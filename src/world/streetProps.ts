@@ -140,6 +140,8 @@ export type StreetPropsController = {
   addChunks(newChunks: PropChunk[]): void
   addNightMats(mats: NightMatEntry[]): void
   addLampPoints(pts: LampPoint[]): void
+  setOverrideLampPoints(pts: LampPoint[] | null): void
+  setHidden(hidden: boolean): void
   update(
     now: number,
     camX: number,
@@ -365,11 +367,19 @@ export async function loadStreetProps(
     let lastCullAt = -1
     let lastLightsAt = -1
     let drawScale = 1
+    let hidden = false
+    let overrideLampPoints: LampPoint[] | null = null
 
     return {
       colliderHash,
       setDrawScale(s: number) {
         drawScale = s
+      },
+      setHidden(h: boolean) {
+        if (hidden !== h) {
+          hidden = h
+          lastCullAt = -1
+        }
       },
       addChunks(newChunks: PropChunk[]) {
         chunks.push(...newChunks)
@@ -380,6 +390,10 @@ export async function loadStreetProps(
       },
       addLampPoints(pts: LampPoint[]) {
         lampPoints.push(...pts)
+        lastLightsAt = -1
+      },
+      setOverrideLampPoints(pts: LampPoint[] | null) {
+        overrideLampPoints = pts
         lastLightsAt = -1
       },
       update(now, camX, camY, camZ, heroX, heroZ, heroYaw, quality, nightWeight, duskWeight) {
@@ -398,7 +412,7 @@ export async function loadStreetProps(
             const dx = ch.cx - camX
             const dy = ch.cy - camY
             const dz = ch.cz - camZ
-            const vis = dx * dx + dy * dy + dz * dz < limit * limit
+            const vis = !hidden && dx * dx + dy * dy + dz * dz < limit * limit
             for (const m of ch.meshes) {
               if (m.visible !== vis) m.visible = vis
             }
@@ -408,7 +422,9 @@ export async function loadStreetProps(
         // Snap 6 warm PointLights to nearest lamps ahead of hero every 0.5 s
         if (lastLightsAt < 0 || now - lastLightsAt >= 500) {
           lastLightsAt = now
-          if (k <= 0.02 || !lampPoints.length) {
+          const activePoints = overrideLampPoints ?? lampPoints
+          const lightK = overrideLampPoints ? Math.max(0.55, k) : k
+          if (lightK <= 0.02 || !activePoints.length) {
             for (const l of pool) {
               l.visible = false
               l.intensity = 0
@@ -417,17 +433,19 @@ export async function loadStreetProps(
             const fwdX = Math.sin(heroYaw)
             const fwdZ = Math.cos(heroYaw)
             const candidates: { pt: LampPoint; d2: number }[] = []
-            for (const pt of lampPoints) {
+            for (const pt of activePoints) {
               const dx = pt.x - heroX
               const dz = pt.z - heroZ
               const d2 = dx * dx + dz * dz
               if (d2 > 3600) continue
-              const dot = dx * fwdX + dz * fwdZ
-              if (dot < -2) continue
+              if (!overrideLampPoints) {
+                const dot = dx * fwdX + dz * fwdZ
+                if (dot < -2) continue
+              }
               candidates.push({ pt, d2 })
             }
             candidates.sort((a, b) => a.d2 - b.d2)
-            const intensity = lerp(0, 9.5, k)
+            const intensity = lerp(0, overrideLampPoints ? 6.5 : 9.5, lightK)
             for (let i = 0; i < pool.length; i++) {
               const light = pool[i]
               const pick = candidates[i]

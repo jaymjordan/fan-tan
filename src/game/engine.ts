@@ -689,7 +689,61 @@ export function boot(root: HTMLElement): void {
         startRainWatch()
         return
       }
-      if (shotParam === "home_sleep") {
+      if (shotParam === "home_east_gate") {
+        px = -18.18
+        py = 0
+        pz = -172.58
+        yaw = -Math.PI / 2
+        cameraYaw = -Math.PI / 2
+        camDist = 4.2
+        dogX = -17.5
+        dogZ = -172.0
+        dogYaw = -Math.PI / 2
+        return
+      }
+      if (shotParam === "home_west_door") {
+        px = -33.63
+        py = 0
+        pz = -169.32
+        yaw = Math.PI / 2
+        cameraYaw = Math.PI / 2
+        camDist = 4.2
+        dogX = -34.2
+        dogZ = -168.7
+        dogYaw = Math.PI / 2
+        return
+      }
+      if (shotParam === "home_east_gate") {
+      px = -18.18
+      py = 0
+      pz = -172.58
+      yaw = -Math.PI / 2
+      cameraYaw = -Math.PI / 2
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "home_west_door") {
+      px = -33.63
+      py = 0
+      pz = -169.32
+      yaw = Math.PI / 2
+      cameraYaw = Math.PI / 2
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "home_sleep") {
         px = HERO_HOME_SPAWN.x
         py = HERO_HOME_SPAWN.y
         pz = HERO_HOME_SPAWN.z
@@ -1089,6 +1143,36 @@ export function boot(root: HTMLElement): void {
       startRainWatch()
       return
     }
+    if (shotParam === "home_east_gate") {
+      px = -18.18
+      py = 0
+      pz = -172.58
+      yaw = -Math.PI / 2
+      cameraYaw = -Math.PI / 2
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "home_west_door") {
+      px = -33.63
+      py = 0
+      pz = -169.32
+      yaw = Math.PI / 2
+      cameraYaw = Math.PI / 2
+      camExtra = 0
+      camDist = 4.2
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 4.2, py + 2.35, pz + Math.cos(behind) * 4.2)
+      cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
     if (shotParam === "home_sleep") {
       px = HERO_HOME_SPAWN.x
       py = HERO_HOME_SPAWN.y
@@ -1148,6 +1232,17 @@ export function boot(root: HTMLElement): void {
   function persist(): void {
     if (!save) return
     remember()
+    if (worldAssets.victoriaWorld.isInHomeInterior()) {
+      const gateExit = worldAssets.getHomeInterior()?.meta.spawnPoints.world_alley_gate
+      const gx = gateExit?.pos[0] ?? -17.63
+      const gz = gateExit?.pos[2] ?? -172.6
+      if (save.pos) {
+        save.pos.x = gx
+        save.pos.y = gz
+      }
+      save.dog.x = gx + 0.65
+      save.dog.y = gz
+    }
     writeSave(save)
   }
 
@@ -1648,8 +1743,128 @@ export function boot(root: HTMLElement): void {
     requestAnimationFrame(() => loader.classList.remove("show"))
   }
 
+  let homeTransitioning = false
+
+  async function enterHome(spawnId: "courtyard_from_gate" | "kitchen_from_west_door"): Promise<void> {
+    const interior = worldAssets.getHomeInterior()
+    if (!interior || homeTransitioning) return
+    homeTransitioning = true
+    freezeInput()
+    const fadeEl = root.querySelector<HTMLElement>(".fade")
+    if (fadeEl) fadeEl.classList.add("on")
+    try {
+      await interior.ensureLoaded(() => {
+        lastClockApplied = Number.NaN
+        applyClock()
+      }, worldAssets.getStreetProps())
+      scenery.group.visible = false
+      interior.group.visible = true
+      worldAssets.victoriaWorld.setInHomeInterior(true)
+      worldAssets.getStreetProps()?.setHidden(true)
+      worldAssets.getStreetProps()?.setOverrideLampPoints(interior.lightCandidates)
+      for (const npc of npcs.values()) npc.visible = false
+      const sp = interior.meta.spawnPoints[spawnId]
+      if (sp) {
+        px = sp.pos[0]
+        py = sp.pos[1]
+        pz = sp.pos[2]
+        yaw = sp.yaw
+        cameraYaw = sp.yaw
+      }
+      const dogSp = spawnId === "courtyard_from_gate" ? interior.meta.spawnPoints.biscuit_courtyard : null
+      if (dogSp) {
+        dogX = dogSp.pos[0]
+        dogY = dogSp.pos[1]
+        dogZ = dogSp.pos[2]
+        dogYaw = dogSp.yaw
+      } else {
+        dogX = px + Math.cos(yaw) * 0.65
+        dogY = py
+        dogZ = pz - Math.sin(yaw) * 0.65
+        dogYaw = yaw
+      }
+      dogVx = 0
+      dogVz = 0
+      playChime("door")
+    } finally {
+      window.setTimeout(() => {
+        if (fadeEl) fadeEl.classList.remove("on")
+        homeTransitioning = false
+      }, 220)
+    }
+  }
+
+  function exitHome(spawnId: "world_alley_gate" | "world_breezeway_door"): void {
+    const interior = worldAssets.getHomeInterior()
+    if (!interior || homeTransitioning) return
+    homeTransitioning = true
+    freezeInput()
+    const fadeEl = root.querySelector<HTMLElement>(".fade")
+    if (fadeEl) fadeEl.classList.add("on")
+    window.setTimeout(() => {
+      interior.group.visible = false
+      scenery.group.visible = true
+      worldAssets.victoriaWorld.setInHomeInterior(false)
+      worldAssets.getStreetProps()?.setHidden(false)
+      worldAssets.getStreetProps()?.setOverrideLampPoints(null)
+      const sp = interior.meta.spawnPoints[spawnId]
+      if (sp) {
+        px = sp.pos[0]
+        py = sp.pos[1]
+        pz = sp.pos[2]
+        yaw = sp.yaw
+        cameraYaw = sp.yaw
+      }
+      dogX = px + Math.cos(yaw) * 0.65
+      dogY = py
+      dogZ = pz - Math.sin(yaw) * 0.65
+      dogYaw = yaw
+      dogVx = 0
+      dogVz = 0
+      playChime("door")
+      if (fadeEl) fadeEl.classList.remove("on")
+      homeTransitioning = false
+    }, 200)
+  }
+
+  function triggerHomeSleep(toastMsg: string): void {
+    if (!save) return
+    freezeInput()
+    rainOn = false
+    ui.flash()
+    pushToast(toastMsg)
+    setEveningStep(save, "done")
+    const day = save.activeDay ?? 7
+    if (!save.completedDays.includes(day)) save.completedDays.push(day)
+    save.flags[`done.${day}`] = true
+    persist()
+    sync()
+    const fadeEl = root.querySelector<HTMLElement>(".fade")
+    if (fadeEl) fadeEl.classList.add("on")
+    window.setTimeout(() => {
+      if (!save) return
+      if (fadeEl) fadeEl.classList.remove("on")
+      const def = dayById(7)
+      summary = {
+        day: save.activeDay ?? 7,
+        title: "Uptown after dark",
+        wrap: fill(def.wrap ?? "", save),
+        clueIds: [],
+        allowance: 0,
+        jitteryCleared: false,
+      }
+      screen = "summary"
+      sync()
+      persist()
+    }, 950)
+  }
+
   type TargetHit =
     | { kind: "plugin"; item: InteractTarget; dist: number }
+    | { kind: "home_enter"; spawn: "courtyard_from_gate" | "kitchen_from_west_door"; label: string; dist: number }
+    | { kind: "home_exit"; spawn: "world_alley_gate" | "world_breezeway_door"; label: string; dist: number }
+    | { kind: "home_french_doors"; open: boolean; dist: number }
+    | { kind: "home_interact"; id: "coat_rack" | "gas_fireplace" | "victoria_bed"; label: string; dist: number }
     | { kind: "bus"; leg: "north" | "south"; dist: number }
     | { kind: "home_sleep"; dist: number }
     | { kind: "seat"; seat: FoodCourtSeat; dist: number }
@@ -1658,14 +1873,79 @@ export function boot(root: HTMLElement): void {
     | { kind: "spot"; spot: Spot }
 
   function target(): TargetHit | null {
-    if (!save || ridingBus || seatedAt) return null
+    if (!save || ridingBus || seatedAt || homeTransitioning) return null
     const pluginHit = selectNearestInteractable(interactProviders, px, pz)
     if (pluginHit) return { kind: "plugin", item: pluginHit.target, dist: pluginHit.dist }
     let best: TargetHit | null = null
     let bestDist = Number.POSITIVE_INFINITY
 
+    const interior = worldAssets.getHomeInterior()
+    if (interior) {
+      if (!worldAssets.victoriaWorld.isInHomeInterior()) {
+        const gTrig = interior.meta.doors.east_alley_gate.trigger
+        const gDist = Math.hypot(gTrig.centre[0] - px, gTrig.centre[2] - pz)
+        if (gDist < gTrig.radius + 0.5 && gDist < bestDist) {
+          best = { kind: "home_enter", spawn: "courtyard_from_gate", label: "Press E to enter 555 Chatham", dist: gDist }
+          bestDist = gDist
+        }
+        const wTrig = interior.meta.doors.west_breezeway_door.trigger
+        const wDist = Math.hypot(wTrig.centre[0] - px, wTrig.centre[2] - pz)
+        if (wDist < wTrig.radius + 0.5 && wDist < bestDist) {
+          best = { kind: "home_enter", spawn: "kitchen_from_west_door", label: "Press E to enter 555 Chatham", dist: wDist }
+          bestDist = wDist
+        }
+      } else {
+        if (py < 1.0) {
+          const gExit = interior.meta.doors.east_alley_gate.interiorTrigger
+          const gExitDist = Math.hypot(gExit.centre[0] - px, gExit.centre[2] - pz)
+          if (gExitDist < gExit.radius + 0.45 && gExitDist < bestDist) {
+            best = { kind: "home_exit", spawn: "world_alley_gate", label: "Press E to step out to alley", dist: gExitDist }
+            bestDist = gExitDist
+          }
+          const wExit = interior.meta.doors.west_breezeway_door.interiorTrigger
+          const wExitDist = Math.hypot(wExit.centre[0] - px, wExit.centre[2] - pz)
+          if (wExitDist < wExit.radius + 0.45 && wExitDist < bestDist) {
+            best = { kind: "home_exit", spawn: "world_breezeway_door", label: "Press E to step out to breezeway", dist: wExitDist }
+            bestDist = wExitDist
+          }
+          const fdTrig = interior.meta.doors.east_glass_doors.trigger
+          const fdDist = Math.hypot(fdTrig.centre[0] - px, fdTrig.centre[2] - pz)
+          if (fdDist < fdTrig.radius + 0.45 && fdDist < bestDist) {
+            best = { kind: "home_french_doors", open: interior.areFrenchDoorsOpen(), dist: fdDist }
+            bestDist = fdDist
+          }
+          const coat = interior.meta.interactables.coat_rack
+          if (coat) {
+            const cDist = Math.hypot(coat.centre.world[0] - px, coat.centre.world[2] - pz)
+            if (cDist < 1.8 && cDist < bestDist) {
+              best = { kind: "home_interact", id: "coat_rack", label: "Press E to hang raincoat / dry off", dist: cDist }
+              bestDist = cDist
+            }
+          }
+          const fire = interior.meta.interactables.gas_fireplace
+          if (fire) {
+            const fDist = Math.hypot(fire.centre.world[0] - px, fire.centre.world[2] - pz)
+            if (fDist < 2.0 && fDist < bestDist) {
+              best = { kind: "home_interact", id: "gas_fireplace", label: "Press E to warm up by the fireplace", dist: fDist }
+              bestDist = fDist
+            }
+          }
+        } else if (py >= 2.2) {
+          const bed = interior.meta.interactables.victoria_bed
+          if (bed) {
+            const bPos = bed.approach?.world ?? bed.centre.world
+            const bDist = Math.hypot(bPos[0] - px, bPos[2] - pz)
+            if (bDist < 2.2 && bDist < bestDist) {
+              best = { kind: "home_interact", id: "victoria_bed", label: "Press E to sleep", dist: bDist }
+              bestDist = bDist
+            }
+          }
+        }
+      }
+    }
+
     const homeDist = Math.hypot(HERO_HOME_SPAWN.x - px, HERO_HOME_SPAWN.z - pz)
-    if (getEveningStep(save) === "home_dry_sleep" && homeDist < 3.4) {
+    if (!worldAssets.victoriaWorld.isInHomeInterior() && !interior && getEveningStep(save) === "home_dry_sleep" && homeDist < 3.4) {
       return { kind: "home_sleep", dist: homeDist }
     }
 
@@ -1690,7 +1970,7 @@ export function boot(root: HTMLElement): void {
     }
 
     const dogDist = Math.hypot(dogX - px, dogZ - pz)
-    if (dogDist < 2.0 && dogDist < bestDist) {
+    if (dogDist < 2.0 && (!best || dogDist + 1.5 < bestDist)) {
       const ahead = Math.cos(yaw) * (dogZ - pz) + Math.sin(yaw) * (dogX - px)
       if (ahead > -0.25) {
         best = { kind: "dog", dist: dogDist }
@@ -1770,35 +2050,61 @@ export function boot(root: HTMLElement): void {
       hit.item.onInteract()
       return
     }
-    if (hit.kind === "home_sleep") {
-      freezeInput()
-      rainOn = false
-      ui.flash()
-      pushToast("You towel off by the door and hang up your coat.")
-      setEveningStep(save, "done")
-      const day = save.activeDay ?? 7
-      if (!save.completedDays.includes(day)) save.completedDays.push(day)
-      save.flags[`done.${day}`] = true
-      persist()
-      sync()
-      const fadeEl = root.querySelector<HTMLElement>(".fade")
-      if (fadeEl) fadeEl.classList.add("on")
-      window.setTimeout(() => {
-        if (!save) return
-        if (fadeEl) fadeEl.classList.remove("on")
-        const def = dayById(7)
-        summary = {
-          day: save.activeDay ?? 7,
-          title: "Uptown after dark",
-          wrap: fill(def.wrap ?? "", save),
-          clueIds: [],
-          allowance: 0,
-          jitteryCleared: false,
-        }
-        screen = "summary"
-        sync()
+    if (hit.kind === "home_enter") {
+      void enterHome(hit.spawn)
+      return
+    }
+    if (hit.kind === "home_exit") {
+      exitHome(hit.spawn)
+      return
+    }
+    if (hit.kind === "home_french_doors") {
+      const interior = worldAssets.getHomeInterior()
+      if (interior) {
+        interior.toggleFrenchDoors()
+        playChime("door")
+      }
+      return
+    }
+    if (hit.kind === "home_interact") {
+      const interior = worldAssets.getHomeInterior()
+      if (hit.id === "coat_rack") {
+        ui.flash()
+        save.mood = Math.min(100, save.mood + 6)
+        save.energy = Math.min(100, save.energy + 8)
+        save.flags["home.driedOff"] = true
+        pushToast("You hang up your raincoat and towel off.")
         persist()
-      }, 950)
+        sync()
+      } else if (hit.id === "gas_fireplace") {
+        save.mood = Math.min(100, save.mood + 6)
+        save.energy = Math.min(100, save.energy + 10)
+        pushToast("You warm your hands by the gas fireplace.")
+        persist()
+        sync()
+      } else if (hit.id === "victoria_bed") {
+        const bed = interior?.meta.interactables.victoria_bed
+        const bBed = interior?.meta.interactables.biscuit_bed
+        if (bed?.lieDown) {
+          px = bed.lieDown.world[0]
+          py = bed.lieDown.world[1]
+          pz = bed.lieDown.world[2]
+          yaw = bed.lieDownYaw ?? 0.0278
+          hero.group.position.set(px, py, pz)
+          hero.group.rotation.y = yaw
+        }
+        if (bBed) {
+          dogX = bBed.centre.world[0]
+          dogY = bBed.centre.world[1]
+          dogZ = bBed.centre.world[2]
+          dog.group.position.set(dogX, dogY, dogZ)
+        }
+        triggerHomeSleep("You curl up under the quilt while Biscuit settles beside you.")
+      }
+      return
+    }
+    if (hit.kind === "home_sleep") {
+      triggerHomeSleep("You towel off by the door and hang up your coat.")
       return
     }
     if (hit.kind === "bus") {
@@ -1942,6 +2248,12 @@ export function boot(root: HTMLElement): void {
     const prompt = hit
       ? hit.kind === "plugin"
         ? hit.item.label
+        : hit.kind === "home_enter" || hit.kind === "home_exit" || hit.kind === "home_interact"
+          ? hit.label
+          : hit.kind === "home_french_doors"
+            ? hit.open
+              ? "Press E to close French doors"
+              : "Press E to open French doors"
         : hit.kind === "home_sleep"
           ? "Press E to get dry and sleep"
         : hit.kind === "bus"
@@ -1957,7 +2269,11 @@ export function boot(root: HTMLElement): void {
     const hour = Math.floor(clock)
     const minute = Math.floor((clock % 1) * 60)
     return {
-      place: isInsideFoodCourt(px, pz) ? "Uptown Food Court" : zoneAt(px, pz).name,
+      place: worldAssets.victoriaWorld.isInHomeInterior()
+        ? "101-555 Chatham St · Home"
+        : isInsideFoodCourt(px, pz)
+          ? "Uptown Food Court"
+          : zoneAt(px, pz).name,
       when: `${current.activeDay ? `Dec ${current.activeDay} · ${weekdayFor(current.activeDay, year)}` : ""} · ${hour}:${minute.toString().padStart(2, "0")}${debug ? ` · ${px.toFixed(0)},${pz.toFixed(0)}` : ""}`,
       prompt,
     }
@@ -2282,7 +2598,7 @@ export function boot(root: HTMLElement): void {
           if (riggedDog) riggedDog.updateMotion(0, dt, furOn && camera.position.distanceTo(dog.group.position) <= 8, true)
         }
       } else {
-        const next = worldAssets.victoriaWorld.slide(px, pz, walkX * dt, walkZ * dt, RADIUS)
+        const next = worldAssets.victoriaWorld.slide(px, pz, walkX * dt, walkZ * dt, RADIUS, py)
         moved = Math.hypot(next.x - px, next.z - pz)
         if (moved > 0.0001) {
           yaw = Math.atan2(next.x - px, next.z - pz)
@@ -2305,6 +2621,8 @@ export function boot(root: HTMLElement): void {
         hero.group.rotation.y = yaw
         if (debug) {
           canvas.dataset.pos = `${px.toFixed(2)},${pz.toFixed(2)}`
+          canvas.dataset.py = py.toFixed(2)
+          canvas.dataset.inHome = worldAssets.victoriaWorld.isInHomeInterior() ? "1" : "0"
           ;(window as unknown as { __held?: string }).__held = [...keys].join(",")
         }
         const heroSpeedMps = dt > 0 ? moved / dt : 0
@@ -2313,7 +2631,7 @@ export function boot(root: HTMLElement): void {
           const atFoodSeat = pluginSeated || (Math.hypot(px - 66, pz - 66) < 2.4 && heroSpeedMps < 0.12)
           riggedHero.updateMotion(heroSpeedMps, atFoodSeat, dt)
         }
-        const heel = computeHeelTarget(px, pz, yaw, (x, z, r) => worldAssets.victoriaWorld.blocked(x, z, r))
+        const heel = computeHeelTarget(px, pz, yaw, (x, z, r) => worldAssets.victoriaWorld.blocked(x, z, r, dogY))
         if (Math.hypot(heel.x - dogX, heel.z - dogZ) > 18) {
           dogX = heel.x
           dogZ = heel.z
@@ -2321,14 +2639,14 @@ export function boot(root: HTMLElement): void {
           dogVz = 0
         }
         const sp = stepSpring2D(dogX, dogZ, dogVx, dogVz, heel.x, heel.z, 9.5, dt)
-        const slid = worldAssets.victoriaWorld.slide(dogX, dogZ, sp.x - dogX, sp.z - dogZ, 0.24)
+        const slid = worldAssets.victoriaWorld.slide(dogX, dogZ, sp.x - dogX, sp.z - dogZ, 0.24, dogY)
         // Prevent overlapping the hero
         const sepX = slid.x - px
         const sepZ = slid.z - pz
         const sepDist = Math.hypot(sepX, sepZ)
         if (sepDist < 0.55 && sepDist > 0.001) {
           const push = (0.55 - sepDist) / sepDist
-          const nudged = worldAssets.victoriaWorld.slide(slid.x, slid.z, sepX * push, sepZ * push, 0.24)
+          const nudged = worldAssets.victoriaWorld.slide(slid.x, slid.z, sepX * push, sepZ * push, 0.24, dogY)
           slid.x = nudged.x
           slid.y = nudged.y
           slid.z = nudged.z
@@ -2390,9 +2708,13 @@ export function boot(root: HTMLElement): void {
         if (mesh.material && "opacity" in mesh.material) mesh.material.opacity = ghostFade * 0.6
       })
       let npcIndex = 0
+      const inHome = worldAssets.victoriaWorld.isInHomeInterior()
+      if (inHome) {
+        worldAssets.getHomeInterior()?.updateDoors(dt, now)
+      }
       for (const [id, npc] of npcs) {
         const spot = SPOTS.find((item) => item.id === id)
-        npc.visible = !!spot && spotVisible(spot, save.activeDay ?? 0, save.flags)
+        npc.visible = !inHome && !!spot && spotVisible(spot, save.activeDay ?? 0, save.flags)
         const baseY = id === "bus_driver" ? 0.32 : 0
         npc.position.y = baseY + Math.sin(now / 700 + npcIndex++) * 0.014
         npc.lookAt(px, npc.position.y, pz)
@@ -2438,7 +2760,7 @@ export function boot(root: HTMLElement): void {
         const camA = cameraYaw + Math.PI + camExtra
         let safe = 1.2
         const cameraLimit = camDist
-        const cameraObstructed = (x: number, z: number) => worldAssets.victoriaWorld.blocked(x, z, 0.28)
+        const cameraObstructed = (x: number, z: number) => worldAssets.victoriaWorld.blocked(x, z, 0.28, py)
         for (let d = 1.2; d <= cameraLimit; d += 0.35) {
           const tx = px + Math.sin(camA) * d
           const tz = pz + Math.cos(camA) * d
@@ -2528,17 +2850,18 @@ export function boot(root: HTMLElement): void {
         ridingBus: !!ridingBus,
         watchingRain,
       })
-      const drizzle = rainBlend > 0.02 && (!indoors || watchingRain)
+      const inCourtyardView = worldAssets.victoriaWorld.isInHomeInterior() && px > -23.8 && py < 2.2
+      const drizzle = rainBlend > 0.02 && (!indoors || watchingRain) && (!worldAssets.victoriaWorld.isInHomeInterior() || inCourtyardView)
       rain.visible = drizzle
       rainMat.size = watchingRain ? 0.22 : 0.09
       rainMat.opacity = (watchingRain ? 0.92 : 0.65) * rainBlend
-      const rainCenterX = watchingRain && seatedAt ? seatedAt.windowLookPos[0] : px
-      const rainCenterZ = watchingRain && seatedAt ? seatedAt.windowLookPos[2] : pz
+      const rainCenterX = worldAssets.victoriaWorld.isInHomeInterior() ? -20.0 : watchingRain && seatedAt ? seatedAt.windowLookPos[0] : px
+      const rainCenterZ = worldAssets.victoriaWorld.isInHomeInterior() ? -171.1 : watchingRain && seatedAt ? seatedAt.windowLookPos[2] : pz
       const nearNightLamp =
         nightW > 0.2 &&
         lampGlows.some((g) => (g.x - rainCenterX) * (g.x - rainCenterX) + (g.z - rainCenterZ) * (g.z - rainCenterZ) < 196)
       ;(rainMat as unknown as { color: THREE.Color }).color.set(nearNightLamp ? "#ffe2b4" : "#e6f0fa")
-      rainSplashes.update(dt, camera.position.x, camera.position.z, drizzle && quality !== "low", rainBlend)
+      rainSplashes.update(dt, camera.position.x, camera.position.z, drizzle && quality !== "low" && !worldAssets.victoriaWorld.isInHomeInterior(), rainBlend)
       const wetAmt = quality === "low" ? rainBlend * 0.6 : rainBlend
       for (const mesh of scenery.wet) {
         const mat = mesh.material as THREE.MeshStandardMaterial
@@ -2560,7 +2883,13 @@ export function boot(root: HTMLElement): void {
         ;(scenery.water.material.uniforms.uSkyColor.value as THREE.Color).copy(skyColor)
       }
       if (drizzle) {
-        rain.position.set(watchingRain && seatedAt ? seatedAt.windowLookPos[0] : px, 0, watchingRain && seatedAt ? seatedAt.windowLookPos[2] : pz)
+        if (worldAssets.victoriaWorld.isInHomeInterior()) {
+          rain.scale.set(0.09, 1, 0.16)
+          rain.position.set(-20.0, 0, -171.1)
+        } else {
+          rain.scale.set(1, 1, 1)
+          rain.position.set(watchingRain && seatedAt ? seatedAt.windowLookPos[0] : px, 0, watchingRain && seatedAt ? seatedAt.windowLookPos[2] : pz)
+        }
         const arr = rainGeo.attributes.position as THREE.BufferAttribute
         for (let i = 0; i < rainCount; i++) {
           let y = arr.getY(i) - dt * 11

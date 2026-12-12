@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { labelTexture } from "./textures"
 import { foodCourtBlocked } from "./foodCourt"
 import type { PropColliderHash } from "./streetProps"
+import type { HomeInteriorController } from "./home"
 
 export type MapSpawn = {
   id: string
@@ -103,6 +104,8 @@ export class VictoriaWorld {
   private extraWalkMeshes: THREE.Object3D[] = []
   waterMeshes: THREE.Object3D[] = []
   private propColliders: PropColliderHash | null = null
+  private homeInterior: HomeInteriorController | null = null
+  private inHomeInterior = false
   private raycaster = new THREE.Raycaster()
   private rayOrigin = new THREE.Vector3()
   private rayDir = new THREE.Vector3(0, -1, 0)
@@ -114,6 +117,22 @@ export class VictoriaWorld {
 
   setPropColliders(hash: PropColliderHash): void {
     this.propColliders = hash
+  }
+
+  setHomeInterior(ctrl: HomeInteriorController | null): void {
+    this.homeInterior = ctrl
+  }
+
+  setInHomeInterior(active: boolean): void {
+    this.inHomeInterior = active
+  }
+
+  isInHomeInterior(): boolean {
+    return this.inHomeInterior
+  }
+
+  getHomeInterior(): HomeInteriorController | null {
+    return this.homeInterior
   }
 
   addWalkMesh(mesh: THREE.Object3D): void {
@@ -164,7 +183,10 @@ export class VictoriaWorld {
     return false
   }
 
-  surfaceAt(x: number, z: number): { walkable: boolean; y: number } {
+  surfaceAt(x: number, z: number, feetY = 0): { walkable: boolean; y: number } {
+    if (this.inHomeInterior && this.homeInterior) {
+      return this.homeInterior.surfaceAt(x, z, feetY)
+    }
     // Allow walking at the Uptown bus stop & Food Court hall (north of core_bounds_xz)
     if (x >= -616 && x <= -578 && z >= -2688 && z <= -2662) {
       return { walkable: true, y: 0 }
@@ -185,17 +207,23 @@ export class VictoriaWorld {
     return { walkable: true, y: hitY }
   }
 
-  blocked(x: number, z: number, radius = 0.3): boolean {
+  blocked(x: number, z: number, radius = 0.3, feetY = 0): boolean {
+    if (this.inHomeInterior && this.homeInterior) {
+      return this.homeInterior.blocked(x, z, radius, feetY)
+    }
     if (this.buildingBlocked(x, z, radius)) return true
-    return !this.surfaceAt(x, z).walkable
+    return !this.surfaceAt(x, z, feetY).walkable
   }
 
-  slide(x: number, z: number, dx: number, dz: number, radius = 0.3): { x: number; z: number; y: number } {
+  slide(x: number, z: number, dx: number, dz: number, radius = 0.3, feetY = 0): { x: number; z: number; y: number } {
+    if (this.inHomeInterior && this.homeInterior) {
+      return this.homeInterior.slide(x, z, dx, dz, radius, feetY)
+    }
     let nx = x
     let nz = z
-    if (!this.blocked(x + dx, z, radius)) nx = x + dx
-    if (!this.blocked(nx, z + dz, radius)) nz = z + dz
-    const surf = this.surfaceAt(nx, nz)
+    if (!this.blocked(x + dx, z, radius, feetY)) nx = x + dx
+    if (!this.blocked(nx, z + dz, radius, feetY)) nz = z + dz
+    const surf = this.surfaceAt(nx, nz, feetY)
     return { x: nx, z: nz, y: surf.walkable ? surf.y : 0 }
   }
 }

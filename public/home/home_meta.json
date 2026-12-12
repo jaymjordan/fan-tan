@@ -1,0 +1,2556 @@
+{
+ "version": "home_chatham_101_v3",
+ "generated": "2026-12-11",
+ "attribution": "Placement from map data (c) OpenStreetMap contributors (ODbL). Models are hand-built procedural geometry with no logos, brands or text. Interior layout from Jay's description of Unit 101 (Dec 11, 2026).",
+ "coordinateSystem": "three.js world: metres, +X east, +Y up, -Z north, origin at the Gate of Harmonious Interest. Both GLBs load at position (0,0,0), scale 1, no rotation. Sidewalk y=0, road y=-0.15.",
+ "colliderFormat": "boxes [x, z, halfX, halfZ, yaw] (same as landmarks_meta.json / props_placements.json: local X in world = (cos yaw, -sin yaw), local Z = (sin yaw, cos yaw)). boxes3d add [.., yMin, yMax, tag]: a box blocks the character when yMin - 0.3 <= feetY < yMax.",
+ "pointLightFormat": "[x, y, z, colourHex, label] candidate positions for the existing PointLight pool; do not create one light per entry",
+ "building": {
+  "osm": "w151011176",
+  "addr": "555 Chatham Street",
+  "height": 14.0,
+  "storeys": 4,
+  "mergedGlbFinding": "victoria_downtown_merged.glb (v2) has ONE mesh \"buildings_merged\" with 10 primitives split by facade material; w151011176 is the facade_midcentury_stucco primitive shared with many other buildings (walls y -0.2..13.25, cornice 13.25..14.0). It cannot be hidden or clipped by name, so the home ships as two GLBs: a world-space exterior that sits >= 3.5 cm outside the v2 walls, and an enterable interior scene."
+ },
+ "unitFrame": {
+  "note": "Unit-local frame used to build everything: +X east, +Y up, +Z south, aligned with the building (rotated 0.0278 rad / 1.59 deg). x=0 is the building east line (alley face of the v2 wall); z=0 is the inner face of unit 101's north party wall; y=0 is the sidewalk/ground floor.",
+  "originWorld": [
+   -18.806,
+   0.0,
+   -173.517
+  ],
+  "yaw": 0.0278,
+  "matrixUnitToWorld_rowMajor": [
+   [
+    1.0,
+    0.0,
+    0.028,
+    -18.806
+   ],
+   [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    -0.028,
+    0.0,
+    1.0,
+    -173.517
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "toLocal": "p_local = R_y(-yaw) * (p_world - originWorld)",
+  "assumption": "Unit 101 is placed as the northern-most of the three alley townhouses, 2.3 m south of the Chatham St face (the strata plan was not available). Changing ZN in hwork/hlib.py and re-running the build moves everything together.",
+  "dims": {
+   "courtyardDepth_m": 3.66,
+   "interiorClearEW_m": 10.27,
+   "interiorClearNS_m": 4.6,
+   "groundFloorY": 0.0,
+   "upperFloorY": 2.9,
+   "groundCeilingY": 2.65,
+   "upperCeilingY": 5.55,
+   "victoriaBedroom_m": [
+    4.37,
+    4.6
+   ],
+   "westBedroom_m": [
+    3.21,
+    4.6
+   ],
+   "stairFlightWidth_m": 1.0,
+   "treads": "16 risers of 0.1812 m, 0.25 m treads, landing at y=1.45"
+  }
+ },
+ "files": {
+  "exterior": {
+   "file": "chatham_101_exterior.glb",
+   "fileBytes": 1065364,
+   "loadAt": "(0,0,0) scale 1, static child of the city",
+   "nodes": [
+    "home_ext_ground",
+    "home_ext_east",
+    "home_ext_west",
+    "home_ext_screen",
+    "home_ext_gate",
+    "home_ext_door_west"
+   ],
+   "trianglesPerNode": {
+    "home_ext_ground": 2691,
+    "home_ext_east": 5646,
+    "home_ext_west": 3768,
+    "home_ext_screen": 2472,
+    "home_ext_gate": 464,
+    "home_ext_door_west": 48
+   },
+   "triangles": 15089,
+   "materials": [
+    "home_paint",
+    "home_wood",
+    "home_fabric",
+    "home_metal",
+    "home_brick",
+    "home_stone",
+    "home_foliage",
+    "home_lamp",
+    "home_window"
+   ],
+   "drawCalls": 24,
+   "bbox": {
+    "min": [
+     -35.527,
+     0.0,
+     -177.25
+    ],
+    "max": [
+     -15.952,
+     5.8,
+     -144.2
+    ]
+   },
+   "groundRaycastNodes": [
+    "home_ext_ground"
+   ],
+   "colliders": {
+    "circles": [],
+    "boxes": [
+     [
+      -18.697,
+      -173.37,
+      0.07,
+      0.3,
+      0.0278
+     ],
+     [
+      -18.615,
+      -170.421,
+      0.07,
+      1.65,
+      0.0278
+     ],
+     [
+      -18.529,
+      -166.322,
+      0.042,
+      2.45,
+      0.0278
+     ],
+     [
+      -18.425,
+      -163.574,
+      0.07,
+      0.3,
+      0.0278
+     ],
+     [
+      -18.343,
+      -160.625,
+      0.07,
+      1.65,
+      0.0278
+     ],
+     [
+      -32.96,
+      -166.646,
+      0.07,
+      1.725,
+      0.0278
+     ],
+     [
+      -32.878,
+      -163.697,
+      0.07,
+      0.225,
+      0.0278
+     ],
+     [
+      -33.254,
+      -168.413,
+      0.22,
+      0.22,
+      0.0278
+     ],
+     [
+      -35.109,
+      -172.163,
+      0.2,
+      0.6,
+      0.0278
+     ],
+     [
+      -35.011,
+      -168.665,
+      0.2,
+      0.6,
+      0.0278
+     ],
+     [
+      -34.914,
+      -165.166,
+      0.2,
+      0.6,
+      0.0278
+     ],
+     [
+      -34.817,
+      -161.667,
+      0.2,
+      0.6,
+      0.0278
+     ],
+     [
+      -35.256,
+      -166.857,
+      0.075,
+      7.0,
+      0.0278
+     ]
+    ]
+   },
+   "colliderTags": [
+    "fence_101",
+    "fence_101",
+    "facade_102",
+    "fence_103",
+    "fence_103",
+    "fence_102_west",
+    "fence_102_west",
+    "planter_west",
+    "breezeway_planter",
+    "breezeway_planter",
+    "breezeway_planter",
+    "breezeway_planter",
+    "breezeway_screen"
+   ],
+   "pointLightPositions": [
+    [
+     -18.138,
+     2.1,
+     -165.682,
+     "#ffcf9a",
+     ""
+    ],
+    [
+     -18.359,
+     2.1,
+     -171.829,
+     "#ffcf9a",
+     ""
+    ],
+    [
+     -18.342,
+     2.75,
+     -171.229,
+     "#ffcf9a",
+     ""
+    ],
+    [
+     -33.402,
+     2.1,
+     -170.16,
+     "#ffcf9a",
+     ""
+    ],
+    [
+     -33.13,
+     2.1,
+     -160.364,
+     "#ffcf9a",
+     ""
+    ]
+   ],
+   "nightLights": [
+    "home_lamp"
+   ],
+   "nightWindows": [
+    "home_window"
+   ],
+   "v3Changes": "Architecture pass from Jay (Dec 11, 2026): (1) Victoria's east bedroom cantilevers 1.07 m (3.5 ft) over the western edge of the courtyard, with a recessed-look soffit, dark fascia, downlights, extended floor/ceiling/side walls/east wall + window and a new window bench; the upper east wall is now at local x=-2.59 (was -3.66). (2) The townhouses alternate, reversing their plans: the neighbouring unit 102 comes flush to the east alley (door, windows, no fence) with its fenced courtyard on the west breezeway, and 103 returns to an east courtyard. (3) Light well: the north and south neighbours rise full height (grey concrete block ground storey with charcoal accents, dark siding above, cornice, windows) directly behind the cedar lattice screens, which moved 0.13 m inward; the north wall is always visible, the south wall is part of home_cut_south so cutaways stay readable. Hinges, spawns, walk meshes, node names and schema are unchanged.",
+   "v2Changes": "Visual and furnishing pass from 18 reference photos: courtyard now has grey-green slab patio with a round drain, grey concrete-block 555 Chatham wall with a caged bulkhead light, 8 ft cedar fence with lattice top third and strap-hinged gate, cedar lattice dividers with plant shelves, red Adirondack chairs / bench / coral table, container garden and fairy lights, red-brick sash-window backdrop; living room has honey-wood French doors with a draped valance, warm polished concrete floor, grey velvet L-sectional, trunk coffee table, chartreuse rocker, mahogany bookcases, TV cabinet and black fireplace with a white mantel. Hinges, walk meshes, spawns and the schema are unchanged from v1; coat rack moved to z=3.75 and the fireplace to local x=-4.5.",
+   "contents": "East mews: herringbone granite-sett alley floor (y=0.015) with a centre drain between 555 Chatham and the Lim Dat Building; three 8 ft cedar privacy fences (lattice top third, header beam, strap hinges) with gates for townhouses 101-103 (101 has the gate lamp, festoon string, spilling greenery, mailbox and a blank plaque); dark metal-siding skins with lit upper windows over the fences. West breezeway: concrete walk 2.3 m wide, cedar privacy screen with lavender planters, three doors with canopies and sconces, lit kitchen and bedroom windows."
+  },
+  "interior": {
+   "file": "chatham_101_interior.glb",
+   "fileBytes": 2928404,
+   "loadAt": "(0,0,0) scale 1 as its own scene (world-aligned coordinates, so it can also be placed in the city if the v2 box is ever cut out)",
+   "nodes": [
+    "home_floor_ground",
+    "home_floor_upper",
+    "home_courtyard_floor",
+    "home_stairs_flight1",
+    "home_stairs_landing",
+    "home_stairs_flight2",
+    "home_shell",
+    "home_cut_south",
+    "home_ceiling_upper",
+    "home_building_above",
+    "home_furniture",
+    "home_courtyard",
+    "home_glass",
+    "home_backdrop",
+    "home_door_east_left",
+    "home_door_east_right",
+    "home_door_west",
+    "home_gate"
+   ],
+   "trianglesPerNode": {
+    "home_floor_ground": 172,
+    "home_floor_upper": 136,
+    "home_courtyard_floor": 26,
+    "home_stairs_flight1": 2,
+    "home_stairs_landing": 12,
+    "home_stairs_flight2": 2,
+    "home_shell": 3998,
+    "home_cut_south": 672,
+    "home_ceiling_upper": 2,
+    "home_building_above": 696,
+    "home_furniture": 10558,
+    "home_courtyard": 14210,
+    "home_glass": 8,
+    "home_backdrop": 11976,
+    "home_door_east_left": 62,
+    "home_door_east_right": 62,
+    "home_door_west": 60,
+    "home_gate": 464
+   },
+   "triangles": 43118,
+   "materials": [
+    "home_paint",
+    "home_wood",
+    "home_fabric",
+    "home_metal",
+    "home_brick",
+    "home_stone",
+    "home_foliage",
+    "home_glass",
+    "home_lamp",
+    "home_fireplace",
+    "home_window",
+    "home_concrete",
+    "home_plastic",
+    "home_walk"
+   ],
+   "drawCalls": 62,
+   "bbox": {
+    "min": [
+     -79.895,
+     -0.16,
+     -214.613
+    ],
+    "max": [
+     22.29,
+     14.0,
+     -131.865
+    ]
+   },
+   "bboxPlayable": {
+    "min": [
+     -33.103,
+     -0.05,
+     -175.817
+    ],
+    "max": [
+     -18.471,
+     14.0,
+     -168.371
+    ]
+   },
+   "walkMeshes": [
+    "home_floor_ground",
+    "home_stairs_flight1",
+    "home_stairs_landing",
+    "home_stairs_flight2",
+    "home_floor_upper",
+    "home_courtyard_floor"
+   ],
+   "hiddenNodes": [
+    "home_stairs_flight1",
+    "home_stairs_flight2"
+   ],
+   "stairRamps": {
+    "home_stairs_flight1": {
+     "from": [
+      -26.467,
+      0.0,
+      -171.628
+     ],
+     "to": [
+      -26.411,
+      1.45,
+      -169.629
+     ],
+     "width": 1.0,
+     "direction": "up toward the south (+Z)"
+    },
+    "home_stairs_landing": {
+     "centre": [
+      -26.93,
+      1.45,
+      -169.214
+     ],
+     "size": [
+      2.06,
+      1.05
+     ],
+     "y": 1.45
+    },
+    "home_stairs_flight2": {
+     "from": [
+      -27.471,
+      1.45,
+      -169.6
+     ],
+     "to": [
+      -27.523,
+      2.809,
+      -171.474
+     ],
+     "width": 1.0,
+     "direction": "up toward the north (-Z) after a 180-degree turn"
+    }
+   },
+   "colliders": {
+    "boxes3d": [
+     [
+      -26.972,
+      -170.739,
+      0.03,
+      1.0,
+      0.0278,
+      0,
+      3.85,
+      "stair_divider"
+     ],
+     [
+      -25.956,
+      -169.992,
+      0.035,
+      1.275,
+      0.0278,
+      0,
+      2.4,
+      "stair_rail_east"
+     ],
+     [
+      -26.493,
+      -171.482,
+      0.53,
+      0.05,
+      0.0278,
+      2.9,
+      3.88,
+      "stairwell_rail_upper"
+     ],
+     [
+      -27.752,
+      -173.343,
+      5.287,
+      0.075,
+      0.0278,
+      0,
+      5.8,
+      "north_party_wall"
+     ],
+     [
+      -27.62,
+      -168.595,
+      5.287,
+      0.075,
+      0.0278,
+      0,
+      5.8,
+      "south_party_wall"
+     ],
+     [
+      -22.521,
+      -172.738,
+      0.075,
+      0.825,
+      0.0278,
+      0.0,
+      2.888,
+      "east_wall"
+     ],
+     [
+      -22.476,
+      -171.114,
+      0.075,
+      0.8,
+      0.0278,
+      2.3,
+      2.888,
+      "east_wall"
+     ],
+     [
+      -22.431,
+      -169.49,
+      0.075,
+      0.825,
+      0.0278,
+      0.0,
+      2.888,
+      "east_wall"
+     ],
+     [
+      -21.455,
+      -172.918,
+      0.075,
+      0.675,
+      0.0278,
+      2.67,
+      5.8,
+      "east_wall_upper"
+     ],
+     [
+      -21.406,
+      -171.144,
+      0.075,
+      1.1,
+      0.0278,
+      2.67,
+      3.75,
+      "east_wall_upper"
+     ],
+     [
+      -21.406,
+      -171.144,
+      0.075,
+      1.1,
+      0.0278,
+      5.15,
+      5.8,
+      "east_wall_upper"
+     ],
+     [
+      -21.357,
+      -169.369,
+      0.075,
+      0.675,
+      0.0278,
+      2.67,
+      5.8,
+      "east_wall_upper"
+     ],
+     [
+      -32.95,
+      -172.774,
+      0.075,
+      0.5,
+      0.0278,
+      0.0,
+      5.8,
+      "west_wall"
+     ],
+     [
+      -32.93,
+      -172.049,
+      0.075,
+      0.225,
+      0.0278,
+      0.0,
+      1.05,
+      "west_wall"
+     ],
+     [
+      -32.93,
+      -172.049,
+      0.075,
+      0.225,
+      0.0278,
+      2.15,
+      5.8,
+      "west_wall"
+     ],
+     [
+      -32.913,
+      -171.449,
+      0.075,
+      0.375,
+      0.0278,
+      0.0,
+      1.05,
+      "west_wall"
+     ],
+     [
+      -32.913,
+      -171.449,
+      0.075,
+      0.375,
+      0.0278,
+      2.15,
+      3.75,
+      "west_wall"
+     ],
+     [
+      -32.913,
+      -171.449,
+      0.075,
+      0.375,
+      0.0278,
+      5.15,
+      5.8,
+      "west_wall"
+     ],
+     [
+      -32.885,
+      -170.449,
+      0.075,
+      0.625,
+      0.0278,
+      0.0,
+      3.75,
+      "west_wall"
+     ],
+     [
+      -32.885,
+      -170.449,
+      0.075,
+      0.625,
+      0.0278,
+      5.15,
+      5.8,
+      "west_wall"
+     ],
+     [
+      -32.855,
+      -169.35,
+      0.075,
+      0.475,
+      0.0278,
+      2.15,
+      5.8,
+      "west_wall"
+     ],
+     [
+      -32.835,
+      -168.625,
+      0.075,
+      0.25,
+      0.0278,
+      0.0,
+      5.8,
+      "west_wall"
+     ],
+     [
+      -28.034,
+      -170.059,
+      0.05,
+      1.4,
+      0.0278,
+      0,
+      5.55,
+      "stair_west_wall_ground"
+     ],
+     [
+      -25.959,
+      -173.168,
+      0.05,
+      0.15,
+      0.0278,
+      2.9,
+      5.55,
+      "east_bedroom_wall"
+     ],
+     [
+      -25.882,
+      -170.394,
+      0.05,
+      1.675,
+      0.0278,
+      2.9,
+      5.55,
+      "east_bedroom_wall"
+     ],
+     [
+      -29.618,
+      -173.066,
+      0.05,
+      0.15,
+      0.0278,
+      2.9,
+      5.55,
+      "west_bedroom_wall"
+     ],
+     [
+      -29.541,
+      -170.292,
+      0.05,
+      1.675,
+      0.0278,
+      2.9,
+      5.55,
+      "west_bedroom_wall"
+     ],
+     [
+      -29.446,
+      -171.37,
+      0.075,
+      0.05,
+      0.0278,
+      2.9,
+      5.55,
+      "bath_wall"
+     ],
+     [
+      -28.246,
+      -171.404,
+      0.125,
+      0.05,
+      0.0278,
+      2.9,
+      5.55,
+      "bath_wall"
+     ],
+     [
+      -25.51,
+      -170.509,
+      0.325,
+      0.02,
+      0.0278,
+      2.9,
+      5.2,
+      "closet_victoria"
+     ],
+     [
+      -25.486,
+      -169.63,
+      0.325,
+      0.9,
+      0.0278,
+      2.9,
+      5.2,
+      "closet_victoria"
+     ],
+     [
+      -29.918,
+      -170.387,
+      0.325,
+      0.02,
+      0.0278,
+      2.9,
+      5.2,
+      "closet_west_bedroom"
+     ],
+     [
+      -29.894,
+      -169.507,
+      0.325,
+      0.9,
+      0.0278,
+      2.9,
+      5.2,
+      "closet_west_bedroom"
+     ],
+     [
+      -23.312,
+      -173.142,
+      0.705,
+      0.25,
+      0.0278,
+      0,
+      1.4,
+      "fireplace"
+     ],
+     [
+      -25.424,
+      -173.168,
+      0.575,
+      0.165,
+      0.0278,
+      0,
+      2.05,
+      "bookcases"
+     ],
+     [
+      -24.398,
+      -173.136,
+      0.43,
+      0.225,
+      0.0278,
+      0,
+      1.45,
+      "tv_cabinet"
+     ],
+     [
+      -24.773,
+      -169.199,
+      1.085,
+      0.45,
+      0.0278,
+      0,
+      0.9,
+      "sofa_main"
+     ],
+     [
+      -25.427,
+      -170.232,
+      0.46,
+      0.6,
+      0.0278,
+      0,
+      0.9,
+      "sofa_chaise"
+     ],
+     [
+      -24.133,
+      -170.818,
+      0.5,
+      0.3,
+      0.0278,
+      0,
+      0.55,
+      "steamer_trunk"
+     ],
+     [
+      -23.335,
+      -169.089,
+      0.2,
+      0.2,
+      0.0278,
+      0,
+      1.0,
+      "side_table_lamp"
+     ],
+     [
+      -23.225,
+      -172.344,
+      0.4,
+      0.4,
+      0.0278,
+      0,
+      0.95,
+      "rocking_chair"
+     ],
+     [
+      -22.8,
+      -169.654,
+      0.2,
+      0.2,
+      0.0278,
+      0,
+      1.8,
+      "coat_rack"
+     ],
+     [
+      -22.863,
+      -170.103,
+      0.13,
+      0.13,
+      0.0278,
+      0,
+      0.5,
+      "umbrella_stand"
+     ],
+     [
+      -30.96,
+      -172.869,
+      1.917,
+      0.31,
+      0.0278,
+      0,
+      0.92,
+      "kitchen_counter_north"
+     ],
+     [
+      -32.532,
+      -171.6,
+      0.31,
+      0.915,
+      0.0278,
+      0,
+      0.92,
+      "kitchen_counter_west"
+     ],
+     [
+      -28.667,
+      -172.873,
+      0.375,
+      0.35,
+      0.0278,
+      0,
+      1.95,
+      "fridge"
+     ],
+     [
+      -30.517,
+      -170.14,
+      0.7,
+      0.95,
+      0.0278,
+      0,
+      0.92,
+      "dining_set"
+     ],
+     [
+      -28.755,
+      -169.009,
+      0.7,
+      0.37,
+      0.0278,
+      2.9,
+      3.46,
+      "bathtub"
+     ],
+     [
+      -29.245,
+      -170.826,
+      0.26,
+      0.35,
+      0.0278,
+      2.9,
+      3.76,
+      "vanity"
+     ],
+     [
+      -29.172,
+      -169.977,
+      0.31,
+      0.2,
+      0.0278,
+      2.9,
+      3.7,
+      "toilet"
+     ],
+     [
+      -23.855,
+      -169.815,
+      0.74,
+      1.04,
+      0.0278,
+      2.9,
+      3.56,
+      "victoria_bed"
+     ],
+     [
+      -22.808,
+      -169.029,
+      0.225,
+      0.225,
+      0.0278,
+      2.9,
+      3.45,
+      "bedside_table"
+     ],
+     [
+      -23.746,
+      -173.079,
+      0.65,
+      0.3,
+      0.0278,
+      2.9,
+      3.66,
+      "victoria_desk"
+     ],
+     [
+      -21.932,
+      -173.505,
+      0.535,
+      0.075,
+      0.0278,
+      2.67,
+      5.8,
+      "north_party_wall_overhang"
+     ],
+     [
+      -21.8,
+      -168.757,
+      0.535,
+      0.075,
+      0.0278,
+      2.67,
+      5.8,
+      "south_party_wall_overhang"
+     ],
+     [
+      -21.751,
+      -171.134,
+      0.23,
+      1.05,
+      0.0278,
+      2.9,
+      3.4,
+      "window_bench"
+     ],
+     [
+      -21.814,
+      -173.033,
+      0.22,
+      0.2,
+      0.0278,
+      2.9,
+      4.4,
+      "overhang_planter"
+     ],
+     [
+      -31.661,
+      -169.018,
+      0.975,
+      0.46,
+      0.0278,
+      2.9,
+      3.48,
+      "daybed"
+     ],
+     [
+      -31.793,
+      -172.856,
+      0.7,
+      0.3,
+      0.0278,
+      2.9,
+      3.66,
+      "west_desk"
+     ],
+     [
+      -18.814,
+      -173.367,
+      0.048,
+      0.3,
+      0.0278,
+      0,
+      2.44,
+      "fence_east"
+     ],
+     [
+      -18.732,
+      -170.418,
+      0.048,
+      1.65,
+      0.0278,
+      0,
+      2.44,
+      "fence_east"
+     ],
+     [
+      -20.678,
+      -173.545,
+      1.76,
+      0.07,
+      0.0278,
+      0,
+      2.46,
+      "courtyard_screen_north"
+     ],
+     [
+      -20.545,
+      -168.787,
+      1.76,
+      0.07,
+      0.0278,
+      0,
+      2.46,
+      "courtyard_screen_south"
+     ],
+     [
+      -21.152,
+      -169.75,
+      0.5,
+      0.5,
+      0.0278,
+      0,
+      1.0,
+      "adirondack_chair_1"
+     ],
+     [
+      -20.144,
+      -169.478,
+      0.5,
+      0.5,
+      0.0278,
+      0,
+      1.0,
+      "adirondack_chair_2"
+     ],
+     [
+      -19.093,
+      -170.158,
+      0.22,
+      0.7,
+      0.0278,
+      0,
+      0.95,
+      "garden_bench"
+     ],
+     [
+      -20.87,
+      -170.408,
+      0.25,
+      0.25,
+      0.0278,
+      0,
+      0.5,
+      "coral_side_table"
+     ],
+     [
+      -20.18,
+      -170.778,
+      0.17,
+      0.15,
+      0.0278,
+      0,
+      0.46,
+      "folding_stool"
+     ],
+     [
+      -21.742,
+      -172.985,
+      0.3,
+      0.3,
+      0.0278,
+      0,
+      0.52,
+      "maple_pot"
+     ],
+     [
+      -20.502,
+      -173.33,
+      0.37,
+      0.18,
+      0.0278,
+      0,
+      1.3,
+      "plant_shelf"
+     ],
+     [
+      -21.983,
+      -169.027,
+      0.2,
+      0.2,
+      0.0278,
+      0,
+      0.5,
+      "schefflera_pot"
+     ],
+     [
+      -20.882,
+      -169.037,
+      0.2,
+      0.2,
+      0.0278,
+      0,
+      0.4,
+      "fern_pot"
+     ],
+     [
+      -19.284,
+      -169.132,
+      0.2,
+      0.2,
+      0.0278,
+      0,
+      0.4,
+      "fern_pot"
+     ],
+     [
+      -19.499,
+      -173.258,
+      0.17,
+      0.17,
+      0.0278,
+      0,
+      0.4,
+      "heuchera_pot"
+     ]
+    ],
+    "groundBoxes": [
+     [
+      -26.972,
+      -170.739,
+      0.03,
+      1.0,
+      0.0278
+     ],
+     [
+      -25.956,
+      -169.992,
+      0.035,
+      1.275,
+      0.0278
+     ],
+     [
+      -27.752,
+      -173.343,
+      5.287,
+      0.075,
+      0.0278
+     ],
+     [
+      -27.62,
+      -168.595,
+      5.287,
+      0.075,
+      0.0278
+     ],
+     [
+      -22.521,
+      -172.738,
+      0.075,
+      0.825,
+      0.0278
+     ],
+     [
+      -22.431,
+      -169.49,
+      0.075,
+      0.825,
+      0.0278
+     ],
+     [
+      -32.95,
+      -172.774,
+      0.075,
+      0.5,
+      0.0278
+     ],
+     [
+      -32.93,
+      -172.049,
+      0.075,
+      0.225,
+      0.0278
+     ],
+     [
+      -32.913,
+      -171.449,
+      0.075,
+      0.375,
+      0.0278
+     ],
+     [
+      -32.885,
+      -170.449,
+      0.075,
+      0.625,
+      0.0278
+     ],
+     [
+      -32.835,
+      -168.625,
+      0.075,
+      0.25,
+      0.0278
+     ],
+     [
+      -28.034,
+      -170.059,
+      0.05,
+      1.4,
+      0.0278
+     ],
+     [
+      -23.312,
+      -173.142,
+      0.705,
+      0.25,
+      0.0278
+     ],
+     [
+      -25.424,
+      -173.168,
+      0.575,
+      0.165,
+      0.0278
+     ],
+     [
+      -24.398,
+      -173.136,
+      0.43,
+      0.225,
+      0.0278
+     ],
+     [
+      -24.773,
+      -169.199,
+      1.085,
+      0.45,
+      0.0278
+     ],
+     [
+      -25.427,
+      -170.232,
+      0.46,
+      0.6,
+      0.0278
+     ],
+     [
+      -24.133,
+      -170.818,
+      0.5,
+      0.3,
+      0.0278
+     ],
+     [
+      -23.335,
+      -169.089,
+      0.2,
+      0.2,
+      0.0278
+     ],
+     [
+      -23.225,
+      -172.344,
+      0.4,
+      0.4,
+      0.0278
+     ],
+     [
+      -22.8,
+      -169.654,
+      0.2,
+      0.2,
+      0.0278
+     ],
+     [
+      -22.863,
+      -170.103,
+      0.13,
+      0.13,
+      0.0278
+     ],
+     [
+      -30.96,
+      -172.869,
+      1.917,
+      0.31,
+      0.0278
+     ],
+     [
+      -32.532,
+      -171.6,
+      0.31,
+      0.915,
+      0.0278
+     ],
+     [
+      -28.667,
+      -172.873,
+      0.375,
+      0.35,
+      0.0278
+     ],
+     [
+      -30.517,
+      -170.14,
+      0.7,
+      0.95,
+      0.0278
+     ],
+     [
+      -18.814,
+      -173.367,
+      0.048,
+      0.3,
+      0.0278
+     ],
+     [
+      -18.732,
+      -170.418,
+      0.048,
+      1.65,
+      0.0278
+     ],
+     [
+      -20.678,
+      -173.545,
+      1.76,
+      0.07,
+      0.0278
+     ],
+     [
+      -20.545,
+      -168.787,
+      1.76,
+      0.07,
+      0.0278
+     ],
+     [
+      -21.152,
+      -169.75,
+      0.5,
+      0.5,
+      0.0278
+     ],
+     [
+      -20.144,
+      -169.478,
+      0.5,
+      0.5,
+      0.0278
+     ],
+     [
+      -19.093,
+      -170.158,
+      0.22,
+      0.7,
+      0.0278
+     ],
+     [
+      -20.87,
+      -170.408,
+      0.25,
+      0.25,
+      0.0278
+     ],
+     [
+      -20.18,
+      -170.778,
+      0.17,
+      0.15,
+      0.0278
+     ],
+     [
+      -21.742,
+      -172.985,
+      0.3,
+      0.3,
+      0.0278
+     ],
+     [
+      -20.502,
+      -173.33,
+      0.37,
+      0.18,
+      0.0278
+     ],
+     [
+      -21.983,
+      -169.027,
+      0.2,
+      0.2,
+      0.0278
+     ],
+     [
+      -20.882,
+      -169.037,
+      0.2,
+      0.2,
+      0.0278
+     ],
+     [
+      -19.284,
+      -169.132,
+      0.2,
+      0.2,
+      0.0278
+     ],
+     [
+      -19.499,
+      -173.258,
+      0.17,
+      0.17,
+      0.0278
+     ]
+    ],
+    "upperBoxes": [
+     [
+      -26.972,
+      -170.739,
+      0.03,
+      1.0,
+      0.0278
+     ],
+     [
+      -26.493,
+      -171.482,
+      0.53,
+      0.05,
+      0.0278
+     ],
+     [
+      -27.752,
+      -173.343,
+      5.287,
+      0.075,
+      0.0278
+     ],
+     [
+      -27.62,
+      -168.595,
+      5.287,
+      0.075,
+      0.0278
+     ],
+     [
+      -21.455,
+      -172.918,
+      0.075,
+      0.675,
+      0.0278
+     ],
+     [
+      -21.406,
+      -171.144,
+      0.075,
+      1.1,
+      0.0278
+     ],
+     [
+      -21.406,
+      -171.144,
+      0.075,
+      1.1,
+      0.0278
+     ],
+     [
+      -21.357,
+      -169.369,
+      0.075,
+      0.675,
+      0.0278
+     ],
+     [
+      -32.95,
+      -172.774,
+      0.075,
+      0.5,
+      0.0278
+     ],
+     [
+      -32.93,
+      -172.049,
+      0.075,
+      0.225,
+      0.0278
+     ],
+     [
+      -32.913,
+      -171.449,
+      0.075,
+      0.375,
+      0.0278
+     ],
+     [
+      -32.913,
+      -171.449,
+      0.075,
+      0.375,
+      0.0278
+     ],
+     [
+      -32.885,
+      -170.449,
+      0.075,
+      0.625,
+      0.0278
+     ],
+     [
+      -32.885,
+      -170.449,
+      0.075,
+      0.625,
+      0.0278
+     ],
+     [
+      -32.855,
+      -169.35,
+      0.075,
+      0.475,
+      0.0278
+     ],
+     [
+      -32.835,
+      -168.625,
+      0.075,
+      0.25,
+      0.0278
+     ],
+     [
+      -28.034,
+      -170.059,
+      0.05,
+      1.4,
+      0.0278
+     ],
+     [
+      -25.959,
+      -173.168,
+      0.05,
+      0.15,
+      0.0278
+     ],
+     [
+      -25.882,
+      -170.394,
+      0.05,
+      1.675,
+      0.0278
+     ],
+     [
+      -29.618,
+      -173.066,
+      0.05,
+      0.15,
+      0.0278
+     ],
+     [
+      -29.541,
+      -170.292,
+      0.05,
+      1.675,
+      0.0278
+     ],
+     [
+      -29.446,
+      -171.37,
+      0.075,
+      0.05,
+      0.0278
+     ],
+     [
+      -28.246,
+      -171.404,
+      0.125,
+      0.05,
+      0.0278
+     ],
+     [
+      -25.51,
+      -170.509,
+      0.325,
+      0.02,
+      0.0278
+     ],
+     [
+      -25.486,
+      -169.63,
+      0.325,
+      0.9,
+      0.0278
+     ],
+     [
+      -29.918,
+      -170.387,
+      0.325,
+      0.02,
+      0.0278
+     ],
+     [
+      -29.894,
+      -169.507,
+      0.325,
+      0.9,
+      0.0278
+     ],
+     [
+      -28.755,
+      -169.009,
+      0.7,
+      0.37,
+      0.0278
+     ],
+     [
+      -29.245,
+      -170.826,
+      0.26,
+      0.35,
+      0.0278
+     ],
+     [
+      -29.172,
+      -169.977,
+      0.31,
+      0.2,
+      0.0278
+     ],
+     [
+      -23.855,
+      -169.815,
+      0.74,
+      1.04,
+      0.0278
+     ],
+     [
+      -22.808,
+      -169.029,
+      0.225,
+      0.225,
+      0.0278
+     ],
+     [
+      -23.746,
+      -173.079,
+      0.65,
+      0.3,
+      0.0278
+     ],
+     [
+      -21.932,
+      -173.505,
+      0.535,
+      0.075,
+      0.0278
+     ],
+     [
+      -21.8,
+      -168.757,
+      0.535,
+      0.075,
+      0.0278
+     ],
+     [
+      -21.751,
+      -171.134,
+      0.23,
+      1.05,
+      0.0278
+     ],
+     [
+      -21.814,
+      -173.033,
+      0.22,
+      0.2,
+      0.0278
+     ],
+     [
+      -31.661,
+      -169.018,
+      0.975,
+      0.46,
+      0.0278
+     ],
+     [
+      -31.793,
+      -172.856,
+      0.7,
+      0.3,
+      0.0278
+     ]
+    ]
+   },
+   "lightCandidates": [
+    [
+     -23.29,
+     0.7,
+     -172.892,
+     "#ff9a4a",
+     "fireplace (flicker)"
+    ],
+    [
+     -23.335,
+     1.05,
+     -169.089,
+     "#ffcf9a",
+     "living copper corner lamp"
+    ],
+    [
+     -24.348,
+     2.2,
+     -171.362,
+     "#ffd9a8",
+     "living track light"
+    ],
+    [
+     -30.517,
+     1.45,
+     -170.14,
+     "#ffd59a",
+     "dining pendant"
+    ],
+    [
+     -30.86,
+     1.5,
+     -172.782,
+     "#fff0d6",
+     "range hood light"
+    ],
+    [
+     -27.778,
+     5.25,
+     -172.367,
+     "#fff0d0",
+     "upper hallway"
+    ],
+    [
+     -22.813,
+     3.9,
+     -169.044,
+     "#ffcf9a",
+     "Victoria bedside lamp"
+    ],
+    [
+     -23.299,
+     4.0,
+     -173.192,
+     "#ffd9a8",
+     "Victoria desk lamp"
+    ],
+    [
+     -24.14,
+     5.25,
+     -171.068,
+     "#fff0d0",
+     "Victoria ceiling"
+    ],
+    [
+     -31.296,
+     4.0,
+     -172.97,
+     "#ffd9a8",
+     "west bedroom desk lamp"
+    ],
+    [
+     -29.335,
+     4.85,
+     -170.823,
+     "#fff2d6",
+     "bath vanity sconce"
+    ],
+    [
+     -21.791,
+     2.55,
+     -171.133,
+     "#ffe0b0",
+     "courtyard soffit downlights"
+    ],
+    [
+     -22.073,
+     2.05,
+     -172.276,
+     "#ffcf9a",
+     "courtyard sconce N"
+    ],
+    [
+     -22.009,
+     2.05,
+     -169.977,
+     "#ffcf9a",
+     "courtyard sconce S"
+    ],
+    [
+     -20.641,
+     2.4,
+     -171.165,
+     "#ffd28a",
+     "courtyard festoon"
+    ],
+    [
+     -33.451,
+     2.3,
+     -170.109,
+     "#ffcf9a",
+     "west breezeway sconce"
+    ]
+   ],
+   "nightLights": [
+    "home_lamp",
+    "home_fireplace"
+   ],
+   "alwaysOn": [
+    "home_fireplace"
+   ],
+   "nightWindows": [
+    "home_window"
+   ],
+   "cutawayNodes": [
+    "home_cut_south",
+    "home_ceiling_upper",
+    "home_building_above",
+    "home_backdrop"
+   ],
+   "viewOnlyNodes": [
+    "home_backdrop",
+    "home_building_above"
+   ],
+   "rooms": {
+    "living_room": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -7.21,
+      -3.81,
+      0,
+      4.6,
+      0,
+      2.65
+     ],
+     "centreWorld": [
+      -24.25,
+      1.325,
+      -171.065
+     ]
+    },
+    "stair_core": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -9.27,
+      -7.21,
+      1.8,
+      4.6,
+      0,
+      5.55
+     ],
+     "centreWorld": [
+      -26.954,
+      2.775,
+      -170.089
+     ]
+    },
+    "kitchen_dining": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -14.084,
+      -9.37,
+      0,
+      4.6,
+      0,
+      2.65
+     ],
+     "centreWorld": [
+      -30.465,
+      1.325,
+      -170.892
+     ]
+    },
+    "pass_through": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -9.37,
+      -7.21,
+      0,
+      1.8,
+      0,
+      2.65
+     ],
+     "centreWorld": [
+      -27.068,
+      1.325,
+      -172.387
+     ]
+    },
+    "upper_hallway": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -10.87,
+      -7.11,
+      0,
+      1.8,
+      2.9,
+      5.55
+     ],
+     "centreWorld": [
+      -27.768,
+      4.225,
+      -172.367
+     ]
+    },
+    "bathroom": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -10.77,
+      -9.37,
+      1.9,
+      4.6,
+      2.9,
+      5.55
+     ],
+     "centreWorld": [
+      -28.782,
+      4.225,
+      -169.988
+     ]
+    },
+    "victoria_bedroom": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -7.11,
+      -2.74,
+      0,
+      4.6,
+      2.9,
+      5.55
+     ],
+     "centreWorld": [
+      -23.665,
+      4.225,
+      -171.081
+     ]
+    },
+    "west_bedroom": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -14.084,
+      -10.87,
+      0,
+      4.6,
+      2.9,
+      5.55
+     ],
+     "centreWorld": [
+      -31.214,
+      4.225,
+      -170.871
+     ]
+    },
+    "courtyard": {
+     "unitLocal_xMinMax_zMinMax_yMinMax": [
+      -3.66,
+      -0.06,
+      -0.15,
+      4.75,
+      0,
+      8
+     ],
+     "centreWorld": [
+      -20.601,
+      4.0,
+      -171.166
+     ]
+    }
+   }
+  }
+ },
+ "doors": {
+  "east_alley_gate": {
+   "kind": "gate",
+   "worldNode": "home_ext_gate (exterior GLB)",
+   "interiorNode": "home_gate (interior GLB)",
+   "hingeWorld": [
+    -18.679,
+    0.0,
+    -173.07
+   ],
+   "hingeInteriorWorld": [
+    -18.806,
+    0.0,
+    -173.067
+   ],
+   "width": 1.0,
+   "height": 2.4,
+   "closedYaw": 0.0278,
+   "openYawDelta": -1.75,
+   "openDirection": "swings inward into the courtyard (negative rotation about +Y)",
+   "trigger": {
+    "centre": [
+     -18.18,
+     0.0,
+     -172.584
+    ],
+    "radius": 1.0,
+    "action": "enter_home",
+    "spawn": "courtyard_from_gate"
+   },
+   "interiorTrigger": {
+    "centre": [
+     -19.379,
+     0.0,
+     -172.551
+    ],
+    "radius": 0.8,
+    "action": "exit_home",
+    "spawn": "world_alley_gate"
+   },
+   "collider": [
+    -18.705,
+    -172.569,
+    0.05,
+    0.5,
+    0.0278
+   ]
+  },
+  "east_glass_doors": {
+   "kind": "double_glass_door",
+   "nodes": [
+    "home_door_east_left",
+    "home_door_east_right"
+   ],
+   "hinges": {
+    "home_door_east_left": [
+     -22.473,
+     0.0,
+     -171.914
+    ],
+    "home_door_east_right": [
+     -22.428,
+     0.0,
+     -170.315
+    ]
+   },
+   "clearWidth": 1.48,
+   "height": 2.28,
+   "closedYaw": 0.0278,
+   "openYawDelta": {
+    "home_door_east_left": 1.6,
+    "home_door_east_right": -1.6
+   },
+   "openDirection": "both leaves swing out into the courtyard",
+   "trigger": {
+    "centre": [
+     -21.901,
+     0.0,
+     -171.13
+    ],
+    "radius": 1.0,
+    "action": "toggle_door",
+    "note": "courtyard <-> living room inside the interior scene"
+   },
+   "collider": [
+    -22.451,
+    -171.115,
+    0.04,
+    0.8,
+    0.0278
+   ],
+   "blocksWhenClosed": true
+  },
+  "west_breezeway_door": {
+   "kind": "door",
+   "worldNode": "home_ext_door_west (exterior GLB)",
+   "interiorNode": "home_door_west (interior GLB)",
+   "hingeWorld": [
+    -33.028,
+    0.0,
+    -169.82
+   ],
+   "hingeInteriorWorld": [
+    -32.883,
+    0.0,
+    -169.824
+   ],
+   "width": 0.95,
+   "height": 2.12,
+   "closedYaw": 0.0278,
+   "openYawDelta": -1.6,
+   "openDirection": "swings into the kitchen",
+   "trigger": {
+    "centre": [
+     -33.629,
+     0.0,
+     -169.323
+    ],
+    "radius": 0.9,
+    "action": "enter_home",
+    "spawn": "kitchen_from_west_door"
+   },
+   "interiorTrigger": {
+    "centre": [
+     -32.23,
+     0.0,
+     -169.362
+    ],
+    "radius": 0.7,
+    "action": "exit_home",
+    "spawn": "world_breezeway_door"
+   }
+  }
+ },
+ "interactables": {
+  "victoria_bed": {
+   "kind": "sleep",
+   "label": "Sleep",
+   "centre": {
+    "local": [
+     -5.15,
+     3.45,
+     3.56
+    ],
+    "world": [
+     -23.855,
+     3.45,
+     -169.815
+    ]
+   },
+   "approach": {
+    "local": [
+     -5.15,
+     2.9,
+     2.2
+    ],
+    "world": [
+     -23.893,
+     2.9,
+     -171.175
+    ]
+   },
+   "lieDown": {
+    "local": [
+     -5.15,
+     3.52,
+     3.85
+    ],
+    "world": [
+     -23.847,
+     3.52,
+     -169.525
+    ]
+   },
+   "lieDownYaw": 0.0278,
+   "note": "\"go home, dry off, sleep\" quest target; head of the bed is against the south wall"
+  },
+  "biscuit_bed": {
+   "kind": "dog_bed",
+   "centre": {
+    "local": [
+     -6.35,
+     3.0,
+     2.05
+    ],
+    "world": [
+     -25.097,
+     3.0,
+     -171.291
+    ]
+   },
+   "note": "Biscuit curls up here when Victoria sleeps"
+  },
+  "coat_rack": {
+   "kind": "dry_off",
+   "label": "Hang raincoat / dry off",
+   "centre": {
+    "local": [
+     -4.1,
+     1.2,
+     3.75
+    ],
+    "world": [
+     -22.8,
+     1.2,
+     -169.654
+    ]
+   },
+   "approach": {
+    "local": [
+     -4.8,
+     0.0,
+     3.75
+    ],
+    "world": [
+     -23.5,
+     0.0,
+     -169.635
+    ]
+   },
+   "note": "by the east glass doors (south end); pairs with the umbrella stand at [-22.863, 0.0, -170.103]"
+  },
+  "bath_towel": {
+   "kind": "dry_off",
+   "centre": {
+    "local": [
+     -9.42,
+     4.05,
+     2.52
+    ],
+    "world": [
+     -28.152,
+     4.05,
+     -170.736
+    ]
+   },
+   "approach": {
+    "local": [
+     -10.0,
+     2.9,
+     2.5
+    ],
+    "world": [
+     -28.733,
+     2.9,
+     -170.74
+    ]
+   }
+  },
+  "gas_fireplace": {
+   "kind": "fireplace",
+   "label": "Warm up",
+   "centre": {
+    "local": [
+     -4.5,
+     0.6,
+     0.3
+    ],
+    "world": [
+     -23.296,
+     0.6,
+     -173.092
+    ]
+   },
+   "approach": {
+    "local": [
+     -5.35,
+     0.0,
+     1.3
+    ],
+    "world": [
+     -24.118,
+     0.0,
+     -172.069
+    ]
+   },
+   "note": "home_fireplace material is always lit; add a flicker to the PointLight here"
+  },
+  "kitchen_sink": {
+   "kind": "kitchen",
+   "centre": {
+    "local": [
+     -13.784,
+     0.95,
+     1.45
+    ],
+    "world": [
+     -32.544,
+     0.95,
+     -171.684
+    ]
+   },
+   "approach": {
+    "local": [
+     -12.984,
+     0.0,
+     1.45
+    ],
+    "world": [
+     -31.745,
+     0.0,
+     -171.707
+    ]
+   }
+  },
+  "kitchen_range": {
+   "kind": "kitchen",
+   "centre": {
+    "local": [
+     -12.07,
+     0.95,
+     0.3
+    ],
+    "world": [
+     -30.863,
+     0.95,
+     -172.882
+    ]
+   },
+   "approach": {
+    "local": [
+     -12.07,
+     0.0,
+     1.2
+    ],
+    "world": [
+     -30.838,
+     0.0,
+     -171.982
+    ]
+   }
+  },
+  "fridge": {
+   "kind": "kitchen",
+   "centre": {
+    "local": [
+     -9.87,
+     1.0,
+     0.75
+    ],
+    "world": [
+     -28.651,
+     1.0,
+     -172.493
+    ]
+   },
+   "approach": {
+    "local": [
+     -9.87,
+     0.0,
+     1.3
+    ],
+    "world": [
+     -28.636,
+     0.0,
+     -171.943
+    ]
+   }
+  },
+  "victoria_desk": {
+   "kind": "desk",
+   "centre": {
+    "local": [
+     -4.95,
+     3.7,
+     0.3
+    ],
+    "world": [
+     -23.746,
+     3.7,
+     -173.079
+    ]
+   },
+   "approach": {
+    "local": [
+     -4.95,
+     2.9,
+     1.0
+    ],
+    "world": [
+     -23.726,
+     2.9,
+     -172.38
+    ]
+   }
+  },
+  "east_glass_doors": {
+   "kind": "door",
+   "centre": {
+    "local": [
+     -3.66,
+     1.1,
+     2.3
+    ],
+    "world": [
+     -22.401,
+     1.1,
+     -171.116
+    ]
+   }
+  },
+  "west_breezeway_door": {
+   "kind": "door",
+   "centre": {
+    "local": [
+     -14.234,
+     1.1,
+     3.78
+    ],
+    "world": [
+     -32.93,
+     1.1,
+     -169.343
+    ]
+   }
+  },
+  "east_alley_gate": {
+   "kind": "gate",
+   "centre": {
+    "local": [
+     0.075,
+     1.1,
+     0.95
+    ],
+    "world": [
+     -18.705,
+     1.1,
+     -172.569
+    ]
+   }
+  }
+ },
+ "spawnPoints": {
+  "courtyard_from_gate": {
+   "scene": "interior",
+   "pos": [
+    -19.629,
+    0.0,
+    -172.544
+   ],
+   "yaw": -1.543,
+   "facing": "west, toward the glass doors"
+  },
+  "living_from_east_doors": {
+   "scene": "interior",
+   "pos": [
+    -23.44,
+    0.0,
+    -171.087
+   ],
+   "yaw": -1.543,
+   "facing": "west, toward the stairs"
+  },
+  "kitchen_from_west_door": {
+   "scene": "interior",
+   "pos": [
+    -31.88,
+    0.0,
+    -169.372
+   ],
+   "yaw": 1.5986,
+   "facing": "east, toward the stairs"
+  },
+  "biscuit_courtyard": {
+   "scene": "interior",
+   "pos": [
+    -20.064,
+    0.0,
+    -171.981
+   ],
+   "yaw": -1.543
+  },
+  "world_alley_gate": {
+   "scene": "world",
+   "pos": [
+    -17.63,
+    0.015,
+    -172.599
+   ],
+   "yaw": 1.5986,
+   "facing": "east, out of the gate into the mews"
+  },
+  "world_breezeway_door": {
+   "scene": "world",
+   "pos": [
+    -34.129,
+    0.012,
+    -169.309
+   ],
+   "yaw": -1.543,
+   "facing": "west, onto the breezeway"
+  },
+  "morning_wake": {
+   "scene": "interior",
+   "pos": [
+    -23.892,
+    2.9,
+    -171.125
+   ],
+   "yaw": -3.1138,
+   "facing": "north, at the foot of the bed"
+  }
+ },
+ "transitions": [
+  {
+   "from": "world",
+   "trigger": "doors.east_alley_gate.trigger",
+   "to": "interior",
+   "spawn": "courtyard_from_gate",
+   "note": "the courtyard is inside the v2 box in the open world, so the gate is the hand-off point; the gate does not swing open in the city"
+  },
+  {
+   "from": "world",
+   "trigger": "doors.west_breezeway_door.trigger",
+   "to": "interior",
+   "spawn": "kitchen_from_west_door"
+  },
+  {
+   "from": "interior",
+   "trigger": "doors.east_alley_gate.interiorTrigger",
+   "to": "world",
+   "spawn": "world_alley_gate"
+  },
+  {
+   "from": "interior",
+   "trigger": "doors.west_breezeway_door.interiorTrigger",
+   "to": "world",
+   "spawn": "world_breezeway_door"
+  }
+ ],
+ "excludeInstances": {
+  "props": [],
+  "details": [
+   [
+    "balcony_glass",
+    -32.67,
+    -159.94,
+    3.312,
+    "chatham_101"
+   ],
+   [
+    "balcony_glass",
+    -32.86,
+    -166.82,
+    3.312,
+    "chatham_101"
+   ],
+   [
+    "balcony_glass",
+    -33.05,
+    -173.7,
+    3.312,
+    "chatham_101"
+   ]
+  ]
+ },
+ "excludeRule": "Hide these building_details_v1 instances in the city. Match type, x and z to 2 decimals AND y to 2 decimals (the stacked balconies share x,z). They are the glass balconies at townhouse second-floor level on the west face, which would cover the lit windows of the west skin."
+}

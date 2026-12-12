@@ -4,6 +4,7 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
 import { prepareCityMaterials, type WetGroundEntry } from "./atmosphere"
 import { loadBuildingDetails } from "./buildingDetails"
+import { buildHomeDetailExcludes, fetchHomeMeta, loadHomeLayer, type HomeInteriorController } from "./home"
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
 import type { Scenery } from "./scenery"
@@ -428,6 +429,7 @@ export type WorldAssetHandle = {
   victoriaWorld: VictoriaWorld
   wetGroundEntries: WetGroundEntry[]
   getStreetProps(): StreetPropsController | null
+  getHomeInterior(): HomeInteriorController | null
   updateBus(dt: number): void
   getBusState(): BusState | null
   getBusDoorPos(out: THREE.Vector3): THREE.Vector3 | null
@@ -465,6 +467,20 @@ export function loadWorldAssets(opts: {
   const skipDetails = searchParams?.get("details") === "0"
   const skipLandmarks = searchParams?.get("landmarks") === "0"
   const landmarksMetaPromise = !skipLandmarks ? fetchLandmarksMeta() : null
+  const homeMetaPromise = fetchHomeMeta()
+  let homeInterior: HomeInteriorController | null = null
+
+  const detailExcludesPromise = Promise.all([
+    landmarksMetaPromise ?? Promise.resolve(null),
+    homeMetaPromise,
+  ]).then(([lm, hm]) => {
+    const merged = new Set<string>()
+    if (lm?.excludes.details) {
+      for (const k of lm.excludes.details) merged.add(k)
+    }
+    for (const k of buildHomeDetailExcludes(hm)) merged.add(k)
+    return merged
+  })
 
   void loadStreetProps(
     scene,
@@ -492,7 +508,7 @@ export function loadWorldAssets(opts: {
       windowMats: scenery.windows,
       propsCtrl: streetProps,
       onWindowsUpdated: opts.onCityLoaded,
-      excludeInstances: landmarksMetaPromise ? landmarksMetaPromise.then((m) => m?.excludes.details ?? null) : undefined,
+      excludeInstances: detailExcludesPromise,
       onDetailsLoaded: (attach) => {
         if (streetProps) attach(streetProps)
         else pendingPropsAttach.push(attach)
@@ -517,6 +533,29 @@ export function loadWorldAssets(opts: {
       },
     })
   }
+
+  void loadHomeLayer({
+    scene,
+    cityGroup: scenery.group,
+    victoriaWorld,
+    windowMats: scenery.windows,
+    metaPromise: homeMetaPromise,
+    onWindowsUpdated: opts.onCityLoaded,
+    onPropsAttach: (attach) => {
+      if (streetProps) attach(streetProps)
+      else pendingPropsAttach.push(attach)
+    },
+    onCollidersReady: (boxes) => {
+      if (propsColliderHash) propsColliderHash.add([], boxes)
+      else {
+        const prev = pendingLandmarkColliders ?? { circles: [], boxes: [] }
+        prev.boxes.push(...boxes)
+        pendingLandmarkColliders = prev
+      }
+    },
+  }).then((ctrl) => {
+    homeInterior = ctrl
+  })
 
   const gltfLoader = new GLTFLoader()
 
@@ -697,6 +736,9 @@ export function loadWorldAssets(opts: {
     wetGroundEntries,
     getStreetProps() {
       return streetProps
+    },
+    getHomeInterior() {
+      return homeInterior
     },
     updateBus(dt: number) {
       busController?.update(dt)
