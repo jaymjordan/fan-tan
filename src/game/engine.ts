@@ -2988,7 +2988,20 @@ export function boot(root: HTMLElement): void {
   const sceneFog = new THREE.FogExp2(0xb8c7d4, 0.0022)
   scene.background = skyColor
   scene.fog = sceneFog
+  function isPlayerIndoors(x: number, z: number): boolean {
+    if (worldAssets.victoriaWorld.isInHomeInterior()) return true
+    if (worldAssets.victoriaWorld.getActiveRoom()) return true
+    if (x > 4000 && z > 4000) return true
+    if (zoneAt(x, z)?.id === "studio") return true
+    if (isInsideFoodCourt(x, z)) return true
+    return false
+  }
+  function syncSceneFog(): void {
+    const targetFog = isPlayerIndoors(px, pz) ? null : sceneFog
+    if (scene.fog !== targetFog) scene.fog = targetFog
+  }
   function applyClock(): void {
+    syncSceneFog()
     if (Math.abs(clock - lastClockApplied) < 0.03 && Math.abs(rainBlend - lastRainApplied) < 0.01) return
     lastClockApplied = clock
     lastRainApplied = rainBlend

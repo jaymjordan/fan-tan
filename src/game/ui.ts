@@ -161,7 +161,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
         <div class="osm-credit" style="position:absolute;left:12px;bottom:8px;font:500 11px/1.2 system-ui,sans-serif;color:rgba(255,255,255,0.78);background:rgba(15,20,28,0.45);padding:2px 6px;border-radius:4px;pointer-events:none;z-index:3;">© OpenStreetMap contributors</div>
         <div class="pause-menu" hidden>
           <div class="pause-card">
-            <h2>Fan Tan · Paused</h2>
+            <h2>Lantern Days · Paused</h2>
             <label>Volume <input type="range" min="0" max="100" value="75" data-act="volume"></label>
             <label>Walk speed
               <div class="row">
@@ -345,7 +345,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
         ${Array.from({ length: 12 }, (_, i) => `<i class="snowflake" style="left:${(i * 8) % 100}%; animation-duration:${6 + (i % 5)}s; animation-delay:${i * 0.4}s"></i>`).join("")}
         <div class="card">
           <p class="eyebrow">Victoria · Chinatown</p>
-          <h1>Fan Tan</h1>
+          <h1>Lantern Days</h1>
           <p class="tag">A quiet December evening in Victoria — a bus ride up Douglas, warm food-court windows, and the rain.</p>
           ${
             fields
