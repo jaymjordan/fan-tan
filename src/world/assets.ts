@@ -798,8 +798,10 @@ export function loadWorldAssets(opts: {
     .then((data) => {
       loadedMapData = data
       victoriaWorld.setMapData(data)
-      scenery.group.add(createLandmarkLabels(data.landmarks))
-      if (skipLandmarks) scenery.group.add(createFanTanPlaceholder(data.spawn_points))
+      if (searchParams?.get("labels") === "1") {
+        scenery.group.add(createLandmarkLabels(data.landmarks))
+        if (skipLandmarks) scenery.group.add(createFanTanPlaceholder(data.spawn_points))
+      }
       const douglasStop = data.spawn_points.find((s) => s.id === "bus_stop_douglas_northbound")
       if (douglasStop) {
         scenery.group.add(createBusStopMarker(douglasStop.pos))
