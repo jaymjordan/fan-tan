@@ -97,7 +97,7 @@ describe("3d victoria", () => {
 
   it("places Dragon Alley story spots & corridor clear of manifest colliders and carves Hart's Block", () => {
     // @ts-expect-error process used in Vitest only
-    const manifestPath = path.resolve(process.cwd(), "public/dragon_alley_v1/dragon_alley_v1_manifest.json")
+    const manifestPath = path.resolve(process.cwd(), "public/dragon_alley_v2/dragon_alley_v2_manifest.json")
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"))
     const hash = new PropColliderHash(manifest.colliders.circles, manifest.colliders.boxes)
 

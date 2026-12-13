@@ -1308,6 +1308,7 @@ export function boot(root: HTMLElement): void {
     walkX = 0
     walkZ = 0
     if (pos.map === "studio") {
+      worldAssets.getDragonAlley()?.enterStudio()
       void worldAssets.getDragonAlley()?.ensureStudioLoaded(() => {
         lastClockApplied = Number.NaN
         applyClock()

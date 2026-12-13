@@ -3,6 +3,11 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import type { LampPoint, NightMatEntry, PropBox, PropChunk, PropCircle, StreetPropsController } from "./streetProps"
 import type { ColliderCarve, VictoriaWorld } from "./victoriaMap"
 
+/** Dragon Alley asset folder under public/ (v2 drop-in; the v1 folder can be deleted once v2 is live). */
+export const DRAGON_ALLEY_DIR = "/dragon_alley_v2"
+export const DRAGON_ALLEY_MANIFEST = `${DRAGON_ALLEY_DIR}/dragon_alley_v2_manifest.json`
+export const DRAGON_ALLEY_GLB = `${DRAGON_ALLEY_DIR}/dragon_alley_v2.glb`
+
 type ExcludeTuple = [string, number, number, number, string]
 type PointLightTuple = [number, number, number, string]
 
@@ -39,6 +44,8 @@ export type DragonAlleyExcludes = {
 
 export type DragonAlleyController = {
   ensureStudioLoaded(onWindowsUpdated?: () => void): Promise<void>
+  /** Call on studio entry: hides the exterior impostor card at once so nothing flashes while the room appears. */
+  enterStudio(): void
   update(
     nowSec: number,
     heroX: number,
@@ -65,11 +72,11 @@ export function buildDragonAlleyExcludes(manifest: DragonAlleyManifest | null): 
 
 export async function fetchDragonAlleyManifest(): Promise<DragonAlleyManifest | null> {
   try {
-    const res = await fetch("/dragon_alley_v1/dragon_alley_v1_manifest.json")
+    const res = await fetch(DRAGON_ALLEY_MANIFEST)
     if (!res.ok) return null
     return (await res.json()) as DragonAlleyManifest
   } catch (err) {
-    console.warn("Failed to load dragon_alley_v1_manifest.json:", err)
+    console.warn(`Failed to load ${DRAGON_ALLEY_MANIFEST}:`, err)
     return null
   }
 }
@@ -103,8 +110,8 @@ export function computeStutterFactor(nowSec: number, urgent: boolean): number {
 }
 
 /**
- * Loads `dragon_alley_v1.glb`, registers walk floors, colliders, collider carve,
- * PointLights, alwaysOn studio glow, lazy `studio_okada_interior_v1.glb`, and
+ * Loads `dragon_alley_v2.glb`, registers walk floors, colliders, collider carve,
+ * PointLights, alwaysOn studio glow, preloaded `studio_okada_interior_v1.glb`, and
  * the deterministic stuttering lamp.
  */
 export async function loadDragonAlley(opts: {
@@ -235,10 +242,20 @@ export async function loadDragonAlley(opts: {
 
   const loader = new GLTFLoader()
   try {
-    const gltf = await loader.loadAsync("/dragon_alley_v1/dragon_alley_v1.glb")
+    const gltf = await loader.loadAsync(DRAGON_ALLEY_GLB)
     processLoadedRoot(gltf.scene, 0)
   } catch (err) {
-    console.warn("Failed to load dragon_alley_v1.glb:", err)
+    console.warn(`Failed to load ${DRAGON_ALLEY_GLB}:`, err)
+  }
+
+  let studioLoaded = false
+  let studioLoading: Promise<void> | null = null
+  let interiorLampPointsAdded = false
+  function addInteriorLampPoints(ctrl: StreetPropsController): void {
+    if (interiorLampPointsAdded) return
+    interiorLampPointsAdded = true
+    const intPts: LampPoint[] = (manifest?.interior?.pointLightPositions ?? []).map(([x, y, z, color]) => ({ x, y, z, color }))
+    if (intPts.length) ctrl.addLampPoints(intPts)
   }
 
   if (windowsAdded) onWindowsUpdated?.()
@@ -247,10 +264,9 @@ export async function loadDragonAlley(opts: {
     if (cullChunks.length) ctrl.addChunks(cullChunks)
     if (nightMats.length) ctrl.addNightMats(nightMats)
     if (lampPoints.length) ctrl.addLampPoints(lampPoints)
+    if (studioLoaded) addInteriorLampPoints(ctrl)
   })
 
-  let studioLoaded = false
-  let studioLoading: Promise<void> | null = null
   let d8LampSteadyUntil = -1
   let sawD8Lamp = false
 
@@ -263,34 +279,37 @@ export async function loadDragonAlley(opts: {
         const beforeChunks = cullChunks.length
         const beforeNight = nightMats.length
         windowsAdded = false
-        const gltf = await loader.loadAsync(`/dragon_alley_v1/${file}`)
+        const gltf = await loader.loadAsync(`${DRAGON_ALLEY_DIR}/${file}`)
         processLoadedRoot(gltf.scene, 60)
         if (studioImpostor) studioImpostor.visible = false
         if (attachedPropsCtrl) {
           if (cullChunks.length > beforeChunks) attachedPropsCtrl.addChunks(cullChunks.slice(beforeChunks))
           if (nightMats.length > beforeNight) attachedPropsCtrl.addNightMats(nightMats.slice(beforeNight))
-          const intPts: LampPoint[] = (manifest?.interior?.pointLightPositions ?? []).map(([x, y, z, color]) => ({
-            x,
-            y,
-            z,
-            color,
-          }))
-          if (intPts.length) attachedPropsCtrl.addLampPoints(intPts)
+          addInteriorLampPoints(attachedPropsCtrl)
         }
         if (windowsAdded) onWinUpd?.()
         studioLoaded = true
       } catch (err) {
+        studioLoading = null
         console.warn("Failed to load studio_okada_interior_v1.glb:", err)
       }
     })()
     return studioLoading
   }
 
+  // The interior is only about 491 KB: preload it right away instead of waiting for the 60 m proximity check,
+  // so stepping through the Voice Studio door never shows an empty (grey) room while it downloads.
+  void ensureStudioLoaded(onWindowsUpdated)
+
   const doorX = manifest.studioDoor?.doorCentre[0] ?? -74.751
   const doorZ = manifest.studioDoor?.doorCentre[1] ?? -61.032
 
   return {
     ensureStudioLoaded,
+    enterStudio() {
+      if (studioImpostor) (studioImpostor as THREE.Object3D).visible = false
+      void ensureStudioLoaded(onWindowsUpdated)
+    },
     update(nowSec, heroX, heroZ, nightWeight, flags, onWinUpd) {
       if (!studioLoaded && !studioLoading) {
         const dx = heroX - doorX
