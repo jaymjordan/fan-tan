@@ -24,14 +24,8 @@ export function createScenery(): Scenery {
   const pbrMeshes: THREE.Mesh[] = []
   const windows: THREE.MeshStandardMaterial[] = []
   const signs: THREE.MeshStandardMaterial[] = []
-  const glows: Glow[] = [
-    // Subtle streetlamp/lantern glows along Fisgard St & Douglas St
-    { x: -30, y: 4.5, z: -8, kind: "lamp" },
-    { x: -10, y: 4.5, z: -8, kind: "lamp" },
-    { x: 10, y: 4.5, z: -8, kind: "lamp" },
-    { x: 30, y: 4.5, z: -8, kind: "lamp" },
-    { x: 219.5, y: 4.5, z: 173.5, kind: "lamp" },
-  ]
+  // City GLB lamps are appended later by prepareCityMaterials() in atmosphere.ts
+  const glows: Glow[] = []
 
   // Placeholder water mesh so existing engine uniform updates remain compatible
   // (Real harbour water comes from victoria_downtown_merged.glb)
@@ -48,10 +42,12 @@ export function createScenery(): Scenery {
   const water = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), waterMat)
   water.visible = false
 
-  // Streetlamp glow bulbs
+  // Streetlamp glow bulbs (kept as a hidden 0-count InstancedMesh for engine.ts compatibility)
   const lampGeo = new THREE.SphereGeometry(0.18, 8, 6)
   const lampMat = new THREE.MeshBasicMaterial({ color: "#ffdfa8" })
-  const lamps = new THREE.InstancedMesh(lampGeo, lampMat, glows.length)
+  const lamps = new THREE.InstancedMesh(lampGeo, lampMat, Math.max(1, glows.length))
+  lamps.count = glows.length
+  lamps.visible = glows.length > 0
   const dummy = new THREE.Object3D()
   glows.forEach((g, i) => {
     dummy.position.set(g.x, g.y, g.z)
