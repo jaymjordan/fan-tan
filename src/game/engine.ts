@@ -18,6 +18,12 @@ import { initUptownFeature } from "../uptown/index"
 import { initAudioFeature } from "../audio/index"
 import { initMenusFeature } from "../menus/index"
 import {
+  computeCameraTightness,
+  computeFollowCameraPose,
+  probeCameraDistance,
+  shortestAngleDelta,
+} from "./cameraFollow"
+import {
   selectNearestInteractable,
   type CameraOverride,
   type GamePluginContext,
@@ -166,6 +172,8 @@ export function boot(root: HTMLElement): void {
   let shiftHeld = false
   let camExtra = 0
   let camDist = initialCameraDistance(window.innerWidth)
+  let currentCamDist = camDist
+  let smoothTightness = 0
   let zoomCustomized = false
   let dragging = false
   let dragPointerX = 0
@@ -1738,16 +1746,20 @@ export function boot(root: HTMLElement): void {
     hero.group.position.set(px, py, pz)
     hero.group.rotation.y = yaw
     const behind = yaw + Math.PI
-    let safe = 1.2
-    const initialCameraLimit = 4.2
-    for (let d = 1.2; d <= initialCameraLimit; d += 0.35) {
-      const tx = px + Math.sin(behind) * d
-      const tz = pz + Math.cos(behind) * d
-      if (worldAssets.victoriaWorld.blocked(tx, tz, 0.28)) break
-      safe = d
-    }
-    camera.position.set(px + Math.sin(behind) * safe, py + 2.35, pz + Math.cos(behind) * safe)
-    cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+    const cameraObstructed = (x: number, z: number, r: number, y: number) =>
+      worldAssets.victoriaWorld.blocked(x, z, r, y)
+    const initialCameraLimit = Math.min(camDist, 4.2)
+    const safe = probeCameraDistance(px, py, pz, behind, initialCameraLimit, cameraObstructed)
+    currentCamDist = safe
+    smoothTightness = computeCameraTightness(px, py, pz, yaw, safe, cameraObstructed)
+    const pose = computeFollowCameraPose(py, safe, smoothTightness, shotParam === "harbour")
+    camera.position.set(px + Math.sin(behind) * safe, pose.cameraHeight, pz + Math.cos(behind) * safe)
+    cameraLook.set(
+      px + Math.sin(yaw) * pose.lookDistance,
+      pose.lookHeight,
+      pz + Math.cos(yaw) * pose.lookDistance,
+    )
+    camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
     const occupied = new Set<string>()
     for (const spot of SPOTS) {
       if (Math.hypot(spot.x - px, spot.z - pz) < spot.radius) occupied.add(spot.id)
@@ -3362,38 +3374,36 @@ export function boot(root: HTMLElement): void {
           camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
         }
       } else {
-        const camA = cameraYaw + Math.PI + camExtra
-        let safe = 1.2
-        const cameraLimit = camDist
-        const cameraObstructed = (x: number, z: number) => worldAssets.victoriaWorld.blocked(x, z, 0.28, py)
-        for (let d = 1.2; d <= cameraLimit; d += 0.35) {
-          const tx = px + Math.sin(camA) * d
-          const tz = pz + Math.cos(camA) * d
-          if (cameraObstructed(tx, tz)) {
-            let lo = safe
-            let hi = d
-            for (let n = 0; n < 4; n++) {
-              const mid = (lo + hi) / 2
-              if (cameraObstructed(px + Math.sin(camA) * mid, pz + Math.cos(camA) * mid)) hi = mid
-              else lo = mid
-            }
-            safe = lo
-            break
-          }
-          safe = d
+        const cameraObstructed = (x: number, z: number, r: number, y: number) =>
+          worldAssets.victoriaWorld.blocked(x, z, r, y)
+        let camA = cameraYaw + Math.PI + camExtra
+        let safe = probeCameraDistance(px, py, pz, camA, camDist, cameraObstructed)
+        const rawTightness = computeCameraTightness(px, py, pz, yaw, safe, cameraObstructed)
+        smoothTightness = lerp(smoothTightness, rawTightness, 1 - Math.exp(-dt * 8))
+        if (moved > 0.001 && smoothTightness > 0.25 && !dragging && now > dragUntil) {
+          const alignEase = 1 - Math.exp(-dt * 4.2 * smoothTightness)
+          cameraYaw += shortestAngleDelta(cameraYaw, yaw) * alignEase
+          camExtra = lerp(camExtra, 0, alignEase)
+          camA = cameraYaw + Math.PI + camExtra
+          safe = probeCameraDistance(px, py, pz, camA, camDist, cameraObstructed)
         }
-        const cameraHeight = py + lerp(1.98, 3.1, smoothstep(safe, 3.0, 7.2))
-        const dest = new THREE.Vector3(px + Math.sin(camA) * safe, cameraHeight, pz + Math.cos(camA) * safe)
+        const distEase = safe < currentCamDist ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 4.5)
+        currentCamDist = lerp(currentCamDist, safe, distEase)
+        const pose = computeFollowCameraPose(py, currentCamDist, smoothTightness, shotParam === "harbour")
+        const dest = new THREE.Vector3(
+          px + Math.sin(camA) * currentCamDist,
+          pose.cameraHeight,
+          pz + Math.cos(camA) * currentCamDist,
+        )
         const faceX = Math.sin(cameraYaw)
         const faceZ = Math.cos(cameraYaw)
-        camera.position.lerp(dest, 1 - Math.pow(0.0004, dt))
-        const lookDistance = lerp(0.9, 3.8, smoothstep(safe, 3.0, 7.2))
-        const lookHeight = shotParam === "harbour" ? py + 2.05 : py + lerp(1.28, 1.65, smoothstep(safe, 3.0, 7.2))
+        const posEase = safe < currentCamDist ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 10)
+        camera.position.lerp(dest, posEase)
         const lookEase = 1 - Math.exp(-dt * 12)
         cameraLook.set(
-          lerp(cameraLook.x, px + faceX * lookDistance, lookEase),
-          lerp(cameraLook.y, lookHeight, lookEase),
-          lerp(cameraLook.z, pz + faceZ * lookDistance, lookEase),
+          lerp(cameraLook.x, px + faceX * pose.lookDistance, lookEase),
+          lerp(cameraLook.y, pose.lookHeight, lookEase),
+          lerp(cameraLook.z, pz + faceZ * pose.lookDistance, lookEase),
         )
         camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
       }
