@@ -137,12 +137,12 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
           <div class="hud-actions">
             <button type="button" data-act="days">Days</button>
             <button type="button" data-act="journal">Journal</button>
-            <button type="button" data-act="quality">Gfx</button>
-            <button type="button" data-act="fur" aria-label="Toggle dog fur">Fur</button>
-            <button type="button" data-act="rain" aria-label="Toggle rain">Dry</button>
-            <button type="button" data-act="controls" aria-label="Control feel">Gentle</button>
+            <button type="button" data-act="quality" data-debug-only="1">Gfx</button>
+            <button type="button" data-act="fur" data-debug-only="1" aria-label="Toggle dog fur">Fur</button>
+            <button type="button" data-act="rain" data-debug-only="1" aria-label="Toggle rain">Dry</button>
+            <button type="button" data-act="controls" data-debug-only="1" aria-label="Control feel">Gentle</button>
             <button type="button" data-act="pause" aria-label="Pause menu">Pause</button>
-            <button type="button" data-act="parent" aria-label="Parent mode">⚙</button>
+            <button type="button" data-act="parent" data-debug-only="1" aria-label="Parent mode">⚙</button>
             <button type="button" data-act="mute">Sound</button>
           </div>
         </div>
@@ -208,6 +208,9 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     </section>
   `
 
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1") {
+    document.body.classList.add("debug-hud")
+  }
   const q = <T extends Element>(sel: string) => root.querySelector<T>(sel)!
   root.addEventListener("input", (event) => {
     const el = event.target as HTMLInputElement | null
@@ -587,11 +590,23 @@ function journalHtml(view: Extract<View, { screen: "play" }>): string {
       .join("")
   }
   if (view.journalTab === "notes") {
-    if (!view.notes.length) return `<p>The journal is still mostly blank.</p>`
-    return [...view.notes]
-      .reverse()
-      .map((note) => `<article class="quest"><h3>${escapeHtml(note.title)}</h3><p>${escapeHtml(note.body)}</p></article>`)
-      .join("")
+    const keepsakes: Array<{ title: string; detail: string; unlocked: boolean }> = [
+      { title: "Route 30 Transfer", detail: "Stamped at Douglas & Herald · $2.50", unlocked: view.quests.some((q) => q.done) || view.notes.length > 0 },
+      { title: "Dragon Alley Sketch", detail: "Warm bulb under the iron gate", unlocked: view.clues.length > 0 },
+      { title: "December Rain Note", detail: "Steamed glass at Uptown food court", unlocked: view.notes.length > 1 },
+      { title: "Value Village Tag", detail: "Secondhand wool, $12", unlocked: view.notes.some((n) => /cardigan|wool|village/i.test(n.body + n.title)) },
+    ].filter((k) => k.unlocked)
+    const scrapbookHtml = keepsakes.length
+      ? `<section class="quest"><h3>December Scrapbook</h3><p>${keepsakes.map((k) => `<strong>${escapeHtml(k.title)}</strong> — ${escapeHtml(k.detail)}`).join("<br>")}</p></section>`
+      : ""
+    if (!view.notes.length && !scrapbookHtml) return `<p>The journal is still mostly blank.</p>`
+    return (
+      scrapbookHtml +
+      [...view.notes]
+        .reverse()
+        .map((note) => `<article class="quest"><h3>${escapeHtml(note.title)}</h3><p>${escapeHtml(note.body)}</p></article>`)
+        .join("")
+    )
   }
   if (!view.quests.length) return `<p>No quests yet. Open a door.</p><button type="button" class="btn" data-act="board">Real-world quests</button>`
   return `<button type="button" class="btn" data-act="board">Real-world quests</button>` + view.quests

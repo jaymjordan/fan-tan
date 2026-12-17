@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
+import { outfitById } from "../content/config"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
 import { prepareCityMaterials, type WetGroundEntry } from "./atmosphere"
 import { loadBuildingDetails } from "./buildingDetails"
@@ -30,6 +31,7 @@ import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } f
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
+import { buildProceduralHeroClips } from "./heroAnims"
 import {
   VictoriaWorld,
   createBusStopMarker,
@@ -47,6 +49,7 @@ export type RiggedHero = {
   model: THREE.Group
   mixer: THREE.AnimationMixer
   updateMotion(speedNorm: number, atSeat: boolean, dt: number): void
+  setOutfit?(outfitId: string): void
 }
 
 /** Loads `/models/hero_animated.glb` (1.6m, +Z forward) and drives its AnimationMixer without altering materials. */
@@ -64,11 +67,14 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
     })
     const mixer = new THREE.AnimationMixer(model)
     const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, c]))
+    const procedural = buildProceduralHeroClips(model)
     const walkClip = clips.walk ?? gltf.animations[0]
     const walk = walkClip ? mixer.clipAction(walkClip) : null
-    const idle = clips.idle ? mixer.clipAction(clips.idle) : null
+    const idleClip = clips.idle ?? (procedural.idle.tracks.length ? procedural.idle : null)
+    const idle = idleClip ? mixer.clipAction(idleClip) : null
     const run = clips.run ? mixer.clipAction(clips.run) : null
-    const sit = clips.sit ? mixer.clipAction(clips.sit) : null
+    const sitClip = clips.sit ?? (procedural.sit.tracks.length ? procedural.sit : null)
+    const sit = sitClip ? mixer.clipAction(sitClip) : null
     walk?.setLoop(THREE.LoopRepeat, Infinity)
     idle?.setLoop(THREE.LoopRepeat, Infinity)
     run?.setLoop(THREE.LoopRepeat, Infinity)
@@ -99,9 +105,41 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
       currentState = state
     }
 
+    let scarfGroup: THREE.Group | null = null
+    let scarfMat: THREE.MeshStandardMaterial | null = null
+    let neckBone: THREE.Object3D | null = null
+    model.traverse((obj) => {
+      const named = obj as THREE.Object3D & { name?: string }
+      if (!neckBone && (named.name === "mixamorigNeck" || named.name === "mixamorig:Neck")) {
+        neckBone = obj
+      }
+    })
+    if (neckBone) {
+      scarfMat = new THREE.MeshStandardMaterial({ color: "#81766a", roughness: 0.85, metalness: 0.02 })
+      scarfGroup = new THREE.Group()
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.026, 8, 20), scarfMat)
+      collar.rotation.x = Math.PI / 2 - 0.12
+      collar.position.set(0, 0.02, 0.01)
+      collar.castShadow = true
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.022), scarfMat)
+      tail.position.set(0.045, -0.09, 0.095)
+      tail.rotation.set(-0.18, 0, -0.1)
+      tail.castShadow = true
+      scarfGroup.add(collar, tail)
+      scarfGroup.visible = false
+      ;(neckBone as THREE.Object3D).add(scarfGroup)
+    }
+
     return {
       model,
       mixer,
+      setOutfit(outfitId: string) {
+        if (!scarfGroup || !scarfMat) return
+        const outfit = outfitById(outfitId)
+        const tint = outfit.scarf ?? (outfit.id !== "casual" ? outfit.shirt : null)
+        scarfGroup.visible = !!tint
+        if (tint) scarfMat.color.set(tint)
+      },
       updateMotion(speedMps, atSeat, dt) {
         if (atSeat && sit) {
           crossfadeTo(sit, "sit")

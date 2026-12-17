@@ -43,6 +43,7 @@ import {
 import { createDog, createGhost, createHero, createNpc, smoothMotion } from "../world/hero"
 import { AdaptivePixelRatio, loadQuality, nextQuality, storeQuality, type Quality } from "../world/quality"
 import { paintPoster, createScenery } from "../world/scenery"
+import { createStreetTraffic } from "../world/traffic"
 import { makeEnvironmentTexture } from "../world/textures"
 import { insideBusPack } from "../world/busPackGeometry"
 import {
@@ -56,7 +57,7 @@ import {
   zoneAt,
   type Spot,
 } from "../world/city"
-import { getVolume, loadMute, playChime, playMotif, setMuted, setTune, setVolume, unlockAudio, updateAmbience } from "./audio"
+import { getVolume, loadMute, playChime, playMotif, setMuted, setTune, setVolume, unlockAudio, updateAmbience, updateSpatialAudio } from "./audio"
 import { adventYear, birthdayAge, birthdayUnlocked, calendarBanner, isDoorUnlocked, isTodayDoor, readOverride, wantsRevealPreview, weekdayFor } from "./calendar"
 import { birthdayChoice, recordBirthday } from "./birthday"
 import { activeGuides, currentDest, currentLead, displayName, enterDay, fill, guideMarkers, isJittery, newGame, questViews } from "./logic"
@@ -443,6 +444,8 @@ export function boot(root: HTMLElement): void {
   scene.environmentIntensity = quality === "low" ? 0.45 : 1.2
   const scenery = createScenery()
   scene.add(scenery.group)
+  const streetTraffic = createStreetTraffic()
+  scenery.group.add(streetTraffic.group)
   const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
   const composer = new EffectComposer(renderer, composerTarget)
   composer.addPass(new RenderPass(scene, camera))
@@ -1160,6 +1163,7 @@ export function boot(root: HTMLElement): void {
     for (const child of hero.group.children) child.visible = false
     hero.group.add(loaded.model)
     riggedHero = loaded
+    if (save) riggedHero.setOutfit?.(save.outfit)
   })
   void loadDogModel().then((loaded) => {
     if (!loaded) return
@@ -1749,7 +1753,7 @@ export function boot(root: HTMLElement): void {
     const behind = yaw + Math.PI
     const cameraObstructed = (x: number, z: number, r: number, y: number) =>
       worldAssets.victoriaWorld.blocked(x, z, r, y)
-    const initialCameraLimit = Math.min(camDist, 4.2)
+    const initialCameraLimit = spawnPos.map === "studio" ? Math.min(camDist, 1.45) : Math.min(camDist, 4.2)
     const safe = probeCameraDistance(px, py, pz, behind, initialCameraLimit, cameraObstructed)
     currentCamDist = safe
     smoothTightness = computeCameraTightness(px, py, pz, yaw, safe, cameraObstructed)
@@ -1923,6 +1927,7 @@ export function boot(root: HTMLElement): void {
         reveal = result.reveal
         boardNote = null
         if (!riggedHero) hero.setOutfit(save.outfit)
+      else riggedHero.setOutfit?.(save.outfit)
       }
       persist()
       sync()
@@ -1952,6 +1957,7 @@ export function boot(root: HTMLElement): void {
     if (action === "equip") {
       boardNote = equipCosmetic(save, source.dataset.id ?? "")
       if (!riggedHero) hero.setOutfit(save.outfit)
+      else riggedHero.setOutfit?.(save.outfit)
       persist()
       sync()
       return
@@ -2026,6 +2032,7 @@ export function boot(root: HTMLElement): void {
       dogX = save.dog.x
       dogZ = save.dog.y
       if (!riggedHero) hero.setOutfit(save.outfit)
+      else riggedHero.setOutfit?.(save.outfit)
       boardNote = "Save imported."
       parentAuthed = false
       sync()
@@ -2230,6 +2237,7 @@ export function boot(root: HTMLElement): void {
     if (save.outfit !== outfitId) {
       outfitId = save.outfit
       if (!riggedHero) hero.setOutfit(outfitId)
+      else riggedHero.setOutfit?.(outfitId)
     }
     sync()
     persist()
@@ -2266,6 +2274,7 @@ export function boot(root: HTMLElement): void {
     dogZ = save.dog.y
     outfitId = save.outfit
     if (!riggedHero) hero.setOutfit(outfitId)
+      else riggedHero.setOutfit?.(outfitId)
     screen = "play"
     summary = null
     boardOpen = false
@@ -3144,6 +3153,7 @@ export function boot(root: HTMLElement): void {
       }
       if (locked || ridingBus || seatedAt || watchingRain || pluginLocked) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
+      streetTraffic.update(dt, px, pz, nightW, duskW)
       worldAssets.getStreetProps()?.update(now, camera.position.x, camera.position.y, camera.position.z, px, pz, yaw, quality, nightW, duskW)
       worldAssets.getDragonAlley()?.update(now * 0.001, px, pz, nightW, save.flags, () => {
         lastClockApplied = Number.NaN
@@ -3377,8 +3387,9 @@ export function boot(root: HTMLElement): void {
       } else {
         const cameraObstructed = (x: number, z: number, r: number, y: number) =>
           worldAssets.victoriaWorld.blocked(x, z, r, y)
+        const effectiveCamDist = zoneAt(px, pz)?.id === "studio" ? Math.min(camDist, 1.45) : camDist
         let camA = cameraYaw + Math.PI + camExtra
-        let safe = probeCameraDistance(px, py, pz, camA, camDist, cameraObstructed)
+        let safe = probeCameraDistance(px, py, pz, camA, effectiveCamDist, cameraObstructed)
         const rawTightness = computeCameraTightness(px, py, pz, yaw, safe, cameraObstructed)
         smoothTightness = lerp(smoothTightness, rawTightness, 1 - Math.exp(-dt * 8))
         if (moved > 0.001 && smoothTightness > 0.25 && !dragging && now > dragUntil) {
@@ -3386,7 +3397,7 @@ export function boot(root: HTMLElement): void {
           cameraYaw += shortestAngleDelta(cameraYaw, yaw) * alignEase
           camExtra = lerp(camExtra, 0, alignEase)
           camA = cameraYaw + Math.PI + camExtra
-          safe = probeCameraDistance(px, py, pz, camA, camDist, cameraObstructed)
+          safe = probeCameraDistance(px, py, pz, camA, effectiveCamDist, cameraObstructed)
         }
         const distEase = safe < currentCamDist ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 4.5)
         currentCamDist = lerp(currentCamDist, safe, distEase)
@@ -3466,6 +3477,7 @@ export function boot(root: HTMLElement): void {
         ridingBus: !!ridingBus,
         watchingRain,
       })
+      updateSpatialAudio(px, pz, now * 0.001, indoors)
       const inCourtyardView = worldAssets.victoriaWorld.isInHomeInterior() && px > -23.8 && py < 2.2
       const drizzle = rainBlend > 0.02 && (!indoors || watchingRain) && (!worldAssets.victoriaWorld.isInHomeInterior() || inCourtyardView)
       rain.visible = drizzle

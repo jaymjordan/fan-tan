@@ -312,3 +312,48 @@ export function unlockAudio(): void {
   ensureAmbience()
   if (!timer) timer = window.setInterval(blip, 520)
 }
+
+let lastStudioCue = -99
+let lastMarketCue = -99
+let lastHarbourCue = -99
+
+/** Plays subtle diegetic spatial cues near Voice Studio, Market Square, and the Inner Harbour. */
+export function updateSpatialAudio(px: number, pz: number, nowSec: number, indoors: boolean): void {
+  if (muted || !ambienceReady || !ctx || ctx.state !== "running") return
+
+  // Voice Studio piano scales (softly muffled outside, warmer inside)
+  const studioDist = Math.hypot(px + 73.5, pz + 58.0)
+  if (studioDist < 18 && nowSec - lastStudioCue > 9.5) {
+    lastStudioCue = nowSec
+    const atten = (1 - studioDist / 18) * (indoors ? 0.022 : 0.011)
+    playNotes([
+      { freq: 261.63, delay: 0.0, dur: 0.34, vol: atten, type: "sine" },
+      { freq: 293.66, delay: 0.38, dur: 0.34, vol: atten, type: "sine" },
+      { freq: 329.63, delay: 0.76, dur: 0.34, vol: atten, type: "sine" },
+      { freq: 392.0, delay: 1.14, dur: 0.52, vol: atten * 0.9, type: "sine" },
+    ])
+  }
+
+  // Market Square busking acoustic arpeggio
+  const marketDist = Math.hypot(px + 42, pz - 76)
+  if (!indoors && marketDist < 28 && nowSec - lastMarketCue > 11.5) {
+    lastMarketCue = nowSec
+    const atten = (1 - marketDist / 28) * 0.016
+    playNotes([
+      { freq: 196.0, delay: 0.0, dur: 0.36, vol: atten, type: "triangle" },
+      { freq: 246.94, delay: 0.24, dur: 0.34, vol: atten, type: "triangle" },
+      { freq: 293.66, delay: 0.48, dur: 0.34, vol: atten, type: "triangle" },
+      { freq: 392.0, delay: 0.72, dur: 0.48, vol: atten * 0.85, type: "triangle" },
+    ])
+  }
+
+  // Distant Inner Harbour ferry horn
+  if (!indoors && pz > 300 && nowSec - lastHarbourCue > 28) {
+    lastHarbourCue = nowSec
+    const atten = Math.min(1, (pz - 300) / 140) * 0.014
+    playNotes([
+      { freq: 98.0, delay: 0.0, dur: 1.35, vol: atten, type: "sine" },
+      { freq: 146.83, delay: 0.08, dur: 1.25, vol: atten * 0.65, type: "sine" },
+    ])
+  }
+}
