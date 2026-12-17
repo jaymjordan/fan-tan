@@ -140,7 +140,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
             <button type="button" data-act="quality" data-debug-only="1">Gfx</button>
             <button type="button" data-act="fur" data-debug-only="1" aria-label="Toggle dog fur">Fur</button>
             <button type="button" data-act="rain" data-debug-only="1" aria-label="Toggle rain">Dry</button>
-            <button type="button" data-act="controls" data-debug-only="1" aria-label="Control feel">Gentle</button>
+            <button type="button" data-act="controls" aria-label="Walk speed">Jog</button>
             <button type="button" data-act="pause" aria-label="Pause menu">Pause</button>
             <button type="button" data-act="parent" data-debug-only="1" aria-label="Parent mode">⚙</button>
             <button type="button" data-act="mute">Sound</button>
