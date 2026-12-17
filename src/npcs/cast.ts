@@ -143,8 +143,8 @@ export const NPC_CAST: NpcConfig[] = [
     anchor: {
       landmark: "Gate of Harmonious Interest",
       anchorName: "chinatown_fisgard_plaza",
-      offset: [22, 0, -10.5],
-      fallbackPos: [22, 0, -10.5],
+      offset: [-26, 0, -10.5],
+      fallbackPos: [-26, 0, -10.5],
     },
     dialogue: [
       "Slow shoulders, steady knees. If you rush the opening form, you miss the whole point of the morning.",
@@ -188,10 +188,10 @@ export const NPC_CAST: NpcConfig[] = [
     roleClip: "idle_counter",
     yaw: -Math.PI / 2,
     anchor: {
-      landmark: "Gate of Harmonious Interest",
+      landmark: "Market Square",
       anchorName: "downtown_cafe_counter",
-      offset: [48, 0, 14],
-      fallbackPos: [48, 0, 14],
+      offset: [14.7, 0, -13.6],
+      fallbackPos: [-95.23, 0, 134.64],
     },
     prop: "counter",
     dialogue: [
@@ -285,14 +285,14 @@ export const NPC_CAST: NpcConfig[] = [
     anchor: {
       landmark: "Gate of Harmonious Interest",
       anchorName: "chinatown_dog_walk",
-      offset: [26, 0, -10.5],
-      fallbackPos: [26, 0, -10.5],
+      offset: [-8, 0, -10.5],
+      fallbackPos: [-8, 0, -10.5],
     },
     patrolOffsets: [
       [0, 0],
-      [-14, 0],
-      [-14, -3],
-      [0, -3],
+      [-8, 0],
+      [-8, 1.0],
+      [0, 1.0],
     ],
     prop: "leash",
     propBone: "mixamorigRightHand",

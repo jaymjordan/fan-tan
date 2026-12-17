@@ -2649,7 +2649,7 @@ export function boot(root: HTMLElement): void {
           py = bed.lieDown.world[1]
           pz = bed.lieDown.world[2]
           yaw = bed.lieDownYaw ?? 0.0278
-          hero.group.position.set(px, py, pz)
+          hero.group.position.set(px, py - (riggedHero ? 0.34 : 0), pz)
           hero.group.rotation.y = yaw
         }
         if (bBed) {
@@ -3217,7 +3217,7 @@ export function boot(root: HTMLElement): void {
           dogY = seat.dogPos.y
           dogZ = seat.dogPos.z
           dogYaw = seat.yaw
-          hero.group.position.set(px, py, pz)
+          hero.group.position.set(px, py - (riggedHero ? 0.34 : 0), pz)
           hero.group.rotation.y = yaw
           dog.group.position.set(dogX, dogY, dogZ)
           dog.group.rotation.y = dogYaw

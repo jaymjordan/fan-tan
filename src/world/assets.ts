@@ -100,7 +100,7 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
       next.enabled = true
       next.paused = false
       next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
-      if (active && active !== next) active.crossFadeTo(next, 0.2, true)
+      if (active && active !== next) active.crossFadeTo(next, 0.2, false)
       active = next
       currentState = state
     }
