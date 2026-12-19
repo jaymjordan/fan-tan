@@ -1,0 +1,594 @@
+export interface PinballTableSpec {
+  id: string
+  name: string
+  subtitle: string
+  bg: string
+  accent: string
+  bumperColour: string
+  bumpers: Array<{ x: number; y: number; r: number; pts: number }>
+  targets: Array<{ x: number; y: number; w: number; h: number }>
+}
+
+export const PINBALL_TABLES: PinballTableSpec[] = [
+  {
+    id: "dragon_alley",
+    name: "Dragon Alley",
+    subtitle: "Stuttering-lamp multibonus & red lantern bumpers",
+    bg: "#1b1214",
+    accent: "#e55b48",
+    bumperColour: "#f0b849",
+    bumpers: [
+      { x: 145, y: 155, r: 22, pts: 150 },
+      { x: 235, y: 155, r: 22, pts: 150 },
+      { x: 190, y: 225, r: 25, pts: 250 },
+      { x: 120, y: 265, r: 16, pts: 100 },
+    ],
+    targets: [
+      { x: 65, y: 195, w: 12, h: 32 },
+      { x: 65, y: 245, w: 12, h: 32 },
+      { x: 295, y: 195, w: 12, h: 32 },
+    ],
+  },
+  {
+    id: "route_30",
+    name: "Route 30 Uptown",
+    subtitle: "Douglas St express lanes & rain-slicked bumpers",
+    bg: "#101a18",
+    accent: "#6ec48c",
+    bumperColour: "#f0d78a",
+    bumpers: [
+      { x: 130, y: 145, r: 20, pts: 120 },
+      { x: 190, y: 130, r: 20, pts: 180 },
+      { x: 250, y: 145, r: 20, pts: 120 },
+      { x: 190, y: 215, r: 24, pts: 240 },
+    ],
+    targets: [
+      { x: 75, y: 170, w: 12, h: 30 },
+      { x: 295, y: 170, w: 12, h: 30 },
+      { x: 295, y: 230, w: 12, h: 30 },
+    ],
+  },
+  {
+    id: "harbour_ferry",
+    name: "Harbour Ferry",
+    subtitle: "Causeway arc, foghorn center & twin dock slings",
+    bg: "#0f1724",
+    accent: "#5ba4e5",
+    bumperColour: "#ffca78",
+    bumpers: [
+      { x: 190, y: 175, r: 28, pts: 300 },
+      { x: 125, y: 225, r: 19, pts: 140 },
+      { x: 255, y: 225, r: 19, pts: 140 },
+    ],
+    targets: [
+      { x: 65, y: 150, w: 12, h: 34 },
+      { x: 65, y: 210, w: 12, h: 34 },
+      { x: 295, y: 150, w: 12, h: 34 },
+      { x: 295, y: 210, w: 12, h: 34 },
+    ],
+  },
+  {
+    id: "chinatown_midnight",
+    name: "Chinatown Midnight",
+    subtitle: "Pagoda gate kickback & high-speed upper playfield",
+    bg: "#16111e",
+    accent: "#d65a9c",
+    bumperColour: "#ff9b54",
+    bumpers: [
+      { x: 150, y: 135, r: 20, pts: 200 },
+      { x: 230, y: 135, r: 20, pts: 200 },
+      { x: 150, y: 210, r: 20, pts: 200 },
+      { x: 230, y: 210, r: 20, pts: 200 },
+    ],
+    targets: [
+      { x: 65, y: 165, w: 12, h: 30 },
+      { x: 65, y: 215, w: 12, h: 30 },
+      { x: 295, y: 185, w: 12, h: 36 },
+    ],
+  },
+]
+
+const SCORE_KEY = "lantern-days-pinball-v1"
+
+export function loadPinballBest(tableId: string): number {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SCORE_KEY) ?? "{}") as Record<string, number>
+    return typeof raw[tableId] === "number" ? raw[tableId] : 0
+  } catch {
+    return 0
+  }
+}
+
+function savePinballBest(tableId: string, score: number): number {
+  const prev = loadPinballBest(tableId)
+  const best = Math.max(prev, score)
+  try {
+    const raw = JSON.parse(localStorage.getItem(SCORE_KEY) ?? "{}") as Record<string, number>
+    raw[tableId] = best
+    localStorage.setItem(SCORE_KEY, JSON.stringify(raw))
+  } catch {
+    /* ignore */
+  }
+  return best
+}
+
+function distToSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): { dist: number; cx: number; cy: number; t: number } {
+  const dx = bx - ax
+  const dy = by - ay
+  const lenSq = dx * dx + dy * dy
+  const t = lenSq > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq)) : 0
+  const cx = ax + dx * t
+  const cy = ay + dy * t
+  return { dist: Math.hypot(px - cx, py - cy), cx, cy, t }
+}
+
+/**
+ * Opens the 516 Fisgard St Pinball Arcade overlay with 4 playable tables.
+ */
+export function openPinballArcadeOverlay(
+  host: HTMLElement,
+  onGameEnd: (tableId: string, score: number) => void,
+  onClose: () => void,
+): () => void {
+  const overlay = document.createElement("div")
+  overlay.className = "minigame-overlay"
+  overlay.style.cssText =
+    "position:absolute;inset:0;z-index:20;background:rgba(10,12,18,0.94);display:flex;align-items:center;justify-content:center;padding:10px;"
+
+  const card = document.createElement("div")
+  card.style.cssText =
+    "width:min(740px,100%);background:#181b24;border:1px solid #3a4458;border-radius:14px;padding:12px 14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.65);display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start;"
+
+  card.innerHTML = `
+    <div style="grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <strong style="font-size:1.05rem;">516 Fisgard · Pinball Arcade</strong>
+        <div style="font-size:0.76rem;color:#b7c0cc;">Z / Left flipper · / or Right flipper · Space plunger · W/Up nudge</div>
+      </div>
+      <button type="button" class="mini" data-pb-close>Leave arcade</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;min-width:210px;">
+      <div style="font-size:0.78rem;color:#d9c4a4;text-transform:uppercase;letter-spacing:0.06em;">Select Machine</div>
+      <div style="display:flex;flex-direction:column;gap:6px;" data-pb-tables></div>
+      <div style="margin-top:6px;padding:10px;border-radius:10px;background:#11141c;font-size:0.84rem;" data-pb-hud></div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="mini" style="flex:1;" data-pb-left>Left Flipper</button>
+        <button type="button" class="mini" style="flex:1;" data-pb-launch>Launch</button>
+        <button type="button" class="mini" style="flex:1;" data-pb-right>Right Flipper</button>
+      </div>
+    </div>
+    <canvas width="380" height="540" style="width:min(360px,100%);height:auto;border-radius:12px;background:#101218;display:block;border:2px solid #2e3545;"></canvas>
+  `
+  overlay.appendChild(card)
+  host.appendChild(overlay)
+
+  const tablesEl = card.querySelector<HTMLElement>("[data-pb-tables]")!
+  const hudEl = card.querySelector<HTMLElement>("[data-pb-hud]")!
+  const canvas = card.querySelector("canvas")!
+  const ctx = canvas.getContext("2d")!
+
+  let table = PINBALL_TABLES[0]
+  let score = 0
+  let mult = 1
+  let ballsLeft = 3
+  let gameOver = false
+  let best = loadPinballBest(table.id)
+
+  // Ball & shooter state
+  const W = 380
+  const H = 540
+  const SHOOTER_X = 352
+  const PLAYFIELD_RIGHT = 330
+  let bx = SHOOTER_X
+  let by = 480
+  let vx = 0
+  let vy = 0
+  let inShooter = true
+  let plungerPull = 0
+  let pulling = false
+
+  let leftHeld = false
+  let rightHeld = false
+  let leftAngle = 0.42
+  let rightAngle = Math.PI - 0.42
+  let bumperFlash = new Array<number>(8).fill(0)
+  let targetsHit = new Set<number>()
+  let nudgeCooldown = 0
+  let raf = 0
+  let lastT = performance.now()
+
+  function resetBall(): void {
+    bx = SHOOTER_X
+    by = 480
+    vx = 0
+    vy = 0
+    inShooter = true
+    plungerPull = 0
+    pulling = false
+  }
+
+  function startTable(next: PinballTableSpec): void {
+    table = next
+    score = 0
+    mult = 1
+    ballsLeft = 3
+    gameOver = false
+    best = loadPinballBest(table.id)
+    targetsHit.clear()
+    bumperFlash = new Array<number>(table.bumpers.length).fill(0)
+    resetBall()
+    renderTableButtons()
+  }
+
+  function renderTableButtons(): void {
+    tablesEl.innerHTML = PINBALL_TABLES.map(
+      (t) => `
+      <button type="button" class="mini ${t.id === table.id ? "on" : ""}" data-pb-table="${t.id}" style="text-align:left;padding:8px 10px;border:1px solid ${
+        t.id === table.id ? t.accent : "#2a3242"
+      };">
+        <div style="font-weight:600;">${t.name}</div>
+        <div style="font-size:0.72rem;color:#b7c0cc;">Best: ${loadPinballBest(t.id)}</div>
+      </button>`,
+    ).join("")
+    for (const btn of tablesEl.querySelectorAll<HTMLButtonElement>("[data-pb-table]")) {
+      btn.addEventListener("click", () => {
+        const found = PINBALL_TABLES.find((t) => t.id === btn.dataset.pbTable)
+        if (found) startTable(found)
+      })
+    }
+  }
+  renderTableButtons()
+
+  function launchBall(): void {
+    if (gameOver) {
+      startTable(table)
+      return
+    }
+    if (!inShooter) return
+    const power = Math.max(0.55, plungerPull)
+    vy = -(760 + power * 420)
+    vx = -40 - Math.random() * 25
+    plungerPull = 0
+    pulling = false
+  }
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.code === "Escape") {
+      cleanup()
+      onClose()
+      return
+    }
+    if (e.code === "KeyZ" || e.code === "ArrowLeft" || e.code === "KeyA" || e.code === "ShiftLeft") {
+      leftHeld = true
+      e.preventDefault()
+    }
+    if (e.code === "Slash" || e.code === "ArrowRight" || e.code === "KeyD" || e.code === "ShiftRight") {
+      rightHeld = true
+      e.preventDefault()
+    }
+    if (e.code === "Space") {
+      if (gameOver) startTable(table)
+      else if (inShooter) pulling = true
+      e.preventDefault()
+    }
+    if ((e.code === "KeyW" || e.code === "ArrowUp") && nudgeCooldown <= 0 && !inShooter) {
+      vy -= 115
+      vx += (Math.random() - 0.5) * 90
+      nudgeCooldown = 0.65
+      e.preventDefault()
+    }
+  }
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.code === "KeyZ" || e.code === "ArrowLeft" || e.code === "KeyA" || e.code === "ShiftLeft") leftHeld = false
+    if (e.code === "Slash" || e.code === "ArrowRight" || e.code === "KeyD" || e.code === "ShiftRight") rightHeld = false
+    if (e.code === "Space" && pulling) launchBall()
+  }
+
+  window.addEventListener("keydown", onKeyDown)
+  window.addEventListener("keyup", onKeyUp)
+
+  const leftBtn = card.querySelector("[data-pb-left]")!
+  const rightBtn = card.querySelector("[data-pb-right]")!
+  const launchBtn = card.querySelector("[data-pb-launch]")!
+  leftBtn.addEventListener("pointerdown", () => { leftHeld = true })
+  leftBtn.addEventListener("pointerup", () => { leftHeld = false })
+  leftBtn.addEventListener("pointerleave", () => { leftHeld = false })
+  rightBtn.addEventListener("pointerdown", () => { rightHeld = true })
+  rightBtn.addEventListener("pointerup", () => { rightHeld = false })
+  rightBtn.addEventListener("pointerleave", () => { rightHeld = false })
+  launchBtn.addEventListener("click", launchBall)
+  card.querySelector("[data-pb-close]")?.addEventListener("click", () => {
+    cleanup()
+    onClose()
+  })
+
+  // Static segments for playfield walls, slingshots, and top arch
+  const walls: Array<[number, number, number, number, number]> = [
+    // Left wall & top curve
+    [24, 140, 24, 430, 0.72],
+    [24, 140, 62, 64, 0.72],
+    [62, 64, 140, 26, 0.72],
+    [140, 26, 250, 26, 0.72],
+    [250, 26, 330, 64, 0.72],
+    [330, 64, 368, 128, 0.72],
+    // Right outer shooter wall
+    [368, 128, 368, 515, 0.7],
+    [336, 515, 368, 515, 0.4],
+    // Shooter lane divider (stops below top arch so ball exits cleanly)
+    [PLAYFIELD_RIGHT, 132, PLAYFIELD_RIGHT, 515, 0.72],
+    // Lower funnel to flippers
+    [24, 430, 118, 468, 0.78],
+    [PLAYFIELD_RIGHT, 430, 246, 468, 0.78],
+    // Slingshots
+    [56, 360, 108, 428, 1.35],
+    [298, 360, 256, 428, 1.35],
+  ]
+
+  function stepPhysics(dt: number): void {
+    if (gameOver) return
+    nudgeCooldown = Math.max(0, nudgeCooldown - dt)
+    if (pulling && inShooter) plungerPull = Math.min(1, plungerPull + dt * 1.4)
+
+    const targetL = leftHeld ? -0.52 : 0.42
+    const targetR = rightHeld ? Math.PI + 0.52 : Math.PI - 0.42
+    const prevL = leftAngle
+    const prevR = rightAngle
+    leftAngle += (targetL - leftAngle) * Math.min(1, dt * 26)
+    rightAngle += (targetR - rightAngle) * Math.min(1, dt * 26)
+    const omegaL = (leftAngle - prevL) / Math.max(0.001, dt)
+    const omegaR = (rightAngle - prevR) / Math.max(0.001, dt)
+
+    const substeps = 4
+    const subDt = dt / substeps
+    const ballR = 8.5
+
+    for (let s = 0; s < substeps; s++) {
+      if (!inShooter || Math.abs(vy) > 5 || by < 476) {
+        vy += 680 * subDt
+      }
+      bx += vx * subDt
+      by += vy * subDt
+
+      // Check exit from shooter lane
+      if (inShooter && bx < PLAYFIELD_RIGHT - ballR) {
+        inShooter = false
+      }
+      // One-way gate keeping ball out of shooter lane once in playfield
+      if (!inShooter && bx > PLAYFIELD_RIGHT - ballR && by < 140) {
+        bx = PLAYFIELD_RIGHT - ballR
+        vx = -Math.abs(vx) * 0.75
+      }
+
+      // Shooter floor rest
+      if (inShooter && by > 480) {
+        by = 480
+        vy = 0
+        vx = 0
+      }
+
+      // Wall & slingshot collisions
+      for (const [ax, ay, cx, cy, bounce] of walls) {
+        const hit = distToSegment(bx, by, ax, ay, cx, cy)
+        if (hit.dist < ballR && hit.dist > 0.001) {
+          const nx = (bx - hit.cx) / hit.dist
+          const ny = (by - hit.cy) / hit.dist
+          bx = hit.cx + nx * (ballR + 0.2)
+          by = hit.cy + ny * (ballR + 0.2)
+          const vn = vx * nx + vy * ny
+          if (vn < 0) {
+            vx -= (1 + bounce) * vn * nx
+            vy -= (1 + bounce) * vn * ny
+            if (bounce > 1.0) score += 25 * mult
+          }
+        }
+      }
+
+      // Pop bumpers
+      table.bumpers.forEach((b, idx) => {
+        const dx = bx - b.x
+        const dy = by - b.y
+        const d = Math.hypot(dx, dy)
+        if (d < b.r + ballR && d > 0.001) {
+          const nx = dx / d
+          const ny = dy / d
+          bx = b.x + nx * (b.r + ballR + 0.5)
+          by = b.y + ny * (b.r + ballR + 0.5)
+          const speed = Math.max(360, Math.hypot(vx, vy) * 1.08)
+          vx = nx * speed
+          vy = ny * speed
+          bumperFlash[idx] = 1
+          score += b.pts * mult
+        }
+      })
+
+      // Drop targets
+      table.targets.forEach((tg, idx) => {
+        const cx = Math.max(tg.x, Math.min(bx, tg.x + tg.w))
+        const cy = Math.max(tg.y, Math.min(by, tg.y + tg.h))
+        const dx = bx - cx
+        const dy = by - cy
+        const d = Math.hypot(dx, dy)
+        if (d < ballR && d > 0.001) {
+          const nx = dx / d
+          const ny = dy / d
+          bx = cx + nx * (ballR + 0.5)
+          by = cy + ny * (ballR + 0.5)
+          const vn = vx * nx + vy * ny
+          if (vn < 0) {
+            vx -= 1.8 * vn * nx
+            vy -= 1.8 * vn * ny
+          }
+          if (!targetsHit.has(idx)) {
+            targetsHit.add(idx)
+            score += 200 * mult
+            if (targetsHit.size === table.targets.length) {
+              mult = Math.min(5, mult + 1)
+              score += 500 * mult
+              targetsHit.clear()
+            }
+          }
+        }
+      })
+
+      // Flippers
+      const flippers: Array<{ px: number; py: number; len: number; ang: number; omega: number }> = [
+        { px: 118, py: 468, len: 52, ang: leftAngle, omega: omegaL },
+        { px: 246, py: 468, len: 52, ang: rightAngle, omega: omegaR },
+      ]
+      for (const f of flippers) {
+        const fx = f.px + Math.cos(f.ang) * f.len
+        const fy = f.py + Math.sin(f.ang) * f.len
+        const hit = distToSegment(bx, by, f.px, f.py, fx, fy)
+        const flipR = 6
+        if (hit.dist < ballR + flipR && hit.dist > 0.001) {
+          const nx = (bx - hit.cx) / hit.dist
+          const ny = (by - hit.cy) / hit.dist
+          bx = hit.cx + nx * (ballR + flipR + 0.4)
+          by = hit.cy + ny * (ballR + flipR + 0.4)
+          const vn = vx * nx + vy * ny
+          if (vn < 0) {
+            vx -= 1.65 * vn * nx
+            vy -= 1.65 * vn * ny
+          }
+          const tipSpeed = Math.abs(f.omega) * f.len * hit.t
+          if (tipSpeed > 25) {
+            vx += nx * Math.min(520, tipSpeed * 0.95)
+            vy += ny * Math.min(620, tipSpeed * 1.15) - 120
+          }
+        }
+      }
+
+      // Clamp max ball speed
+      const spd = Math.hypot(vx, vy)
+      if (spd > 1150) {
+        vx = (vx / spd) * 1150
+        vy = (vy / spd) * 1150
+      }
+
+      // Drain check
+      if (by > H + 14) {
+        ballsLeft--
+        if (ballsLeft <= 0) {
+          gameOver = true
+          best = savePinballBest(table.id, score)
+          renderTableButtons()
+          onGameEnd(table.id, score)
+        } else {
+          resetBall()
+        }
+        break
+      }
+    }
+  }
+
+  function frame(now: number): void {
+    const dt = Math.min(0.033, (now - lastT) / 1000)
+    lastT = now
+    for (let i = 0; i < bumperFlash.length; i++) bumperFlash[i] = Math.max(0, bumperFlash[i] - dt * 5)
+
+    stepPhysics(dt)
+
+    // Render playfield
+    ctx.fillStyle = table.bg
+    ctx.fillRect(0, 0, W, H)
+
+    // Table title watermark
+    ctx.fillStyle = "rgba(255,255,255,0.08)"
+    ctx.font = "700 20px Georgia, serif"
+    ctx.textAlign = "center"
+    ctx.fillText(table.name.toUpperCase(), 180, 325)
+
+    // Walls & slingshots
+    ctx.lineCap = "round"
+    for (const [ax, ay, cx, cy, bounce] of walls) {
+      ctx.strokeStyle = bounce > 1.0 ? table.accent : "#6d788c"
+      ctx.lineWidth = bounce > 1.0 ? 5 : 4
+      ctx.beginPath()
+      ctx.moveTo(ax, ay)
+      ctx.lineTo(cx, cy)
+      ctx.stroke()
+    }
+
+    // Drop targets
+    table.targets.forEach((tg, idx) => {
+      const lit = targetsHit.has(idx)
+      ctx.fillStyle = lit ? "#2b3242" : table.accent
+      ctx.fillRect(tg.x, tg.y, tg.w, tg.h)
+    })
+
+    // Pop bumpers
+    table.bumpers.forEach((b, idx) => {
+      const flash = bumperFlash[idx] ?? 0
+      ctx.fillStyle = flash > 0.1 ? "#ffffff" : table.bumperColour
+      ctx.beginPath()
+      ctx.arc(b.x, b.y, b.r + flash * 3, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = table.accent
+      ctx.lineWidth = 3
+      ctx.stroke()
+    })
+
+    // Flippers
+    ctx.strokeStyle = "#f7eedb"
+    ctx.lineWidth = 11
+    for (const [px, py, ang] of [
+      [118, 468, leftAngle],
+      [246, 468, rightAngle],
+    ]) {
+      ctx.beginPath()
+      ctx.moveTo(px, py)
+      ctx.lineTo(px + Math.cos(ang) * 52, py + Math.sin(ang) * 52)
+      ctx.stroke()
+    }
+
+    // Plunger spring
+    ctx.fillStyle = table.accent
+    ctx.fillRect(SHOOTER_X - 8, 490 + plungerPull * 20, 16, 22 - plungerPull * 16)
+
+    // Ball
+    ctx.fillStyle = "#e8eef5"
+    ctx.beginPath()
+    ctx.arc(bx, by, 8.5, 0, Math.PI * 2)
+    ctx.fill()
+
+    if (gameOver) {
+      ctx.fillStyle = "rgba(10,12,18,0.75)"
+      ctx.fillRect(0, 210, W, 92)
+      ctx.fillStyle = "#f0d78a"
+      ctx.font = "700 22px system-ui, sans-serif"
+      ctx.textAlign = "center"
+      ctx.fillText(`Game Over · ${score.toLocaleString()}`, 182, 248)
+      ctx.fillStyle = "#d9c4a4"
+      ctx.font = "14px system-ui, sans-serif"
+      ctx.fillText("Press Space or Launch to play again", 182, 276)
+    }
+
+    hudEl.innerHTML = `
+      <div><strong>${table.name}</strong></div>
+      <div style="font-size:0.76rem;color:#b7c0cc;margin-bottom:6px;">${table.subtitle}</div>
+      <div>Score: <strong style="color:#f0d78a;">${score.toLocaleString()}</strong></div>
+      <div>Multiplier: <strong>${mult}x</strong> · Balls: <strong>${ballsLeft}</strong></div>
+      <div>Best: <strong>${Math.max(best, score).toLocaleString()}</strong></div>
+    `
+
+    raf = requestAnimationFrame(frame)
+  }
+
+  function cleanup(): void {
+    cancelAnimationFrame(raf)
+    window.removeEventListener("keydown", onKeyDown)
+    window.removeEventListener("keyup", onKeyUp)
+    overlay.remove()
+  }
+
+  raf = requestAnimationFrame(frame)
+  return cleanup
+}

@@ -122,6 +122,7 @@ export type Hooks = {
   hunt: (action: "open" | "check" | "self" | "answer", id?: string, answer?: number) => void
   party: (action: "create" | "join" | "leave" | "copy", code?: string) => void
   coop: (action: "open" | "close" | "create" | "join" | "leave" | "copy" | "wave", code?: string) => void
+  minigame: (kind: "bus-race" | "pinball") => void
   birthday: (choice?: BirthdayChoice) => void
 }
 
@@ -176,6 +177,10 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
                 <button type="button" class="mini" data-speed="fast">Fast</button>
               </div>
             </label>
+            <div class="row">
+              <button type="button" class="mini" data-act="bus-race">Bus Race</button>
+              <button type="button" class="mini" data-act="pinball">516 Fisgard Pinball</button>
+            </div>
             <div class="row">
               <button type="button" class="btn" data-act="resume-play">Resume</button>
               <button type="button" class="btn ghost" data-act="title">Quit</button>
@@ -256,6 +261,10 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     if (action === "days" || action === "back") hooks.backToCalendar()
     if (action === "title") hooks.backToTitle()
     if (action === "pause" || action === "resume-play") hooks.togglePause()
+    if (action === "bus-race" || action === "pinball") {
+      hooks.minigame(action)
+      return
+    }
     if (action === "coop") hooks.coop("open")
     const coopBtn = target.closest<HTMLElement>("[data-coop]")
     if (coopBtn?.dataset.coop) {

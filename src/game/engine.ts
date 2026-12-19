@@ -86,6 +86,8 @@ import { cameraAxes, computeHeelTarget, CONTROL_FEELS, easeVelocity, initialCame
 import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, recordVisit, type HuntVisit } from "./hunt"
 import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
 import { MultiplayerManager } from "./multiplayer"
+import { openBusRaceOverlay } from "../minigames/busRace"
+import { openPinballArcadeOverlay } from "../minigames/pinball"
 import { loadSave, writeSave } from "./save"
 import { mount, type View, type WalkHud } from "./ui"
 
@@ -128,6 +130,7 @@ export function boot(root: HTMLElement): void {
   let journalOpen = false
   let pauseOpen = false
   let coopOpen = false
+  let closeMinigame: (() => void) | null = null
   let journalTab: "quests" | "clues" | "notes" = "quests"
   let boardOpen = false
   let huntNote: string | null = null
@@ -432,6 +435,10 @@ export function boot(root: HTMLElement): void {
         pushToast("You wave hello")
       }
     },
+    minigame: (kind) => {
+      if (kind === "bus-race") launchBusRace()
+      else launchPinball()
+    },
     birthday: (choice) => {
       if (!save || !birthdayUnlocked(new Date(), override)) return
       if (!choice) {
@@ -449,6 +456,65 @@ export function boot(root: HTMLElement): void {
   })
 
   const canvas = root.querySelector("canvas")!
+  const stageEl = root.querySelector<HTMLElement>(".stage")!
+  function launchBusRace(): void {
+    if (closeMinigame) {
+      closeMinigame()
+      closeMinigame = null
+    }
+    pauseOpen = false
+    coopOpen = false
+    bubble = null
+    freezeInput()
+    sync()
+    closeMinigame = openBusRaceOverlay(
+      stageEl,
+      (res) => {
+        if (save) {
+          save.mood = Math.min(100, save.mood + (res.won ? 8 : 4))
+          if (res.won) save.money += 5
+          persist()
+          sync()
+        }
+        playChime("quest")
+        pushToast(res.won ? "Beat Denise up Douglas! +$5, +Mood" : `Finished Douglas Run in ${res.timeSec.toFixed(1)}s (+Mood)`)
+      },
+      () => {
+        closeMinigame = null
+        canvas.focus()
+        sync()
+      },
+    )
+  }
+
+  function launchPinball(): void {
+    if (closeMinigame) {
+      closeMinigame()
+      closeMinigame = null
+    }
+    pauseOpen = false
+    coopOpen = false
+    bubble = null
+    freezeInput()
+    sync()
+    closeMinigame = openPinballArcadeOverlay(
+      stageEl,
+      (_tableId, score) => {
+        if (save) {
+          save.mood = Math.min(100, save.mood + 5)
+          persist()
+          sync()
+        }
+        playChime("clue")
+        pushToast(`Pinball score: ${score.toLocaleString()} (+Mood)`)
+      },
+      () => {
+        closeMinigame = null
+        canvas.focus()
+        sync()
+      },
+    )
+  }
   const fpsOverlay = document.createElement("div")
   fpsOverlay.hidden = true
   fpsOverlay.style.cssText =
@@ -2838,6 +2904,19 @@ export function boot(root: HTMLElement): void {
         sync()
         return
       }
+      if (hit.npc.id === "denise_okada") {
+        pluginContext.choose("Denise Okada", "Quiet night on Douglas. Want to run the after-hours express up to Uptown?", [
+          { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
+          {
+            label: "Just say hello",
+            onPick: () => {
+              const line = npcsManager.nextDialogue("denise_okada")
+              if (line) run([{ type: "say", speaker: line.speaker, text: line.text }])
+            },
+          },
+        ])
+        return
+      }
       const line = npcsManager.nextDialogue(hit.npc.id)
       if (line) run([{ type: "say", speaker: line.speaker, text: line.text }])
       persist()
@@ -2851,6 +2930,17 @@ export function boot(root: HTMLElement): void {
       run(scriptFor("apt_dog"))
       persist()
       sync()
+      return
+    }
+    if (hit.spot.id === "fisgard_pinball") {
+      launchPinball()
+      return
+    }
+    if (hit.spot.id === "bus_driver") {
+      pluginContext.choose("Denise Okada", "Want to take the 30 double-decker for an after-hours run up Douglas?", [
+        { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
+        { label: "Just say hello", onPick: () => run(scriptFor(hit.spot.script ?? hit.spot.id)) },
+      ])
       return
     }
     if (hit.spot.id === "apt_board") {
@@ -3204,7 +3294,7 @@ export function boot(root: HTMLElement): void {
         seatedAt = null
         py = 0
       }
-      if (locked || ridingBus || seatedAt || watchingRain || pluginLocked) { walkX = 0; walkZ = 0 }
+      if (locked || ridingBus || seatedAt || watchingRain || pluginLocked || !!closeMinigame) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
       streetTraffic.update(dt, px, pz, nightW, duskW)
       worldAssets.getStreetProps()?.update(now, camera.position.x, camera.position.y, camera.position.z, px, pz, yaw, quality, nightW, duskW)
