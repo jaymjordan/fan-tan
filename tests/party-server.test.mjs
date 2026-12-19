@@ -99,3 +99,31 @@ test("supports up to 10 players syncing live 3D poses and SSE stream", async () 
   assert.equal(chunk.includes("event: poses"), true)
   ac.abort()
 })
+
+test("syncs PvP bus race start, racer positions, and item attacks", async () => {
+  const created = await post("create", { name: "Racer1" })
+  const roomCode = created.value.state.code
+  const p1 = { code: roomCode, token: created.value.token }
+  const joined = await post("join", { code: roomCode, name: "Racer2" })
+  const p2 = { code: roomCode, token: joined.value.token }
+
+  const started = await post("race", { ...p1, action: "start" })
+  assert.equal(started.status, 200)
+  assert.equal(typeof started.value.startAt, "number")
+
+  const upd = await post("race", {
+    ...p2,
+    dist: 412.5,
+    laneX: -0.4,
+    speed: 36,
+    finishedSec: null,
+    attack: "shell:1",
+    attackLane: -0.4,
+    attackDist: 426.5,
+  })
+  assert.equal(upd.status, 200)
+
+  const raceRes = await (await fetch(`${base}/api/party/race?code=${roomCode}&token=${p1.token}`)).json()
+  assert.equal(raceRes.racers.length, 2)
+  assert.equal(raceRes.racers.some((r) => r.name === "Racer2" && r.race.dist === 412.5 && r.race.attack === "shell:1"), true)
+})

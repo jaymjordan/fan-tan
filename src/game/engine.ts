@@ -484,6 +484,7 @@ export function boot(root: HTMLElement): void {
         canvas.focus()
         sync()
       },
+      multiplayer.getSession(),
     )
   }
 
