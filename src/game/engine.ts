@@ -85,6 +85,7 @@ import { controlFrom, isTyping, movementStrength } from "./input"
 import { cameraAxes, computeHeelTarget, CONTROL_FEELS, easeVelocity, initialCameraDistance, loadControlFeel, nextControlFeel, RUN_SPEED, shouldFollowCamera, stepSpring2D, storeControlFeel, type ControlFeel } from "./controls"
 import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, recordVisit, type HuntVisit } from "./hunt"
 import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
+import { MultiplayerManager } from "./multiplayer"
 import { loadSave, writeSave } from "./save"
 import { mount, type View, type WalkHud } from "./ui"
 
@@ -126,6 +127,7 @@ export function boot(root: HTMLElement): void {
   let summary: Summary | null = null
   let journalOpen = false
   let pauseOpen = false
+  let coopOpen = false
   let journalTab: "quests" | "clues" | "notes" = "quests"
   let boardOpen = false
   let huntNote: string | null = null
@@ -393,6 +395,43 @@ export function boot(root: HTMLElement): void {
       }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 12000 })
     },
     party: (action, code) => { void onParty(action, code) },
+    coop: (action, code) => {
+      if (action === "open") {
+        coopOpen = true
+        pauseOpen = false
+        sync()
+      } else if (action === "close") {
+        coopOpen = false
+        sync()
+      } else if (action === "create") {
+        void multiplayer
+          .createRoom(save?.playerName || "You")
+          .then(() => sync())
+          .catch((e) => pushToast(e instanceof Error ? e.message : "Co-op server unavailable."))
+      } else if (action === "join") {
+        if (!code || !code.trim()) {
+          pushToast("Enter an 8-character room code.")
+          return
+        }
+        void multiplayer
+          .joinRoom(code, save?.playerName || "You")
+          .then(() => sync())
+          .catch((e) => pushToast(e instanceof Error ? e.message : "Could not join room."))
+      } else if (action === "leave") {
+        void multiplayer.leave().then(() => sync())
+      } else if (action === "copy") {
+        const roomCode = multiplayer.getSession()?.code
+        if (!roomCode) return
+        const url = shareableInviteUrl(location.href, roomCode) ?? `${location.origin}${location.pathname}?room=${roomCode}`
+        void navigator.clipboard?.writeText(url).then(
+          () => pushToast("Copied invite link"),
+          () => pushToast(`Room code: ${roomCode}`),
+        )
+      } else if (action === "wave") {
+        multiplayer.sendEmote("wave")
+        pushToast("You wave hello")
+      }
+    },
     birthday: (choice) => {
       if (!save || !birthdayUnlocked(new Date(), override)) return
       if (!choice) {
@@ -444,6 +483,15 @@ export function boot(root: HTMLElement): void {
   scene.environmentIntensity = quality === "low" ? 0.45 : 1.2
   const scenery = createScenery()
   scene.add(scenery.group)
+  const multiplayer = new MultiplayerManager(scene, pushToast, () => {
+    if (screen === "play") sync()
+  })
+  const inviteRoom = typeof location !== "undefined" ? inviteCodeFromSearch(location.search) : null
+  if (inviteRoom && multiplayer.getSession()?.code !== inviteRoom) {
+    void multiplayer.joinRoom(inviteRoom, save?.playerName || "You").catch(() => {})
+  } else {
+    void multiplayer.restoreSavedSession()
+  }
   const streetTraffic = createStreetTraffic()
   scenery.group.add(streetTraffic.group)
   const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
@@ -1164,6 +1212,7 @@ export function boot(root: HTMLElement): void {
     hero.group.add(loaded.model)
     riggedHero = loaded
     if (save) riggedHero.setOutfit?.(save.outfit)
+    multiplayer.setHeroTemplate(loaded.model, loaded.animations)
   })
   void loadDogModel().then((loaded) => {
     if (!loaded) return
@@ -2981,6 +3030,10 @@ export function boot(root: HTMLElement): void {
       board: boardOpen && save ? withExport(boardHtml(save, { tab: boardTab, authed: parentAuthed, note: boardNote, reveal, now: new Date() }), exportSave(save)) : null,
       pauseOpen,
       volume: getVolume(),
+      coopOpen,
+      coopCode: multiplayer.getSession()?.code ?? null,
+      coopCount: multiplayer.getPlayerCount(),
+      coopPeers: multiplayer.getPeerNames(),
     }
   }
 
@@ -3305,6 +3358,25 @@ export function boot(root: HTMLElement): void {
       if (getEveningStep(save) === "walk_to_food_court" && isInsideFoodCourt(px, pz)) {
         setEveningStep(save, "sit_and_eat")
       }
+      const mpMap = worldAssets.victoriaWorld.isInHomeInterior()
+        ? "home"
+        : ((worldAssets.victoriaWorld.getActiveRoom() as { map?: string } | null)?.map ??
+          (zoneAt(px, pz)?.id === "studio" ? "studio" : "victoria"))
+      multiplayer.update(
+        dt,
+        now,
+        {
+          x: px,
+          y: py,
+          z: pz,
+          yaw,
+          speed: dt > 0 ? moved / dt : 0,
+          atSeat: !!seatedAt || !!ridingBus || !!pluginSeated,
+          map: mpMap,
+          outfit: save?.outfit ?? "casual",
+        },
+        watchingRain,
+      )
       const inFoodCourt = isInsideFoodCourt(px, pz)
       const statTick = tickEveningStats(save, {
         dt,

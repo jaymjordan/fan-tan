@@ -3,6 +3,31 @@ import type { HuntVisit } from "./hunt"
 export type PartySession = { code: string; token: string }
 export type PartyState = { code: string; members: { id: string; name: string; visits: HuntVisit[] }[] }
 
+export type RemotePose = {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  speed: number
+  atSeat: boolean
+  map: string
+  outfit: string
+  emote: string
+}
+
+export type RemoteMember = {
+  id: string
+  name: string
+  pose: RemotePose
+  poseAt: number
+}
+
+export type PartyPosesPayload = {
+  code: string
+  selfId: string
+  members: RemoteMember[]
+}
+
 const ROOM_CODE = /^[A-HJ-NP-Z2-9]{8}$/
 
 export function inviteCodeFromSearch(search: string): string | null {
@@ -90,4 +115,36 @@ export async function partyVisit(session: PartySession, visit: HuntVisit): Promi
 
 export async function leaveParty(session: PartySession): Promise<void> {
   await request("leave", session)
+}
+
+export async function sendPartyPose(session: PartySession, pose: RemotePose): Promise<void> {
+  await request("pose", { ...session, ...pose })
+}
+
+export async function fetchPartyPoses(session: PartySession): Promise<PartyPosesPayload> {
+  return (await request(
+    `poses?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`,
+  )) as PartyPosesPayload
+}
+
+export function openPartyStream(
+  session: PartySession,
+  onPoses: (payload: PartyPosesPayload) => void,
+  onError?: () => void,
+): () => void {
+  if (typeof EventSource === "undefined") return () => {}
+  const url = `/api/party/stream?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`
+  const es = new EventSource(url)
+  es.addEventListener("poses", (ev) => {
+    try {
+      const data = JSON.parse((ev as MessageEvent<string>).data) as PartyPosesPayload
+      if (data && Array.isArray(data.members)) onPoses(data)
+    } catch {
+      /* ignore malformed frame */
+    }
+  })
+  es.onerror = () => {
+    onError?.()
+  }
+  return () => es.close()
 }

@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url"
 const HTML = fileURLToPath(new URL("./dist/index.html", import.meta.url))
 const STOPS = ["gate", "fantan", "parliament", "causeway"]
 const ROOM_AGE_MS = 12 * 60 * 60 * 1000
-const MAX_MEMBERS = 12
+const MAX_MEMBERS = 10
+const POSE_TTL_MS = 20 * 1000
 const rooms = new Map()
 
 function code() {
@@ -55,8 +56,48 @@ function state(room) {
   }
 }
 
+function posesPayload(room, selfId) {
+  const cutoff = Date.now() - POSE_TTL_MS
+  return {
+    code: room.code,
+    selfId,
+    members: room.members
+      .filter((m) => m.id !== selfId && m.pose && m.poseAt >= cutoff)
+      .map(({ id, name, pose, poseAt }) => ({ id, name, pose, poseAt })),
+  }
+}
+
+function broadcastPoses(room) {
+  if (!room.streams?.size) return
+  for (const client of room.streams) {
+    if (client.res.writableEnded) {
+      room.streams.delete(client)
+      continue
+    }
+    client.res.write(`event: poses\ndata: ${JSON.stringify(posesPayload(room, client.memberId))}\n\n`)
+  }
+}
+
+function clampNum(v, lo, hi, fallback = 0) {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback
+}
+
+function sanitizePose(input) {
+  return {
+    x: clampNum(input?.x, -10000, 10000, 0),
+    y: clampNum(input?.y, -100, 200, 0),
+    z: clampNum(input?.z, -10000, 10000, 0),
+    yaw: clampNum(input?.yaw, -100, 100, 0),
+    speed: clampNum(input?.speed, 0, 20, 0),
+    atSeat: input?.atSeat === true,
+    map: typeof input?.map === "string" ? input.map.slice(0, 24) : "chinatown",
+    outfit: typeof input?.outfit === "string" ? input.outfit.slice(0, 24) : "casual",
+    emote: typeof input?.emote === "string" ? input.emote.slice(0, 16) : "",
+  }
+}
+
 function makeMember(name) {
-  return { id: randomUUID(), token: randomBytes(24).toString("base64url"), name, visits: [] }
+  return { id: randomUUID(), token: randomBytes(24).toString("base64url"), name, visits: [], pose: null, poseAt: 0 }
 }
 
 export function createPartyServer() {
@@ -71,6 +112,31 @@ export function createPartyServer() {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         return found ? send(res, 200, state(found.room)) : send(res, 404, { error: "Room or player not found." })
       }
+      if (req.method === "GET" && url.pathname === "/api/party/poses") {
+        const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
+        return found ? send(res, 200, posesPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
+      }
+      if (req.method === "GET" && url.pathname === "/api/party/stream") {
+        const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
+        if (!found) return send(res, 404, { error: "Room or player not found." })
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+        })
+        if (!found.room.streams) found.room.streams = new Set()
+        const client = { res, memberId: found.member.id }
+        found.room.streams.add(client)
+        res.write(`event: poses\ndata: ${JSON.stringify(posesPayload(found.room, found.member.id))}\n\n`)
+        const keepalive = setInterval(() => {
+          if (!res.writableEnded) res.write(": keepalive\n\n")
+        }, 15000)
+        req.on("close", () => {
+          clearInterval(keepalive)
+          found.room.streams?.delete(client)
+        })
+        return
+      }
       if (req.method === "POST" && url.pathname.startsWith("/api/party/")) {
         if (!req.headers["content-type"]?.startsWith("application/json")) return send(res, 415, { error: "JSON required." })
         const input = await bodyOf(req)
@@ -80,7 +146,7 @@ export function createPartyServer() {
           let roomCode = code()
           while (rooms.has(roomCode)) roomCode = code()
           const member = makeMember(name)
-          const room = { code: roomCode, members: [member], touched: Date.now() }
+          const room = { code: roomCode, members: [member], touched: Date.now(), streams: new Set() }
           rooms.set(roomCode, room)
           return send(res, 201, { token: member.token, state: state(room) })
         }
@@ -100,7 +166,14 @@ export function createPartyServer() {
         if (!found) return send(res, 404, { error: "Room or player not found." })
         if (url.pathname === "/api/party/leave") {
           found.room.members = found.room.members.filter((item) => item !== found.member)
+          broadcastPoses(found.room)
           if (!found.room.members.length) rooms.delete(found.room.code)
+          return send(res, 200, { ok: true })
+        }
+        if (url.pathname === "/api/party/pose") {
+          found.member.pose = sanitizePose(input)
+          found.member.poseAt = Date.now()
+          broadcastPoses(found.room)
           return send(res, 200, { ok: true })
         }
         if (url.pathname === "/api/party/visit") {

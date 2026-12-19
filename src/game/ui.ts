@@ -90,6 +90,10 @@ export type View =
       board: string | null
       pauseOpen: boolean
       volume: number
+      coopOpen: boolean
+      coopCode: string | null
+      coopCount: number
+      coopPeers: string[]
     }
 
 export type Hooks = {
@@ -117,6 +121,7 @@ export type Hooks = {
   board: (action: string, source: HTMLElement) => void
   hunt: (action: "open" | "check" | "self" | "answer", id?: string, answer?: number) => void
   party: (action: "create" | "join" | "leave" | "copy", code?: string) => void
+  coop: (action: "open" | "close" | "create" | "join" | "leave" | "copy" | "wave", code?: string) => void
   birthday: (choice?: BirthdayChoice) => void
 }
 
@@ -141,6 +146,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
             <button type="button" data-act="fur" data-debug-only="1" aria-label="Toggle dog fur">Fur</button>
             <button type="button" data-act="rain" data-debug-only="1" aria-label="Toggle rain">Dry</button>
             <button type="button" data-act="controls" aria-label="Walk speed">Jog</button>
+            <button type="button" data-act="coop">Co-op</button>
             <button type="button" data-act="pause" aria-label="Pause menu">Pause</button>
             <button type="button" data-act="parent" data-debug-only="1" aria-label="Parent mode">⚙</button>
             <button type="button" data-act="mute">Sound</button>
@@ -174,6 +180,12 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
               <button type="button" class="btn" data-act="resume-play">Resume</button>
               <button type="button" class="btn ghost" data-act="title">Quit</button>
             </div>
+          </div>
+        </div>
+        <div class="pause-menu coop-menu" hidden>
+          <div class="pause-card">
+            <h2>Co-op Victoria (up to 10)</h2>
+            <div class="coop-body"></div>
           </div>
         </div>
         <div class="fade"></div>
@@ -244,6 +256,15 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     if (action === "days" || action === "back") hooks.backToCalendar()
     if (action === "title") hooks.backToTitle()
     if (action === "pause" || action === "resume-play") hooks.togglePause()
+    if (action === "coop") hooks.coop("open")
+    const coopBtn = target.closest<HTMLElement>("[data-coop]")
+    if (coopBtn?.dataset.coop) {
+      hooks.coop(
+        coopBtn.dataset.coop as "close" | "create" | "join" | "leave" | "copy" | "wave",
+        q<HTMLInputElement>("#coop-code")?.value,
+      )
+      return
+    }
     const speedBtn = target.closest<HTMLButtonElement>("[data-speed]")
     if (speedBtn?.dataset.speed) {
       hooks.setWalkSpeed(speedBtn.dataset.speed as ControlFeel)
@@ -487,9 +508,37 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     q<HTMLButtonElement>('[data-act="fur"]').textContent = view.fur ? "Fur" : "No Fur"
     q<HTMLButtonElement>('[data-act="rain"]').textContent = view.raining ? "Rain" : "Dry"
     q<HTMLButtonElement>('[data-act="controls"]').textContent = view.controlFeel === "gentle" ? "Walk" : view.controlFeel === "standard" ? "Jog" : "Fast"
+    q<HTMLButtonElement>('[data-act="coop"]').textContent = view.coopCode ? `Co-op · ${view.coopCount}/10` : "Co-op"
     q<HTMLElement>(".lead").textContent = view.lead
     q<HTMLButtonElement>('[data-act="mute"]').textContent = view.muted ? "Muted" : "Sound"
     q<HTMLElement>(".toasts").innerHTML = view.toasts.map((toast) => `<div class="toast">${escapeHtml(toast)}</div>`).join("")
+    const coopEl = q<HTMLElement>(".coop-menu")
+    coopEl.hidden = !view.coopOpen
+    if (view.coopOpen) {
+      const peersText = view.coopPeers.length ? view.coopPeers.map(escapeHtml).join(", ") : "Just you so far"
+      q<HTMLElement>(".coop-body").innerHTML = view.coopCode
+        ? `<p>Room code: <strong>${escapeHtml(view.coopCode)}</strong> (${view.coopCount}/10 players)</p>
+           <p class="fine">With you: ${peersText}</p>
+           <div class="row">
+             <button type="button" class="mini" data-coop="wave">Wave</button>
+             <button type="button" class="mini" data-coop="copy">Copy invite</button>
+           </div>
+           <div class="row">
+             <button type="button" class="btn ghost" data-coop="leave">Leave room</button>
+             <button type="button" class="btn" data-coop="close">Close</button>
+           </div>`
+        : `<p>Walk around Victoria together with up to 10 friends.</p>
+           <div class="row">
+             <button type="button" class="btn" data-coop="create">Create room</button>
+           </div>
+           <label>Or join with 8-character code
+             <input id="coop-code" maxlength="8" autocomplete="off" placeholder="ABCD2345" style="text-transform:uppercase">
+           </label>
+           <div class="row">
+             <button type="button" class="mini" data-coop="join">Join room</button>
+             <button type="button" class="btn ghost" data-coop="close">Close</button>
+           </div>`
+    }
     const pauseEl = q<HTMLElement>(".pause-menu")
     pauseEl.hidden = !view.pauseOpen
     if (view.pauseOpen) {

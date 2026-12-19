@@ -48,6 +48,7 @@ export type HeroAnimState = "idle" | "walk" | "run" | "sit"
 export type RiggedHero = {
   model: THREE.Group
   mixer: THREE.AnimationMixer
+  animations: THREE.AnimationClip[]
   updateMotion(speedNorm: number, atSeat: boolean, dt: number): void
   setOutfit?(outfitId: string): void
 }
@@ -133,6 +134,7 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
     return {
       model,
       mixer,
+      animations: gltf.animations,
       setOutfit(outfitId: string) {
         if (!scarfGroup || !scarfMat) return
         const outfit = outfitById(outfitId)

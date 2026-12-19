@@ -50,3 +50,52 @@ test("two family members share stop progress without sending coordinates", async
   const afterLeave = await (await fetch(`${base}/api/party/state?code=${host.code}&token=${host.token}`)).json()
   assert.equal(afterLeave.members.length, 1)
 })
+
+test("supports up to 10 players syncing live 3D poses and SSE stream", async () => {
+  const created = await post("create", { name: "Player1" })
+  assert.equal(created.status, 201)
+  const roomCode = created.value.state.code
+  const players = [{ code: roomCode, token: created.value.token }]
+
+  for (let i = 2; i <= 10; i++) {
+    const joined = await post("join", { code: roomCode, name: `Player${i}` })
+    assert.equal(joined.status, 201)
+    players.push({ code: roomCode, token: joined.value.token })
+  }
+
+  // 11th player is rejected when room is at 10-player cap
+  const overflow = await post("join", { code: roomCode, name: "Player11" })
+  assert.equal(overflow.status, 409)
+
+  // Open SSE stream for Player 1 and update Player 2's pose
+  const ac = new AbortController()
+  const streamRes = await fetch(`${base}/api/party/stream?code=${roomCode}&token=${players[0].token}`, { signal: ac.signal })
+  assert.equal(streamRes.status, 200)
+
+  for (let i = 0; i < players.length; i++) {
+    const res = await post("pose", {
+      ...players[i],
+      x: i * 2.5,
+      y: 0,
+      z: -10,
+      yaw: 0.5,
+      speed: 2.6,
+      atSeat: false,
+      map: "victoria",
+      outfit: "wool",
+      emote: i === 1 ? "wave:1" : "",
+    })
+    assert.equal(res.status, 200)
+  }
+
+  const posesRes = await (await fetch(`${base}/api/party/poses?code=${roomCode}&token=${players[0].token}`)).json()
+  assert.equal(posesRes.members.length, 9)
+  assert.equal(posesRes.members.some((m) => m.name === "Player2" && m.pose.x === 2.5 && m.pose.outfit === "wool"), true)
+  assert.equal(JSON.stringify(posesRes).includes(players[1].token), false)
+
+  const reader = streamRes.body.getReader()
+  const { value } = await reader.read()
+  const chunk = new TextDecoder().decode(value)
+  assert.equal(chunk.includes("event: poses"), true)
+  ac.abort()
+})
