@@ -892,6 +892,7 @@ export const SCRIPTS: Record<string, Action[]> = {
 
   bus_driver: [say("The driver nods, the way you nod at weather you both intend to survive.", "Driver")],
   fisgard_pinball: [say("516 Fisgard Street. Warm neon hums from the pinball machines inside.")],
+  market_lift: [say("A brass-gated heritage freight lift tucked into the Market Square brick.")],
 
   bus_window: [
     onDest({

@@ -127,3 +127,24 @@ test("syncs PvP bus race start, racer positions, and item attacks", async () => 
   assert.equal(raceRes.racers.length, 2)
   assert.equal(raceRes.racers.some((r) => r.name === "Racer2" && r.race.dist === 412.5 && r.race.attack === "shell:1"), true)
 })
+
+test("syncs Heritage Lift 5-floor seed, survivor positions, and alive tally", async () => {
+  const created = await post("create", { name: "Rider1" })
+  const roomCode = created.value.state.code
+  const p1 = { code: roomCode, token: created.value.token }
+  const joined = await post("join", { code: roomCode, name: "Rider2" })
+  const p2 = { code: roomCode, token: joined.value.token }
+
+  const started = await post("lift", { ...p1, action: "start" })
+  assert.equal(started.status, 200)
+  assert.equal(Array.isArray(started.value.floors), true)
+  assert.equal(started.value.floors.length, 5)
+
+  const upd = await post("lift", { ...p2, x: 0.35, y: 0.42, alive: true, floor: 2, score: 450 })
+  assert.equal(upd.status, 200)
+
+  const liftRes = await (await fetch(`${base}/api/party/lift?code=${roomCode}&token=${p1.token}`)).json()
+  assert.equal(liftRes.floors.length, 5)
+  assert.equal(liftRes.players.length, 2)
+  assert.equal(liftRes.players.some((p) => p.name === "Rider2" && p.lift.floor === 2 && p.lift.score === 450), true)
+})

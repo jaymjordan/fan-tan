@@ -113,6 +113,40 @@ function sanitizeRace(input) {
   }
 }
 
+function liftPayload(room, selfId) {
+  const cutoff = Date.now() - POSE_TTL_MS
+  return {
+    code: room.code,
+    selfId,
+    startAt: room.liftStartAt ?? 0,
+    floors: Array.isArray(room.liftFloors) ? room.liftFloors : [0, 1, 2, 3, 4],
+    players: room.members
+      .filter((m) => m.lift && m.liftAt >= cutoff)
+      .map(({ id, name, lift, liftAt }) => ({ id, name, lift, liftAt })),
+  }
+}
+
+function broadcastLift(room) {
+  if (!room.streams?.size) return
+  for (const client of room.streams) {
+    if (client.res.writableEnded) {
+      room.streams.delete(client)
+      continue
+    }
+    client.res.write(`event: lift\ndata: ${JSON.stringify(liftPayload(room, client.memberId))}\n\n`)
+  }
+}
+
+function sanitizeLift(input) {
+  return {
+    x: clampNum(input?.x, -1, 1, 0),
+    y: clampNum(input?.y, -1, 2, 0),
+    alive: input?.alive !== false,
+    floor: Math.round(clampNum(input?.floor, 0, 5, 0)),
+    score: Math.round(clampNum(input?.score, 0, 100000, 0)),
+  }
+}
+
 function clampNum(v, lo, hi, fallback = 0) {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback
 }
@@ -155,6 +189,10 @@ export function createPartyServer() {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         return found ? send(res, 200, racePayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
       }
+      if (req.method === "GET" && url.pathname === "/api/party/lift") {
+        const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
+        return found ? send(res, 200, liftPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
+      }
       if (req.method === "GET" && url.pathname === "/api/party/stream") {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         if (!found) return send(res, 404, { error: "Room or player not found." })
@@ -168,6 +206,7 @@ export function createPartyServer() {
         found.room.streams.add(client)
         res.write(`event: poses\ndata: ${JSON.stringify(posesPayload(found.room, found.member.id))}\n\n`)
         res.write(`event: race\ndata: ${JSON.stringify(racePayload(found.room, found.member.id))}\n\n`)
+        res.write(`event: lift\ndata: ${JSON.stringify(liftPayload(found.room, found.member.id))}\n\n`)
         const keepalive = setInterval(() => {
           if (!res.writableEnded) res.write(": keepalive\n\n")
         }, 15000)
@@ -229,6 +268,27 @@ export function createPartyServer() {
           found.member.race = sanitizeRace(input)
           found.member.raceAt = Date.now()
           broadcastRace(found.room)
+          return send(res, 200, { ok: true })
+        }
+        if (url.pathname === "/api/party/lift") {
+          if (input.action === "start") {
+            const pool = [0, 1, 2, 3, 4, 5]
+            for (let i = pool.length - 1; i > 0; i--) {
+              const j = randomBytes(1)[0] % (i + 1)
+              ;[pool[i], pool[j]] = [pool[j], pool[i]]
+            }
+            found.room.liftFloors = pool.slice(0, 5)
+            found.room.liftStartAt = Date.now() + 2600
+            for (const m of found.room.members) {
+              m.lift = { x: 0, y: 0, alive: true, floor: 0, score: 0 }
+              m.liftAt = Date.now()
+            }
+            broadcastLift(found.room)
+            return send(res, 200, { ok: true, startAt: found.room.liftStartAt, floors: found.room.liftFloors })
+          }
+          found.member.lift = sanitizeLift(input)
+          found.member.liftAt = Date.now()
+          broadcastLift(found.room)
           return send(res, 200, { ok: true })
         }
         if (url.pathname === "/api/party/visit") {

@@ -315,6 +315,7 @@ export const SPOTS: Spot[] = [
   { id: "village_exit", x: 4510.1, z: 4800.0, radius: 1.6, label: "Front doors" },
   { id: "gate_sign", x: 0, z: -3.0, radius: 1.8, label: "The Gate", decorative: true, line: "The Gate of Harmonious Interest on Fisgard Street. Red, gold, and stone lions watching Government Street." },
   { id: "fisgard_pinball", x: -96, z: -10.5, radius: 2.0, label: "516 Fisgard Arcade" },
+  { id: "market_lift", x: -111.58, z: 130.2, radius: 2.2, label: "The Heritage Lift" },
 ]
 
 export const ZONES: Zone[] = [

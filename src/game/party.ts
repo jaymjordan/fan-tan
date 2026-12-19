@@ -159,11 +159,42 @@ export async function fetchPartyRace(session: PartySession): Promise<RacePayload
   )) as RacePayload
 }
 
+export type LiftPlayerState = {
+  x: number
+  y: number
+  alive: boolean
+  floor: number
+  score: number
+}
+
+export type LiftPayload = {
+  code: string
+  selfId: string
+  startAt: number
+  floors: number[]
+  players: Array<{ id: string; name: string; lift: LiftPlayerState; liftAt: number }>
+}
+
+export async function startPartyLift(session: PartySession): Promise<{ startAt: number; floors: number[] }> {
+  return (await request("lift", { ...session, action: "start" })) as { startAt: number; floors: number[] }
+}
+
+export async function sendPartyLift(session: PartySession, lift: LiftPlayerState): Promise<void> {
+  await request("lift", { ...session, ...lift })
+}
+
+export async function fetchPartyLift(session: PartySession): Promise<LiftPayload> {
+  return (await request(
+    `lift?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`,
+  )) as LiftPayload
+}
+
 export function openPartyStream(
   session: PartySession,
   onPoses: (payload: PartyPosesPayload) => void,
   onError?: () => void,
   onRace?: (payload: RacePayload) => void,
+  onLift?: (payload: LiftPayload) => void,
 ): () => void {
   if (typeof EventSource === "undefined") return () => {}
   const url = `/api/party/stream?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`
@@ -181,6 +212,15 @@ export function openPartyStream(
     try {
       const data = JSON.parse((ev as MessageEvent<string>).data) as RacePayload
       if (data && Array.isArray(data.racers)) onRace(data)
+    } catch {
+      /* ignore malformed frame */
+    }
+  })
+  es.addEventListener("lift", (ev) => {
+    if (!onLift) return
+    try {
+      const data = JSON.parse((ev as MessageEvent<string>).data) as LiftPayload
+      if (data && Array.isArray(data.players)) onLift(data)
     } catch {
       /* ignore malformed frame */
     }

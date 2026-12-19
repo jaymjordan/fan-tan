@@ -87,6 +87,7 @@ import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, record
 import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
 import { MultiplayerManager } from "./multiplayer"
 import { openBusRaceOverlay } from "../minigames/busRace"
+import { openHeritageLiftOverlay } from "../minigames/heritageLift"
 import { openPinballArcadeOverlay } from "../minigames/pinball"
 import { loadSave, writeSave } from "./save"
 import { mount, type View, type WalkHud } from "./ui"
@@ -516,6 +517,40 @@ export function boot(root: HTMLElement): void {
       },
     )
   }
+
+  function launchHeritageLift(): void {
+    if (closeMinigame) {
+      closeMinigame()
+      closeMinigame = null
+    }
+    pauseOpen = false
+    coopOpen = false
+    bubble = null
+    freezeInput()
+    sync()
+    closeMinigame = openHeritageLiftOverlay(
+      stageEl,
+      (res) => {
+        if (save) {
+          save.mood = Math.min(100, save.mood + (res.survivedAll ? 7 : 3))
+          persist()
+          sync()
+        }
+        playChime(res.survivedAll ? "quest" : "clue")
+        pushToast(
+          res.survivedAll
+            ? `Survived all 5 floors! Lift Stamp earned (${res.score} pts)`
+            : `Reached floor ${res.floorsCleared + 1}/5 (${res.score} pts)`,
+        )
+      },
+      () => {
+        closeMinigame = null
+        canvas.focus()
+        sync()
+      },
+      multiplayer.getSession(),
+    )
+  }
   const fpsOverlay = document.createElement("div")
   fpsOverlay.hidden = true
   fpsOverlay.style.cssText =
@@ -550,6 +585,26 @@ export function boot(root: HTMLElement): void {
   scene.environmentIntensity = quality === "low" ? 0.45 : 1.2
   const scenery = createScenery()
   scene.add(scenery.group)
+  // Brass doorway frame & warm lantern sign for The Heritage Lift in Market Square
+  {
+    const liftDoor = new THREE.Group()
+    liftDoor.position.set(-111.58, 0, 129.0)
+    const brassMat = new THREE.MeshStandardMaterial({ color: "#b89048", roughness: 0.35, metalness: 0.65 })
+    const darkMat = new THREE.MeshStandardMaterial({ color: "#1d1612", roughness: 0.8 })
+    const glowMat = new THREE.MeshBasicMaterial({ color: "#ffd584" })
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.6, 0.14), darkMat)
+    back.position.set(0, 1.3, 0)
+    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.7, 0.24), brassMat)
+    leftPost.position.set(-0.9, 1.35, 0.05)
+    const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.7, 0.24), brassMat)
+    rightPost.position.set(0.9, 1.35, 0.05)
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.2, 0.28), brassMat)
+    lintel.position.set(0, 2.72, 0.06)
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), glowMat)
+    lantern.position.set(0, 2.95, 0.18)
+    liftDoor.add(back, leftPost, rightPost, lintel, lantern)
+    scenery.group.add(liftDoor)
+  }
   const multiplayer = new MultiplayerManager(scene, pushToast, () => {
     if (screen === "play") sync()
   })
@@ -2937,6 +2992,10 @@ export function boot(root: HTMLElement): void {
       launchPinball()
       return
     }
+    if (hit.spot.id === "market_lift") {
+      launchHeritageLift()
+      return
+    }
     if (hit.spot.id === "bus_driver") {
       pluginContext.choose("Denise Okada", "Want to take the 30 double-decker for an after-hours run up Douglas?", [
         { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
@@ -3913,6 +3972,15 @@ export function boot(root: HTMLElement): void {
   sync()
   layout()
   loader.classList.remove("show")
+  const minigameParam = previewParams?.get("minigame")
+  if (minigameParam === "lift" || minigameParam === "pinball" || minigameParam === "bus") {
+    if (!save) save = newGame("You", "Biscuit")
+    screen = "play"
+    sync()
+    if (minigameParam === "lift") launchHeritageLift()
+    else if (minigameParam === "pinball") launchPinball()
+    else launchBusRace()
+  }
   requestAnimationFrame(frame)
 }
 
