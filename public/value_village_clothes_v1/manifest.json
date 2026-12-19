@@ -1,0 +1,1261 @@
+{
+  "version": "value_village_clothes_v1",
+  "generated": "2026-12-19",
+  "attribution": "Procedural 3D clothing assets for Lantern Days (jaymjordan/fan-tan). World frame and units match map_data.json (© OpenStreetMap contributors, ODbL 1.0) and interiors_batch_b_v1/village_interior_v1.glb. Zero real modern business logos, trademarks, or brand text.",
+  "coordinateSystem": "Three.js world frame: metres, +X east, +Y up, -Z north. Front of each standalone hanging garment faces +Z at rotation (0, 0, 0). Hanging garments have origin (0, 0, 0) at the inside top curve of the hanger hook; folded and standing props have origin (0, 0, 0) at bottom centre; rack section bundles have origin (0, 0, 0) at bar centre along the X axis.",
+  "validation": {
+    "khronosGltfValidator": {
+      "filesChecked": 38,
+      "errors": 0,
+      "warnings": 0
+    },
+    "threeJsGltfLoader": {
+      "version": "0.170.0",
+      "filesChecked": 38,
+      "errors": 0
+    }
+  },
+  "valueVillagePlacements": {
+    "roomOriginWorld": [
+      4500,
+      0,
+      4800
+    ],
+    "rackBarHeightM": 1.5,
+    "placements": [
+      {
+        "id": "hero_wool_cardigan_endcap",
+        "file": "garments/quest/quest_wool_cardigan.glb",
+        "node": "village_cardigan",
+        "localPosition": [
+          -9.55,
+          1.92,
+          -0.2
+        ],
+        "worldPosition": [
+          4490.45,
+          1.92,
+          4799.8
+        ],
+        "rotationY": 1.5708,
+        "storyHook": "village_tag",
+        "hideWhenOutfit": "wool",
+        "note": "Replaces the legacy thin village_cardigan mesh in village_interior_v1.glb. Faces +X directly down Aisle 3 on the end-cap arm so the mended cuff and $12 tag are clearly visible."
+      },
+      {
+        "id": "endcap_folded_knits",
+        "file": "bundles/bundle_endcap_folded_knits.glb",
+        "localPosition": [
+          -9.98,
+          0,
+          -0.2
+        ],
+        "worldPosition": [
+          4490.02,
+          0,
+          4799.8
+        ],
+        "rotationY": 0,
+        "note": "Nine sculpted folded knit sweaters stacked across the top of the end-cap oak cabinet (y = 1.005 m)."
+      },
+      {
+        "id": "checkout_thrift_bag",
+        "file": "garments/quest/quest_thrift_bag_bundle.glb",
+        "localPosition": [
+          7.4,
+          1.04,
+          -6.4
+        ],
+        "worldPosition": [
+          4507.4,
+          1.04,
+          4793.6
+        ],
+        "rotationY": -0.35,
+        "note": "Optional checkout counter prop showing the purchased cardigan folded into a kraft bag with the mended cuff facing up."
+      },
+      {
+        "id": "aisle3_long_rack_section",
+        "file": "bundles/bundle_aisle3_long_rack_section.glb",
+        "localPosition": [
+          -5.5,
+          1.5,
+          1.4
+        ],
+        "worldPosition": [
+          4494.5,
+          1.5,
+          4801.4
+        ],
+        "rotationY": 0,
+        "note": "14-garment Aisle 3 rack section (soft neutrals, knits, coats) sized to hang on the 1.50 m Aisle 3 long rack bar."
+      },
+      {
+        "id": "womens_mixed_rack_section",
+        "file": "bundles/bundle_womens_mixed_rack_section.glb",
+        "localPosition": [
+          -5,
+          1.5,
+          -1.6
+        ],
+        "worldPosition": [
+          4495,
+          1.5,
+          4798.4
+        ],
+        "rotationY": 0,
+        "note": "14-garment women's rack section (teen, adult, and classic mix) sized for the 1.50 m Aisle 2/3 rack bar."
+      },
+      {
+        "id": "mens_mixed_rack_section",
+        "file": "bundles/bundle_mens_mixed_rack_section.glb",
+        "localPosition": [
+          -1.5,
+          1.5,
+          1.4
+        ],
+        "worldPosition": [
+          4498.5,
+          1.5,
+          4801.4
+        ],
+        "rotationY": 0,
+        "note": "14-garment men's rack section (teen, adult, and classic mix) sized for the 1.50 m Aisle 3 rack bar."
+      }
+    ]
+  },
+  "standaloneGarments": [
+    {
+      "id": "quest_wool_cardigan",
+      "file": "garments/quest/quest_wool_cardigan.glb",
+      "node": "village_cardigan",
+      "gender": "unisex",
+      "ageGroup": "classic",
+      "style": "Value Village Day 9 quest hero",
+      "label": "Soft-Grey Wool Cardigan ($12, Mended Cuff)",
+      "origin": "hanger_hook",
+      "bytes": 392348,
+      "triangles": 960,
+      "bbox_min": [
+        -0.288,
+        -0.799,
+        -0.093
+      ],
+      "bbox_max": [
+        0.309,
+        0.027,
+        0.107
+      ],
+      "dimensions_m": [
+        0.597,
+        0.826,
+        0.199
+      ],
+      "category": "quest",
+      "colourway": "soft-grey heather wool with warm cream mended cuff and $12 tag"
+    },
+    {
+      "id": "quest_wool_cardigan_folded",
+      "file": "garments/quest/quest_wool_cardigan_folded.glb",
+      "node": "quest_wool_cardigan_folded",
+      "gender": "unisex",
+      "ageGroup": "classic",
+      "style": "Value Village Day 9 folded hero",
+      "label": "Folded Wool Cardigan (Mended Cuff Up)",
+      "origin": "bottom_centre",
+      "bytes": 296400,
+      "triangles": 360,
+      "bbox_min": [
+        -0.194,
+        -0.015,
+        -0.167
+      ],
+      "bbox_max": [
+        0.204,
+        0.162,
+        0.177
+      ],
+      "dimensions_m": [
+        0.398,
+        0.177,
+        0.344
+      ],
+      "category": "quest",
+      "colourway": "soft-grey heather wool with warm cream mended cuff"
+    },
+    {
+      "id": "quest_floral_dress",
+      "file": "garments/quest/quest_floral_dress.glb",
+      "node": "quest_floral_dress",
+      "gender": "womens",
+      "ageGroup": "classic",
+      "style": "Value Village clerk floral reference",
+      "label": "Vintage Indigo Floral Dress",
+      "origin": "hanger_hook",
+      "bytes": 221324,
+      "triangles": 772,
+      "bbox_min": [
+        -0.332,
+        -1.04,
+        -0.138
+      ],
+      "bbox_max": [
+        0.348,
+        0.027,
+        0.154
+      ],
+      "dimensions_m": [
+        0.68,
+        1.067,
+        0.292
+      ],
+      "category": "quest",
+      "colourway": "indigo blue with cream and peach botanical florals"
+    },
+    {
+      "id": "quest_thrift_bag_bundle",
+      "file": "garments/quest/quest_thrift_bag_bundle.glb",
+      "node": "quest_thrift_bag_bundle",
+      "gender": "unisex",
+      "ageGroup": "classic",
+      "style": "Value Village checkout purchase prop",
+      "label": "Kraft Thrift Bag with Cardigan",
+      "origin": "bottom_centre",
+      "bytes": 469704,
+      "triangles": 254,
+      "bbox_min": [
+        -0.18,
+        0,
+        -0.105
+      ],
+      "bbox_max": [
+        0.212,
+        0.466,
+        0.103
+      ],
+      "dimensions_m": [
+        0.391,
+        0.466,
+        0.208
+      ],
+      "category": "quest",
+      "colourway": "brown kraft paper with soft-grey wool cardigan and indigo floral scarf"
+    },
+    {
+      "id": "w_teen_denim_jacket",
+      "file": "garments/womens/w_teen_denim_jacket.glb",
+      "node": "garment_w_teen_denim_jacket",
+      "gender": "womens",
+      "ageGroup": "teen",
+      "style": "casual / street",
+      "label": "Cropped Indigo Denim Jacket",
+      "origin": "hanger_hook",
+      "bytes": 184980,
+      "triangles": 836,
+      "bbox_min": [
+        -0.253,
+        -0.671,
+        -0.077
+      ],
+      "bbox_max": [
+        0.253,
+        0.027,
+        0.09
+      ],
+      "dimensions_m": [
+        0.506,
+        0.698,
+        0.167
+      ],
+      "category": "womens",
+      "colourway": "washed indigo denim with brass buttons"
+    },
+    {
+      "id": "w_teen_plaid_skirt",
+      "file": "garments/womens/w_teen_plaid_skirt.glb",
+      "node": "garment_w_teen_plaid_skirt",
+      "gender": "womens",
+      "ageGroup": "teen",
+      "style": "preppy / retro",
+      "label": "Pleated Tartan Plaid Skirt",
+      "origin": "hanger_hook",
+      "bytes": 205644,
+      "triangles": 288,
+      "bbox_min": [
+        -0.267,
+        -0.53,
+        -0.129
+      ],
+      "bbox_max": [
+        0.269,
+        0.027,
+        0.12
+      ],
+      "dimensions_m": [
+        0.536,
+        0.557,
+        0.249
+      ],
+      "category": "womens",
+      "colourway": "burgundy, forest green, and ochre tartan plaid"
+    },
+    {
+      "id": "w_teen_stripe_sweater",
+      "file": "garments/womens/w_teen_stripe_sweater.glb",
+      "node": "garment_w_teen_stripe_sweater",
+      "gender": "womens",
+      "ageGroup": "teen",
+      "style": "cozy / oversized",
+      "label": "Oversized Stripe Knit Sweater",
+      "origin": "hanger_hook",
+      "bytes": 222152,
+      "triangles": 556,
+      "bbox_min": [
+        -0.29,
+        -0.855,
+        -0.079
+      ],
+      "bbox_max": [
+        0.29,
+        0.027,
+        0.084
+      ],
+      "dimensions_m": [
+        0.581,
+        0.882,
+        0.163
+      ],
+      "category": "womens",
+      "colourway": "cream, navy, and rust horizontal knit stripes"
+    },
+    {
+      "id": "w_teen_floral_sundress",
+      "file": "garments/womens/w_teen_floral_sundress.glb",
+      "node": "garment_w_teen_floral_sundress",
+      "gender": "womens",
+      "ageGroup": "teen",
+      "style": "summer / cottage",
+      "label": "Yellow Ditsy Floral Sundress",
+      "origin": "hanger_hook",
+      "bytes": 212308,
+      "triangles": 616,
+      "bbox_min": [
+        -0.307,
+        -0.96,
+        -0.134
+      ],
+      "bbox_max": [
+        0.327,
+        0.027,
+        0.142
+      ],
+      "dimensions_m": [
+        0.634,
+        0.987,
+        0.276
+      ],
+      "category": "womens",
+      "colourway": "warm butter-yellow with cream and coral ditsy florals"
+    },
+    {
+      "id": "w_teen_corduroy_overalls",
+      "file": "garments/womens/w_teen_corduroy_overalls.glb",
+      "node": "garment_w_teen_corduroy_overalls",
+      "gender": "womens",
+      "ageGroup": "teen",
+      "style": "casual / workwear",
+      "label": "Rust Corduroy Overalls",
+      "origin": "hanger_hook",
+      "bytes": 158936,
+      "triangles": 380,
+      "bbox_min": [
+        -0.184,
+        -1.041,
+        -0.074
+      ],
+      "bbox_max": [
+        0.188,
+        0.027,
+        0.074
+      ],
+      "dimensions_m": [
+        0.372,
+        1.068,
+        0.148
+      ],
+      "category": "womens",
+      "colourway": "rust terracotta ribbed corduroy with brass buckles"
+    },
+    {
+      "id": "w_adult_tailored_blazer",
+      "file": "garments/womens/w_adult_tailored_blazer.glb",
+      "node": "garment_w_adult_tailored_blazer",
+      "gender": "womens",
+      "ageGroup": "adult",
+      "style": "smart / tailored",
+      "label": "Plum Double-Breasted Blazer",
+      "origin": "hanger_hook",
+      "bytes": 198024,
+      "triangles": 884,
+      "bbox_min": [
+        -0.255,
+        -0.755,
+        -0.084
+      ],
+      "bbox_max": [
+        0.255,
+        0.027,
+        0.096
+      ],
+      "dimensions_m": [
+        0.51,
+        0.782,
+        0.18
+      ],
+      "category": "womens",
+      "colourway": "charcoal-plum wool suiting"
+    },
+    {
+      "id": "w_adult_wrap_dress",
+      "file": "garments/womens/w_adult_wrap_dress.glb",
+      "node": "garment_w_adult_wrap_dress",
+      "gender": "womens",
+      "ageGroup": "adult",
+      "style": "smart / evening",
+      "label": "Emerald Midi Wrap Dress",
+      "origin": "hanger_hook",
+      "bytes": 192168,
+      "triangles": 876,
+      "bbox_min": [
+        -0.277,
+        -1.05,
+        -0.126
+      ],
+      "bbox_max": [
+        0.295,
+        0.027,
+        0.128
+      ],
+      "dimensions_m": [
+        0.572,
+        1.077,
+        0.254
+      ],
+      "category": "womens",
+      "colourway": "deep emerald teal"
+    },
+    {
+      "id": "w_adult_trench_coat",
+      "file": "garments/womens/w_adult_trench_coat.glb",
+      "node": "garment_w_adult_trench_coat",
+      "gender": "womens",
+      "ageGroup": "adult",
+      "style": "classic / rainwear",
+      "label": "Belted Camel Trench Coat",
+      "origin": "hanger_hook",
+      "bytes": 217664,
+      "triangles": 1208,
+      "bbox_min": [
+        -0.274,
+        -1.095,
+        -0.11
+      ],
+      "bbox_max": [
+        0.274,
+        0.027,
+        0.109
+      ],
+      "dimensions_m": [
+        0.548,
+        1.122,
+        0.219
+      ],
+      "category": "womens",
+      "colourway": "camel stone gabardine"
+    },
+    {
+      "id": "w_adult_silk_blouse",
+      "file": "garments/womens/w_adult_silk_blouse.glb",
+      "node": "garment_w_adult_silk_blouse",
+      "gender": "womens",
+      "ageGroup": "adult",
+      "style": "office / soft",
+      "label": "Blush Satin-Look Blouse",
+      "origin": "hanger_hook",
+      "bytes": 190648,
+      "triangles": 812,
+      "bbox_min": [
+        -0.236,
+        -0.691,
+        -0.079
+      ],
+      "bbox_max": [
+        0.236,
+        0.027,
+        0.081
+      ],
+      "dimensions_m": [
+        0.472,
+        0.718,
+        0.161
+      ],
+      "category": "womens",
+      "colourway": "soft blush champagne satin-look"
+    },
+    {
+      "id": "w_adult_wide_trousers",
+      "file": "garments/womens/w_adult_wide_trousers.glb",
+      "node": "garment_w_adult_wide_trousers",
+      "gender": "womens",
+      "ageGroup": "adult",
+      "style": "tailored / modern",
+      "label": "Espresso Wide-Leg Trousers",
+      "origin": "hanger_hook",
+      "bytes": 165440,
+      "triangles": 340,
+      "bbox_min": [
+        -0.223,
+        -0.855,
+        -0.046
+      ],
+      "bbox_max": [
+        0.223,
+        0.027,
+        0.046
+      ],
+      "dimensions_m": [
+        0.446,
+        0.882,
+        0.092
+      ],
+      "category": "womens",
+      "colourway": "espresso brown"
+    },
+    {
+      "id": "w_classic_heritage_cardigan",
+      "file": "garments/womens/w_classic_heritage_cardigan.glb",
+      "node": "garment_w_classic_heritage_cardigan",
+      "gender": "womens",
+      "ageGroup": "classic",
+      "style": "heritage / knitwear",
+      "label": "Oatmeal Cable-Knit Cardigan",
+      "origin": "hanger_hook",
+      "bytes": 234964,
+      "triangles": 860,
+      "bbox_min": [
+        -0.258,
+        -0.72,
+        -0.084
+      ],
+      "bbox_max": [
+        0.258,
+        0.027,
+        0.099
+      ],
+      "dimensions_m": [
+        0.516,
+        0.747,
+        0.183
+      ],
+      "category": "womens",
+      "colourway": "warm oatmeal-rose cable knit with pearl buttons"
+    },
+    {
+      "id": "w_classic_floral_shift",
+      "file": "garments/womens/w_classic_floral_shift.glb",
+      "node": "garment_w_classic_floral_shift",
+      "gender": "womens",
+      "ageGroup": "classic",
+      "style": "vintage / botanical",
+      "label": "Lavender Botanical Shift Dress",
+      "origin": "hanger_hook",
+      "bytes": 189532,
+      "triangles": 492,
+      "bbox_min": [
+        -0.23,
+        -0.92,
+        -0.097
+      ],
+      "bbox_max": [
+        0.248,
+        0.027,
+        0.099
+      ],
+      "dimensions_m": [
+        0.478,
+        0.947,
+        0.196
+      ],
+      "category": "womens",
+      "colourway": "soft lavender and sage botanical print"
+    },
+    {
+      "id": "w_classic_wool_coat",
+      "file": "garments/womens/w_classic_wool_coat.glb",
+      "node": "garment_w_classic_wool_coat",
+      "gender": "womens",
+      "ageGroup": "classic",
+      "style": "heritage / winter",
+      "label": "Forest Boiled-Wool Overcoat",
+      "origin": "hanger_hook",
+      "bytes": 240900,
+      "triangles": 800,
+      "bbox_min": [
+        -0.284,
+        -1.135,
+        -0.11
+      ],
+      "bbox_max": [
+        0.284,
+        0.027,
+        0.109
+      ],
+      "dimensions_m": [
+        0.568,
+        1.162,
+        0.219
+      ],
+      "category": "womens",
+      "colourway": "forest green boiled wool"
+    },
+    {
+      "id": "w_classic_scarf_blouse",
+      "file": "garments/womens/w_classic_scarf_blouse.glb",
+      "node": "garment_w_classic_scarf_blouse",
+      "gender": "womens",
+      "ageGroup": "classic",
+      "style": "vintage / patterned",
+      "label": "Blue-Pattern Scarf Blouse",
+      "origin": "hanger_hook",
+      "bytes": 220492,
+      "triangles": 868,
+      "bbox_min": [
+        -0.236,
+        -0.691,
+        -0.079
+      ],
+      "bbox_max": [
+        0.236,
+        0.027,
+        0.095
+      ],
+      "dimensions_m": [
+        0.472,
+        0.718,
+        0.174
+      ],
+      "category": "womens",
+      "colourway": "cream and dusty-blue floral print with blue neck scarf"
+    },
+    {
+      "id": "w_classic_slacks",
+      "file": "garments/womens/w_classic_slacks.glb",
+      "node": "garment_w_classic_slacks",
+      "gender": "womens",
+      "ageGroup": "classic",
+      "style": "classic / pressed",
+      "label": "Heather-Taupe Pressed Slacks",
+      "origin": "hanger_hook",
+      "bytes": 165692,
+      "triangles": 340,
+      "bbox_min": [
+        -0.203,
+        -0.835,
+        -0.046
+      ],
+      "bbox_max": [
+        0.203,
+        0.027,
+        0.046
+      ],
+      "dimensions_m": [
+        0.407,
+        0.862,
+        0.092
+      ],
+      "category": "womens",
+      "colourway": "heather taupe"
+    },
+    {
+      "id": "m_teen_hoodie",
+      "file": "garments/mens/m_teen_hoodie.glb",
+      "node": "garment_m_teen_hoodie",
+      "gender": "mens",
+      "ageGroup": "teen",
+      "style": "casual / street",
+      "label": "Faded-Slate Pullover Hoodie",
+      "origin": "hanger_hook",
+      "bytes": 173816,
+      "triangles": 596,
+      "bbox_min": [
+        -0.298,
+        -0.83,
+        -0.207
+      ],
+      "bbox_max": [
+        0.298,
+        0.027,
+        0.101
+      ],
+      "dimensions_m": [
+        0.597,
+        0.857,
+        0.308
+      ],
+      "category": "mens",
+      "colourway": "faded slate blue fleece"
+    },
+    {
+      "id": "m_teen_bomber_jacket",
+      "file": "garments/mens/m_teen_bomber_jacket.glb",
+      "node": "garment_m_teen_bomber_jacket",
+      "gender": "mens",
+      "ageGroup": "teen",
+      "style": "street / utilitarian",
+      "label": "Olive Flight Bomber Jacket",
+      "origin": "hanger_hook",
+      "bytes": 179588,
+      "triangles": 548,
+      "bbox_min": [
+        -0.292,
+        -0.72,
+        -0.093
+      ],
+      "bbox_max": [
+        0.292,
+        0.027,
+        0.096
+      ],
+      "dimensions_m": [
+        0.584,
+        0.747,
+        0.189
+      ],
+      "category": "mens",
+      "colourway": "olive drab with dark ribbed trim"
+    },
+    {
+      "id": "m_teen_flannel_overshirt",
+      "file": "garments/mens/m_teen_flannel_overshirt.glb",
+      "node": "garment_m_teen_flannel_overshirt",
+      "gender": "mens",
+      "ageGroup": "teen",
+      "style": "pacific northwest / casual",
+      "label": "Buffalo-Plaid Flannel Overshirt",
+      "origin": "hanger_hook",
+      "bytes": 237204,
+      "triangles": 884,
+      "bbox_min": [
+        -0.28,
+        -0.835,
+        -0.077
+      ],
+      "bbox_max": [
+        0.28,
+        0.027,
+        0.092
+      ],
+      "dimensions_m": [
+        0.56,
+        0.862,
+        0.169
+      ],
+      "category": "mens",
+      "colourway": "red and charcoal buffalo plaid"
+    },
+    {
+      "id": "m_teen_stripe_tee",
+      "file": "garments/mens/m_teen_stripe_tee.glb",
+      "node": "garment_m_teen_stripe_tee",
+      "gender": "mens",
+      "ageGroup": "teen",
+      "style": "retro / casual",
+      "label": "Geometric-Band Vintage Tee",
+      "origin": "hanger_hook",
+      "bytes": 175320,
+      "triangles": 468,
+      "bbox_min": [
+        -0.291,
+        -0.78,
+        -0.075
+      ],
+      "bbox_max": [
+        0.291,
+        0.027,
+        0.076
+      ],
+      "dimensions_m": [
+        0.582,
+        0.807,
+        0.151
+      ],
+      "category": "mens",
+      "colourway": "vintage cream with ochre, teal, and rust geometric bands"
+    },
+    {
+      "id": "m_teen_cargo_pants",
+      "file": "garments/mens/m_teen_cargo_pants.glb",
+      "node": "garment_m_teen_cargo_pants",
+      "gender": "mens",
+      "ageGroup": "teen",
+      "style": "utilitarian / casual",
+      "label": "Khaki-Olive Cargo Pants",
+      "origin": "hanger_hook",
+      "bytes": 170184,
+      "triangles": 388,
+      "bbox_min": [
+        -0.22,
+        -0.855,
+        -0.038
+      ],
+      "bbox_max": [
+        0.22,
+        0.027,
+        0.038
+      ],
+      "dimensions_m": [
+        0.439,
+        0.882,
+        0.076
+      ],
+      "category": "mens",
+      "colourway": "khaki olive twill"
+    },
+    {
+      "id": "m_adult_oxford_shirt",
+      "file": "garments/mens/m_adult_oxford_shirt.glb",
+      "node": "garment_m_adult_oxford_shirt",
+      "gender": "mens",
+      "ageGroup": "adult",
+      "style": "smart casual / office",
+      "label": "Pale-Blue Oxford Button-Down",
+      "origin": "hanger_hook",
+      "bytes": 197652,
+      "triangles": 848,
+      "bbox_min": [
+        -0.27,
+        -0.815,
+        -0.077
+      ],
+      "bbox_max": [
+        0.27,
+        0.027,
+        0.082
+      ],
+      "dimensions_m": [
+        0.54,
+        0.842,
+        0.159
+      ],
+      "category": "mens",
+      "colourway": "pale blue Oxford cotton"
+    },
+    {
+      "id": "m_adult_chore_coat",
+      "file": "garments/mens/m_adult_chore_coat.glb",
+      "node": "garment_m_adult_chore_coat",
+      "gender": "mens",
+      "ageGroup": "adult",
+      "style": "workwear / artisan",
+      "label": "Indigo Canvas Chore Coat",
+      "origin": "hanger_hook",
+      "bytes": 172036,
+      "triangles": 824,
+      "bbox_min": [
+        -0.283,
+        -0.855,
+        -0.077
+      ],
+      "bbox_max": [
+        0.283,
+        0.027,
+        0.094
+      ],
+      "dimensions_m": [
+        0.566,
+        0.882,
+        0.171
+      ],
+      "category": "mens",
+      "colourway": "indigo duck canvas"
+    },
+    {
+      "id": "m_adult_merino_crewneck",
+      "file": "garments/mens/m_adult_merino_crewneck.glb",
+      "node": "garment_m_adult_merino_crewneck",
+      "gender": "mens",
+      "ageGroup": "adult",
+      "style": "smart casual / knitwear",
+      "label": "Burgundy Merino Crewneck",
+      "origin": "hanger_hook",
+      "bytes": 223628,
+      "triangles": 556,
+      "bbox_min": [
+        -0.262,
+        -0.815,
+        -0.079
+      ],
+      "bbox_max": [
+        0.262,
+        0.027,
+        0.084
+      ],
+      "dimensions_m": [
+        0.523,
+        0.842,
+        0.163
+      ],
+      "category": "mens",
+      "colourway": "burgundy oxblood merino wool"
+    },
+    {
+      "id": "m_adult_sport_coat",
+      "file": "garments/mens/m_adult_sport_coat.glb",
+      "node": "garment_m_adult_sport_coat",
+      "gender": "mens",
+      "ageGroup": "adult",
+      "style": "tailored / smart",
+      "label": "Navy Hopsack Sport Coat",
+      "origin": "hanger_hook",
+      "bytes": 183920,
+      "triangles": 692,
+      "bbox_min": [
+        -0.278,
+        -0.835,
+        -0.084
+      ],
+      "bbox_max": [
+        0.278,
+        0.027,
+        0.096
+      ],
+      "dimensions_m": [
+        0.556,
+        0.862,
+        0.18
+      ],
+      "category": "mens",
+      "colourway": "navy hopsack wool"
+    },
+    {
+      "id": "m_adult_chinos",
+      "file": "garments/mens/m_adult_chinos.glb",
+      "node": "garment_m_adult_chinos",
+      "gender": "mens",
+      "ageGroup": "adult",
+      "style": "smart casual",
+      "label": "Warm-Sand Cotton Chinos",
+      "origin": "hanger_hook",
+      "bytes": 166940,
+      "triangles": 340,
+      "bbox_min": [
+        -0.203,
+        -0.855,
+        -0.038
+      ],
+      "bbox_max": [
+        0.203,
+        0.027,
+        0.038
+      ],
+      "dimensions_m": [
+        0.407,
+        0.882,
+        0.076
+      ],
+      "category": "mens",
+      "colourway": "warm sand cotton twill"
+    },
+    {
+      "id": "m_classic_tweed_jacket",
+      "file": "garments/mens/m_classic_tweed_jacket.glb",
+      "node": "garment_m_classic_tweed_jacket",
+      "gender": "mens",
+      "ageGroup": "classic",
+      "style": "heritage / academic",
+      "label": "Herringbone Tweed Jacket",
+      "origin": "hanger_hook",
+      "bytes": 271840,
+      "triangles": 836,
+      "bbox_min": [
+        -0.289,
+        -0.845,
+        -0.084
+      ],
+      "bbox_max": [
+        0.289,
+        0.027,
+        0.096
+      ],
+      "dimensions_m": [
+        0.578,
+        0.872,
+        0.18
+      ],
+      "category": "mens",
+      "colourway": "brown and moss herringbone tweed with leather-look elbow patches"
+    },
+    {
+      "id": "m_classic_sweater_vest",
+      "file": "garments/mens/m_classic_sweater_vest.glb",
+      "node": "garment_m_classic_sweater_vest",
+      "gender": "mens",
+      "ageGroup": "classic",
+      "style": "heritage / knitwear",
+      "label": "Forest Cable Sweater Vest",
+      "origin": "hanger_hook",
+      "bytes": 198336,
+      "triangles": 342,
+      "bbox_min": [
+        -0.204,
+        -0.74,
+        -0.074
+      ],
+      "bbox_max": [
+        0.204,
+        0.027,
+        0.088
+      ],
+      "dimensions_m": [
+        0.407,
+        0.767,
+        0.163
+      ],
+      "category": "mens",
+      "colourway": "forest green cable knit with cream V-neck trim"
+    },
+    {
+      "id": "m_classic_polo_shirt",
+      "file": "garments/mens/m_classic_polo_shirt.glb",
+      "node": "garment_m_classic_polo_shirt",
+      "gender": "mens",
+      "ageGroup": "classic",
+      "style": "classic / leisure",
+      "label": "Heather-Navy Pique Polo",
+      "origin": "hanger_hook",
+      "bytes": 232352,
+      "triangles": 656,
+      "bbox_min": [
+        -0.27,
+        -0.795,
+        -0.077
+      ],
+      "bbox_max": [
+        0.27,
+        0.027,
+        0.082
+      ],
+      "dimensions_m": [
+        0.539,
+        0.822,
+        0.159
+      ],
+      "category": "mens",
+      "colourway": "heather navy pique knit"
+    },
+    {
+      "id": "m_classic_mac_coat",
+      "file": "garments/mens/m_classic_mac_coat.glb",
+      "node": "garment_m_classic_mac_coat",
+      "gender": "mens",
+      "ageGroup": "classic",
+      "style": "classic / rainwear",
+      "label": "Stone-Grey Rain Mac Coat",
+      "origin": "hanger_hook",
+      "bytes": 192512,
+      "triangles": 800,
+      "bbox_min": [
+        -0.291,
+        -1.115,
+        -0.11
+      ],
+      "bbox_max": [
+        0.291,
+        0.027,
+        0.109
+      ],
+      "dimensions_m": [
+        0.582,
+        1.142,
+        0.219
+      ],
+      "category": "mens",
+      "colourway": "stone grey cotton rain mac"
+    },
+    {
+      "id": "m_classic_wool_trousers",
+      "file": "garments/mens/m_classic_wool_trousers.glb",
+      "node": "garment_m_classic_wool_trousers",
+      "gender": "mens",
+      "ageGroup": "classic",
+      "style": "tailored / classic",
+      "label": "Charcoal Pleated Wool Trousers",
+      "origin": "hanger_hook",
+      "bytes": 218028,
+      "triangles": 340,
+      "bbox_min": [
+        -0.203,
+        -0.855,
+        -0.046
+      ],
+      "bbox_max": [
+        0.203,
+        0.027,
+        0.046
+      ],
+      "dimensions_m": [
+        0.407,
+        0.882,
+        0.092
+      ],
+      "category": "mens",
+      "colourway": "charcoal grey worsted wool"
+    }
+  ],
+  "bundles": [
+    {
+      "id": "bundle_aisle3_long_rack_section",
+      "file": "bundles/bundle_aisle3_long_rack_section.glb",
+      "label": "Aisle 3 Long Rack Section (Soft Neutrals, Knits & Coats)",
+      "itemCount": 14,
+      "items": [
+        "w_classic_slacks",
+        "m_classic_mac_coat",
+        "w_classic_heritage_cardigan",
+        "m_adult_merino_crewneck",
+        "m_teen_hoodie",
+        "w_adult_trench_coat",
+        "quest_wool_cardigan",
+        "w_teen_stripe_sweater",
+        "m_classic_tweed_jacket",
+        "w_classic_wool_coat",
+        "m_classic_wool_trousers",
+        "quest_floral_dress",
+        "m_adult_chore_coat",
+        "w_adult_wide_trousers"
+      ],
+      "origin": "bar_centre",
+      "bytes": 2321908,
+      "triangles": 9788,
+      "bbox_min": [
+        -1.291,
+        -1.135,
+        -0.34
+      ],
+      "bbox_max": [
+        1.287,
+        0.027,
+        0.34
+      ],
+      "dimensions_m": [
+        2.578,
+        1.162,
+        0.68
+      ]
+    },
+    {
+      "id": "bundle_womens_mixed_rack_section",
+      "file": "bundles/bundle_womens_mixed_rack_section.glb",
+      "label": "Women's Mixed Thrift Rack Section (Teen, Adult & Classic)",
+      "itemCount": 14,
+      "items": [
+        "w_teen_denim_jacket",
+        "w_teen_plaid_skirt",
+        "w_teen_stripe_sweater",
+        "w_teen_floral_sundress",
+        "w_teen_corduroy_overalls",
+        "w_adult_tailored_blazer",
+        "w_adult_wrap_dress",
+        "w_adult_trench_coat",
+        "w_adult_silk_blouse",
+        "w_adult_wide_trousers",
+        "w_classic_heritage_cardigan",
+        "w_classic_floral_shift",
+        "w_classic_wool_coat",
+        "w_classic_scarf_blouse"
+      ],
+      "origin": "bar_centre",
+      "bytes": 2042480,
+      "triangles": 9816,
+      "bbox_min": [
+        -1.324,
+        -1.135,
+        -0.322
+      ],
+      "bbox_max": [
+        1.336,
+        0.027,
+        0.318
+      ],
+      "dimensions_m": [
+        2.66,
+        1.162,
+        0.64
+      ]
+    },
+    {
+      "id": "bundle_mens_mixed_rack_section",
+      "file": "bundles/bundle_mens_mixed_rack_section.glb",
+      "label": "Men's Mixed Thrift Rack Section (Teen, Adult & Classic)",
+      "itemCount": 14,
+      "items": [
+        "m_teen_hoodie",
+        "m_teen_bomber_jacket",
+        "m_teen_flannel_overshirt",
+        "m_teen_stripe_tee",
+        "m_teen_cargo_pants",
+        "m_adult_oxford_shirt",
+        "m_adult_chore_coat",
+        "m_adult_merino_crewneck",
+        "m_adult_sport_coat",
+        "m_adult_chinos",
+        "m_classic_tweed_jacket",
+        "m_classic_sweater_vest",
+        "m_classic_polo_shirt",
+        "m_classic_mac_coat"
+      ],
+      "origin": "bar_centre",
+      "bytes": 1986224,
+      "triangles": 8778,
+      "bbox_min": [
+        -1.456,
+        -1.115,
+        -0.3
+      ],
+      "bbox_max": [
+        1.351,
+        0.027,
+        0.311
+      ],
+      "dimensions_m": [
+        2.807,
+        1.142,
+        0.611
+      ]
+    },
+    {
+      "id": "bundle_endcap_folded_knits",
+      "file": "bundles/bundle_endcap_folded_knits.glb",
+      "label": "End-Cap Folded Knit Stacks (3 Shelves x 3 Stacks)",
+      "itemCount": 18,
+      "origin": "floor_centre",
+      "bytes": 1092748,
+      "triangles": 864,
+      "bbox_min": [
+        -0.174,
+        0.99,
+        -0.727
+      ],
+      "bbox_max": [
+        0.176,
+        1.279,
+        0.741
+      ],
+      "dimensions_m": [
+        0.35,
+        0.289,
+        1.468
+      ]
+    }
+  ]
+}

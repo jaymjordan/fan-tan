@@ -62,6 +62,8 @@ export function storyNodeVisible(ud: Record<string, unknown>, state: InteriorSto
   if (typeof fromDay === "number" && day < fromDay) return false
   const whenFlag = ud.showWhenFlag as string | undefined
   if (typeof whenFlag === "string" && !state.flags[whenFlag]) return false
+  const showOutfit = ud.showWhenOutfit as string | undefined
+  if (typeof showOutfit === "string" && !state.outfits.includes(showOutfit)) return false
   const hideOutfit = ud.hideWhenOutfit as string | undefined
   if (typeof hideOutfit === "string" && state.outfits.includes(hideOutfit)) return false
   return true
@@ -137,7 +139,8 @@ export class RoomInteriorController {
   ensureLoaded(): Promise<void> {
     if (this.loading) return this.loading
     this.loading = (async () => {
-      const gltf = await new GLTFLoader().loadAsync(this.url)
+      const loader = new GLTFLoader()
+      const gltf = await loader.loadAsync(this.url)
       const root = gltf.scene
       root.matrixAutoUpdate = false
       root.updateMatrix()
@@ -146,7 +149,16 @@ export class RoomInteriorController {
         obj.updateMatrix()
         const ud = obj.userData ?? {}
         const pud = obj.parent?.userData ?? {}
-        if (ud.showOnDays !== undefined || ud.showFromDay !== undefined || ud.showWhenFlag !== undefined || ud.hideWhenOutfit !== undefined) {
+        const named = (obj as THREE.Object3D & { name?: string }).name ?? ""
+        if (this.key === "village" && named === "village_cardigan") {
+          obj.visible = false
+        } else if (
+          ud.showOnDays !== undefined ||
+          ud.showFromDay !== undefined ||
+          ud.showWhenFlag !== undefined ||
+          ud.showWhenOutfit !== undefined ||
+          ud.hideWhenOutfit !== undefined
+        ) {
           this.gated.push({ obj, ud })
         }
         if (!(obj instanceof THREE.Mesh)) return
@@ -162,9 +174,66 @@ export class RoomInteriorController {
         }
       })
       this.group.add(root)
+      if (this.key === "village") {
+        await this.loadVillageClothesAddons(loader)
+      }
       if (this.story) this.applyStory(this.story)
     })()
     return this.loading
+  }
+
+  private async loadVillageClothesAddons(loader: GLTFLoader): Promise<void> {
+    const addons: Array<{
+      url: string
+      pos: [number, number, number]
+      rotY: number
+      gateKind?: "cardigan" | "bag"
+    }> = [
+      { url: "/value_village_clothes_v1/garments/quest/quest_wool_cardigan.glb", pos: [4490.45, 1.92, 4799.8], rotY: Math.PI / 2, gateKind: "cardigan" },
+      { url: "/value_village_clothes_v1/bundles/bundle_endcap_folded_knits.glb", pos: [4490.02, 0.0, 4799.8], rotY: 0 },
+      { url: "/value_village_clothes_v1/garments/quest/quest_thrift_bag_bundle.glb", pos: [4507.4, 1.04, 4793.6], rotY: -0.35, gateKind: "bag" },
+      { url: "/value_village_clothes_v1/bundles/bundle_aisle3_long_rack_section.glb", pos: [4494.5, 1.5, 4801.4], rotY: 0 },
+      { url: "/value_village_clothes_v1/bundles/bundle_womens_mixed_rack_section.glb", pos: [4495.0, 1.5, 4798.4], rotY: 0 },
+      { url: "/value_village_clothes_v1/bundles/bundle_mens_mixed_rack_section.glb", pos: [4498.5, 1.5, 4801.4], rotY: 0 },
+    ]
+    await Promise.all(
+      addons.map(async (item) => {
+        try {
+          const gltf = await loader.loadAsync(item.url)
+          const scene = gltf.scene
+          scene.position.set(item.pos[0], item.pos[1], item.pos[2])
+          scene.rotation.y = item.rotY
+          scene.matrixAutoUpdate = false
+          scene.updateMatrix()
+          let cardiganRegistered = false
+          scene.traverse((obj) => {
+            obj.matrixAutoUpdate = false
+            obj.updateMatrix()
+            const ud = obj.userData ?? {}
+            const named = (obj as THREE.Object3D & { name?: string }).name ?? ""
+            if (item.gateKind === "cardigan" && (named === "village_cardigan" || ud.hideWhenOutfit !== undefined)) {
+              this.gated.push({ obj, ud: { hideWhenOutfit: "wool", ...ud } })
+              cardiganRegistered = true
+            }
+            if (obj instanceof THREE.Mesh) {
+              obj.castShadow = true
+              obj.receiveShadow = true
+            }
+          })
+          if (item.gateKind === "cardigan" && !cardiganRegistered) {
+            this.gated.push({ obj: scene, ud: { hideWhenOutfit: "wool" } })
+          }
+          if (item.gateKind === "bag") {
+            const ud = { ...(scene.userData ?? {}), showWhenOutfit: "wool" }
+            scene.userData = ud
+            this.gated.push({ obj: scene, ud })
+          }
+          this.group.add(scene)
+        } catch (err) {
+          console.warn(`Failed to load ${item.url}:`, err)
+        }
+      }),
+    )
   }
 }
 
