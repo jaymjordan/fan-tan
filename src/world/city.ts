@@ -318,6 +318,7 @@ export const SPOTS: Spot[] = [
   { id: "market_lift", x: -111.58, z: 130.2, radius: 2.2, label: "The Heritage Lift" },
   { id: "market_butter", x: -112.0, z: 154.5, radius: 2.2, label: "Butter Stacker" },
   { id: "market_trivia", x: -128.5, z: 142.6, radius: 2.4, label: "You Don't Know Victoria" },
+  { id: "fantan_mystery", x: -42.627, z: 84.397, radius: 2.2, label: "Fan Tan Mystery" },
 ]
 
 export const ZONES: Zone[] = [

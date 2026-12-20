@@ -208,6 +208,51 @@ function broadcastTrivia(room) {
   }
 }
 
+function mysteryPayload(room, selfId) {
+  const cutoff = Date.now() - POSE_TTL_MS * 15
+  const my = room.mystery ?? { seed: 1, startAt: 0, roles: {}, droppedLantern: null, winner: null, winReason: "" }
+  const revealed = Boolean(my.winner)
+  const selfRole = my.roles?.[selfId] ?? "innocent"
+  return {
+    code: room.code,
+    selfId,
+    selfRole,
+    seed: my.seed,
+    startAt: my.startAt,
+    droppedLantern: my.droppedLantern ?? null,
+    winner: my.winner ?? null,
+    winReason: my.winReason ?? "",
+    roles: revealed ? my.roles ?? {} : {},
+    players: room.members
+      .filter((m) => m.mystery && m.mysteryAt >= cutoff)
+      .map(({ id, name, mystery, mysteryAt }) => ({
+        id,
+        name,
+        mystery: {
+          x: mystery.x,
+          y: mystery.y,
+          alive: mystery.alive,
+          armed: mystery.armed,
+          coins: mystery.coins,
+          hero: Boolean(mystery.hero),
+          role: revealed || id === selfId ? my.roles?.[id] ?? "innocent" : undefined,
+        },
+        mysteryAt,
+      })),
+  }
+}
+
+function broadcastMystery(room) {
+  if (!room.streams?.size) return
+  for (const client of room.streams) {
+    if (client.res.writableEnded) {
+      room.streams.delete(client)
+      continue
+    }
+    client.res.write(`event: mystery\ndata: ${JSON.stringify(mysteryPayload(room, client.memberId))}\n\n`)
+  }
+}
+
 function clampNum(v, lo, hi, fallback = 0) {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback
 }
@@ -262,6 +307,10 @@ export function createPartyServer() {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         return found ? send(res, 200, triviaPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
       }
+      if (req.method === "GET" && url.pathname === "/api/party/mystery") {
+        const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
+        return found ? send(res, 200, mysteryPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
+      }
       if (req.method === "GET" && url.pathname === "/api/party/stream") {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         if (!found) return send(res, 404, { error: "Room or player not found." })
@@ -278,6 +327,7 @@ export function createPartyServer() {
         res.write(`event: lift\ndata: ${JSON.stringify(liftPayload(found.room, found.member.id))}\n\n`)
         res.write(`event: butter\ndata: ${JSON.stringify(butterPayload(found.room, found.member.id))}\n\n`)
         res.write(`event: trivia\ndata: ${JSON.stringify(triviaPayload(found.room, found.member.id))}\n\n`)
+        res.write(`event: mystery\ndata: ${JSON.stringify(mysteryPayload(found.room, found.member.id))}\n\n`)
         const keepalive = setInterval(() => {
           if (!res.writableEnded) res.write(": keepalive\n\n")
         }, 15000)
@@ -416,6 +466,83 @@ export function createPartyServer() {
           }
           found.member.triviaAt = now
           broadcastTrivia(found.room)
+          return send(res, 200, { ok: true })
+        }
+        if (url.pathname === "/api/party/mystery") {
+          const now = Date.now()
+          if (input.action === "start") {
+            const seed = randomBytes(4).readUInt32BE(0)
+            const ids = found.room.members.map((m) => m.id)
+            for (let i = ids.length - 1; i > 0; i--) {
+              const j = randomBytes(4).readUInt32BE(0) % (i + 1)
+              ;[ids[i], ids[j]] = [ids[j], ids[i]]
+            }
+            const roles = {}
+            if (ids.length >= 1) roles[ids[0]] = "culprit"
+            if (ids.length >= 2) roles[ids[1]] = "detective"
+            for (let i = 2; i < ids.length; i++) roles[ids[i]] = "innocent"
+            found.room.mystery = {
+              seed,
+              startAt: now + 1800,
+              roles,
+              droppedLantern: null,
+              winner: null,
+              winReason: "",
+            }
+            for (const m of found.room.members) {
+              m.mystery = { x: 0, y: 0, alive: true, armed: false, coins: 0, hero: false }
+              m.mysteryAt = now
+            }
+            broadcastMystery(found.room)
+            return send(res, 200, {
+              ok: true,
+              seed,
+              startAt: found.room.mystery.startAt,
+              selfRole: roles[found.member.id] ?? "innocent",
+            })
+          }
+          if (!found.room.mystery) {
+            found.room.mystery = {
+              seed: 1,
+              startAt: now,
+              roles: { [found.member.id]: "innocent" },
+              droppedLantern: null,
+              winner: null,
+              winReason: "",
+            }
+          }
+          if (input.action === "drop_lantern") {
+            found.room.mystery.droppedLantern = {
+              x: clampNum(input?.x, -2000, 2000, 0),
+              y: clampNum(input?.y, -2000, 2000, 0),
+              pickedBy: null,
+            }
+            broadcastMystery(found.room)
+            return send(res, 200, { ok: true })
+          }
+          if (input.action === "pickup_lantern" && found.room.mystery.droppedLantern) {
+            found.room.mystery.droppedLantern.pickedBy = found.member.id
+            if (found.member.mystery) found.member.mystery.hero = true
+            broadcastMystery(found.room)
+            return send(res, 200, { ok: true })
+          }
+          if (input.action === "finish") {
+            const w = input.winner === "culprit" || input.winner === "hero" || input.winner === "innocents" ? input.winner : "innocents"
+            found.room.mystery.winner = w
+            found.room.mystery.winReason = typeof input.winReason === "string" ? input.winReason.slice(0, 120) : ""
+            broadcastMystery(found.room)
+            return send(res, 200, { ok: true })
+          }
+          found.member.mystery = {
+            x: clampNum(input?.x, -2000, 2000, 0),
+            y: clampNum(input?.y, -2000, 2000, 0),
+            alive: input?.alive !== false,
+            armed: Boolean(input?.armed),
+            coins: Math.round(clampNum(input?.coins, 0, 500, 0)),
+            hero: Boolean(input?.hero),
+          }
+          found.member.mysteryAt = now
+          broadcastMystery(found.room)
           return send(res, 200, { ok: true })
         }
         if (url.pathname === "/api/party/visit") {

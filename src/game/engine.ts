@@ -91,6 +91,7 @@ import { openButterStackerOverlay } from "../minigames/butterStacker"
 import { openHeritageLiftOverlay } from "../minigames/heritageLift"
 import { openPinballArcadeOverlay } from "../minigames/pinball"
 import { openTriviaShowOverlay } from "../minigames/youDontKnowVictoria"
+import { launchFanTanMystery } from "../minigames/fanTanMystery"
 import { loadSave, writeSave } from "./save"
 import { mount, type View, type WalkHud } from "./ui"
 
@@ -613,6 +614,35 @@ export function boot(root: HTMLElement): void {
       multiplayer.getSession(),
     )
   }
+
+  function launchMystery(): void {
+    if (closeMinigame) {
+      closeMinigame()
+      closeMinigame = null
+    }
+    pauseOpen = false
+    coopOpen = false
+    bubble = null
+    freezeInput()
+    sync()
+    closeMinigame = launchFanTanMystery({
+      coopSession: multiplayer.getSession(),
+      onFinish: (res) => {
+        if (save) {
+          save.mood = Math.min(100, save.mood + (res.playerWon ? 8 : 3))
+          persist()
+          sync()
+        }
+        playChime(res.playerWon ? "quest" : "clue")
+        pushToast(res.playerWon ? `Mystery solved! Streak: ${res.streak}` : "Caught in the alley! Try again.")
+      },
+      onClose: () => {
+        closeMinigame = null
+        canvas.focus()
+        sync()
+      },
+    })
+  }
   const fpsOverlay = document.createElement("div")
   fpsOverlay.hidden = true
   fpsOverlay.style.cssText =
@@ -707,6 +737,34 @@ export function boot(root: HTMLElement): void {
       stageGroup.add(bulb)
     }
     scenery.group.add(stageGroup)
+
+    // Fan Tan Mystery noticeboard & glowing red paper lantern cluster at south Fan Tan mouth
+    const mysteryBoard = new THREE.Group()
+    mysteryBoard.position.set(-41.7, 0, 84.4)
+    const postMat = new THREE.MeshStandardMaterial({ color: "#4e3322", roughness: 0.85 })
+    const boardMat = new THREE.MeshStandardMaterial({ color: "#d8c49e", roughness: 0.9 })
+    const redLanternMat = new THREE.MeshStandardMaterial({
+      color: "#d93b2b",
+      emissive: "#ff4824",
+      emissiveIntensity: 1.4,
+      roughness: 0.4,
+    })
+    const boardPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 0.12), postMat)
+    boardPost.position.set(0, 0.75, 0)
+    const boardFace = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 0.95), boardMat)
+    boardFace.position.set(-0.05, 1.32, 0)
+    mysteryBoard.add(boardPost, boardFace)
+    for (const [lx, ly, lz] of [
+      [-0.2, 2.05, -0.32],
+      [-0.2, 2.22, 0],
+      [-0.2, 2.02, 0.32],
+    ]) {
+      const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), redLanternMat)
+      lantern.scale.set(1, 1.25, 1)
+      lantern.position.set(lx, ly, lz)
+      mysteryBoard.add(lantern)
+    }
+    scenery.group.add(mysteryBoard)
   }
   const multiplayer = new MultiplayerManager(scene, pushToast, () => {
     if (screen === "play") sync()
@@ -3107,6 +3165,10 @@ export function boot(root: HTMLElement): void {
       launchTriviaShow()
       return
     }
+    if (hit.spot.id === "fantan_mystery") {
+      launchMystery()
+      return
+    }
     if (hit.spot.id === "bus_driver") {
       pluginContext.choose("Denise Okada", "Want to take the 30 double-decker for an after-hours run up Douglas?", [
         { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
@@ -4089,7 +4151,8 @@ export function boot(root: HTMLElement): void {
     minigameParam === "pinball" ||
     minigameParam === "bus" ||
     minigameParam === "butter" ||
-    minigameParam === "trivia"
+    minigameParam === "trivia" ||
+    minigameParam === "mystery"
   ) {
     if (!save) save = newGame("You", "Biscuit")
     screen = "play"
@@ -4097,6 +4160,7 @@ export function boot(root: HTMLElement): void {
     if (minigameParam === "lift") launchHeritageLift()
     else if (minigameParam === "butter") launchButterStacker()
     else if (minigameParam === "trivia") launchTriviaShow()
+    else if (minigameParam === "mystery") launchMystery()
     else if (minigameParam === "pinball") launchPinball()
     else launchBusRace()
   }

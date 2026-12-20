@@ -257,6 +257,67 @@ export async function fetchPartyTrivia(session: PartySession): Promise<TriviaPay
   )) as TriviaPayload
 }
 
+export type MysteryRole = "innocent" | "detective" | "culprit"
+
+export type MysteryPlayerState = {
+  x: number
+  y: number
+  alive: boolean
+  armed: boolean
+  coins: number
+  hero?: boolean
+  role?: MysteryRole
+}
+
+export type MysteryPayload = {
+  code: string
+  selfId: string
+  selfRole: MysteryRole
+  seed: number
+  startAt: number
+  droppedLantern: { x: number; y: number; pickedBy: string | null } | null
+  winner: "innocents" | "hero" | "culprit" | null
+  winReason: string
+  roles: Record<string, MysteryRole>
+  players: Array<{ id: string; name: string; mystery: MysteryPlayerState; mysteryAt: number }>
+}
+
+export async function startPartyMystery(
+  session: PartySession,
+): Promise<{ seed: number; startAt: number; selfRole: MysteryRole }> {
+  return (await request("mystery", { ...session, action: "start" })) as {
+    seed: number
+    startAt: number
+    selfRole: MysteryRole
+  }
+}
+
+export async function sendPartyMysteryState(session: PartySession, state: MysteryPlayerState): Promise<void> {
+  await request("mystery", { ...session, ...state })
+}
+
+export async function sendPartyMysteryDropLantern(session: PartySession, x: number, y: number): Promise<void> {
+  await request("mystery", { ...session, action: "drop_lantern", x, y })
+}
+
+export async function sendPartyMysteryPickupLantern(session: PartySession): Promise<void> {
+  await request("mystery", { ...session, action: "pickup_lantern" })
+}
+
+export async function sendPartyMysteryFinish(
+  session: PartySession,
+  winner: "innocents" | "hero" | "culprit",
+  winReason: string,
+): Promise<void> {
+  await request("mystery", { ...session, action: "finish", winner, winReason })
+}
+
+export async function fetchPartyMystery(session: PartySession): Promise<MysteryPayload> {
+  return (await request(
+    `mystery?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`,
+  )) as MysteryPayload
+}
+
 export function openPartyStream(
   session: PartySession,
   onPoses: (payload: PartyPosesPayload) => void,
@@ -265,6 +326,7 @@ export function openPartyStream(
   onLift?: (payload: LiftPayload) => void,
   onButter?: (payload: ButterPayload) => void,
   onTrivia?: (payload: TriviaPayload) => void,
+  onMystery?: (payload: MysteryPayload) => void,
 ): () => void {
   if (typeof EventSource === "undefined") return () => {}
   const url = `/api/party/stream?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`
@@ -309,6 +371,15 @@ export function openPartyStream(
     try {
       const data = JSON.parse((ev as MessageEvent<string>).data) as TriviaPayload
       if (data && Array.isArray(data.players)) onTrivia(data)
+    } catch {
+      /* ignore malformed frame */
+    }
+  })
+  es.addEventListener("mystery", (ev) => {
+    if (!onMystery) return
+    try {
+      const data = JSON.parse((ev as MessageEvent<string>).data) as MysteryPayload
+      if (data && Array.isArray(data.players)) onMystery(data)
     } catch {
       /* ignore malformed frame */
     }

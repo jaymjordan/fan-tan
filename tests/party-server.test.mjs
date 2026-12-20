@@ -186,3 +186,32 @@ test("syncs You Don't Know Victoria trivia seed, lies, screw token, and scores",
   assert.equal(trRes.lies.some((l) => l.name === "Guest2" && l.text === "A pickled herring"), true)
   assert.equal(trRes.players.some((p) => p.name === "Host1" && p.trivia.score === 1450), true)
 })
+
+test("syncs Fan Tan Mystery secret roles, live positions, dropped lantern, and reveal", async () => {
+  const created = await post("create", { name: "Sleuth1" })
+  const roomCode = created.value.state.code
+  const p1 = { code: roomCode, token: created.value.token }
+  const joined = await post("join", { code: roomCode, name: "Suspect2" })
+  const p2 = { code: roomCode, token: joined.value.token }
+
+  const started = await post("mystery", { ...p1, action: "start" })
+  assert.equal(started.status, 200)
+  assert.equal(typeof started.value.seed, "number")
+
+  assert.equal((await post("mystery", { ...p1, x: 140, y: 220, alive: true, armed: false, coins: 4 })).status, 200)
+  assert.equal((await post("mystery", { ...p2, x: 310, y: 180, alive: true, armed: true, coins: 1 })).status, 200)
+
+  const mid1 = await (await fetch(`${base}/api/party/mystery?code=${roomCode}&token=${p1.token}`)).json()
+  const mid2 = await (await fetch(`${base}/api/party/mystery?code=${roomCode}&token=${p2.token}`)).json()
+  assert.equal(mid1.selfRole !== mid2.selfRole, true)
+  assert.deepEqual(mid1.roles, {})
+  const otherSeenByP1 = mid1.players.find((p) => p.id === mid2.selfId)
+  assert.equal(otherSeenByP1?.mystery.role, undefined)
+
+  assert.equal((await post("mystery", { ...p1, action: "drop_lantern", x: 250, y: 190 })).status, 200)
+  assert.equal((await post("mystery", { ...p2, action: "finish", winner: "culprit", winReason: "Outlasted the alley" })).status, 200)
+
+  const endRes = await (await fetch(`${base}/api/party/mystery?code=${roomCode}&token=${p1.token}`)).json()
+  assert.equal(endRes.winner, "culprit")
+  assert.equal(Object.keys(endRes.roles).length, 2)
+})
