@@ -655,7 +655,7 @@ export function boot(root: HTMLElement): void {
   renderer.shadowMap.enabled = quality !== "low"
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 3000)
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 900)
   const hemi = new THREE.HemisphereLight("#dce8f5", "#7a7266", 1.05)
   const sun = new THREE.DirectionalLight("#fff3df", 0.92)
   sun.position.set(22, 18, 14)
@@ -777,7 +777,7 @@ export function boot(root: HTMLElement): void {
   }
   const streetTraffic = createStreetTraffic()
   scenery.group.add(streetTraffic.group)
-  const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+  const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 })
   const composer = new EffectComposer(renderer, composerTarget)
   composer.addPass(new RenderPass(scene, camera))
   const gtaoPass = new GTAOPass(scene, camera, 1, 1)
@@ -1553,7 +1553,7 @@ export function boot(root: HTMLElement): void {
     const w = Math.max(1, rect.width)
     const h = Math.max(1, rect.height)
     if (!zoomCustomized) camDist = Math.min(4.6, initialCameraDistance(w))
-    const ratio = Math.min(window.devicePixelRatio || 1, Math.min(1.5, adaptivePixels.cap(quality)))
+    const ratio = Math.min(window.devicePixelRatio || 1, Math.min(quality === "high" ? 1.5 : 1.25, adaptivePixels.cap(quality)))
     renderer.setPixelRatio(ratio)
     renderer.setSize(w, h, false)
     composer.setPixelRatio(ratio)
@@ -1565,10 +1565,10 @@ export function boot(root: HTMLElement): void {
   function applyGraphics(): void {
     renderer.shadowMap.enabled = quality !== "low"
     sun.castShadow = quality !== "low"
-    sun.shadow.autoUpdate = quality !== "low"
+    sun.shadow.autoUpdate = false
     sun.shadow.needsUpdate = quality !== "low"
     blobMat.opacity = quality === "low" ? 0.55 : 0.32
-    const size = quality === "high" ? 4096 : 2048
+    const size = quality === "high" ? 2048 : 1024
     sun.shadow.mapSize.set(size, size)
     gtaoPass.enabled = quality === "high"
     filmicPass.enabled = quality !== "low"
@@ -3814,7 +3814,7 @@ export function boot(root: HTMLElement): void {
         )
         camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
       }
-      if (quality !== "low" && (Math.hypot(px - shadowX, pz - shadowZ) > 0.35 || !Number.isFinite(shadowX))) {
+      if (quality !== "low" && (Math.hypot(px - shadowX, pz - shadowZ) > 4.0 || !Number.isFinite(shadowX))) {
         shadowX = px
         shadowZ = pz
         sun.position.set(px + 22, 18, pz + 14)
@@ -3934,7 +3934,7 @@ export function boot(root: HTMLElement): void {
       const before = toasts.length
       toasts = toasts.filter((toast) => toast.until > now)
       if (toasts.length !== before) sync()
-      if (quality !== "low") composer.render()
+      if (quality === "high") composer.render()
       else renderer.render(scene, camera)
       const ms = Math.max(1, frameSeconds * 1000)
       avgFrameMs = avgFrameMs * 0.9 + ms * 0.1

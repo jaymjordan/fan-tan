@@ -38,6 +38,7 @@ import {
   createDouglasBusController,
   createFanTanPlaceholder,
   createLandmarkLabels,
+  createMissingBuildingBases,
   type BusController,
   type BusState,
   type VictoriaMapData,
@@ -804,7 +805,17 @@ export function loadWorldAssets(opts: {
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
-          obj.castShadow = true
+          let isGround = false
+          let p: THREE.Object3D | null = obj
+          while (p) {
+            const pName = (p as { name?: string }).name
+            if (pName === "roads" || pName === "sidewalks" || pName === "water") {
+              isGround = true
+              break
+            }
+            p = p.parent
+          }
+          obj.castShadow = !isGround
           obj.receiveShadow = true
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
           for (const mat of mats) {
@@ -838,6 +849,7 @@ export function loadWorldAssets(opts: {
     .then((data) => {
       loadedMapData = data
       victoriaWorld.setMapData(data)
+      scenery.group.add(createMissingBuildingBases(data.buildings ?? []))
       if (searchParams?.get("labels") === "1") {
         scenery.group.add(createLandmarkLabels(data.landmarks))
         if (skipLandmarks) scenery.group.add(createFanTanPlaceholder(data.spawn_points))

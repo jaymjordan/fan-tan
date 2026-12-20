@@ -29,6 +29,8 @@ export type MapBuilding = {
   osm_id: string
   height_m: number
   min_height_m: number
+  rendered_in_glb?: boolean
+  centre?: [number, number]
   footprint: [number, number][]
 }
 
@@ -515,6 +517,56 @@ export function createFanTanPlaceholder(spawns: MapSpawn[]): THREE.Group {
     marker.position.set(sp.pos[0], sp.pos[1], sp.pos[2])
     if (typeof sp.yaw === "number") marker.rotation.y = sp.yaw
     group.add(marker)
+  }
+  return group
+}
+
+/**
+ * Extrude ground-floor podiums for OSM buildings where `rendered_in_glb` is false
+ * but upper `building:part` storeys (`min_height_m > 0`) were exported in the GLB.
+ */
+export function createMissingBuildingBases(buildings: MapBuilding[]): THREE.Group {
+  const group = new THREE.Group()
+  const floatingParts = buildings.filter((b) => b.rendered_in_glb !== false && (b.min_height_m ?? 0) > 0 && b.centre)
+  if (!floatingParts.length) return group
+
+  const baseMat = new THREE.MeshStandardMaterial({
+    color: "#6d4e42",
+    roughness: 0.88,
+    metalness: 0.04,
+  })
+
+  for (const u of buildings) {
+    if (u.rendered_in_glb !== false || (u.min_height_m ?? 0) > 0 || !u.centre || !u.footprint?.length) continue
+    const [ux, uz] = u.centre
+    const above = floatingParts.filter((b) => Math.hypot(b.centre![0] - ux, b.centre![1] - uz) < 25)
+    if (!above.length) continue
+
+    const ring = Array.isArray((u.footprint[0] as unknown[])?.[0])
+      ? (u.footprint[0] as unknown as [number, number][])
+      : u.footprint
+    if (!ring || ring.length < 3) continue
+
+    const minFloatingY = above.reduce((m, b) => Math.min(m, b.min_height_m), Infinity)
+    const topY = Math.max(u.height_m ?? 3.5, Number.isFinite(minFloatingY) ? minFloatingY : 3.5) + 0.08
+    const depth = topY + 0.15
+
+    const shape = new THREE.Shape()
+    shape.moveTo(ring[0][0], -ring[0][1])
+    for (let i = 1; i < ring.length; i++) {
+      shape.lineTo(ring[i][0], -ring[i][1])
+    }
+    shape.closePath()
+
+    const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false })
+    const mesh = new THREE.Mesh(geom, baseMat)
+    mesh.rotation.x = -Math.PI / 2
+    mesh.position.y = -0.15
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    mesh.matrixAutoUpdate = false
+    mesh.updateMatrix()
+    group.add(mesh)
   }
   return group
 }
