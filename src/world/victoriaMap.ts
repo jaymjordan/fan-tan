@@ -131,9 +131,34 @@ export class VictoriaWorld {
   private raycaster = new THREE.Raycaster()
   private rayOrigin = new THREE.Vector3()
   private rayDir = new THREE.Vector3(0, -1, 0)
+  private colliderGrid = new Map<number, BuildingCollider[]>()
+  private surfaceCache = new Map<number, { walkable: boolean; y: number }>()
+
+  private rebuildColliderGrid(): void {
+    this.colliderGrid.clear()
+    for (const b of this.colliders) {
+      const x0 = Math.floor(b.minX / 24)
+      const x1 = Math.floor(b.maxX / 24)
+      const z0 = Math.floor(b.minZ / 24)
+      const z1 = Math.floor(b.maxZ / 24)
+      for (let gx = x0; gx <= x1; gx++) {
+        for (let gz = z0; gz <= z1; gz++) {
+          const k = (gx + 2048) * 4096 + (gz + 2048)
+          let list = this.colliderGrid.get(k)
+          if (!list) {
+            list = []
+            this.colliderGrid.set(k, list)
+          }
+          list.push(b)
+        }
+      }
+    }
+  }
 
   setMapData(data: VictoriaMapData): void {
     this.colliders = buildColliders(data.buildings ?? [])
+    this.rebuildColliderGrid()
+    this.surfaceCache.clear()
     if (data.meta?.core_bounds_xz) this.bounds = data.meta.core_bounds_xz
   }
 
@@ -172,11 +197,13 @@ export class VictoriaWorld {
   addWalkMesh(mesh: THREE.Object3D): void {
     if (!this.extraWalkMeshes.includes(mesh)) this.extraWalkMeshes.push(mesh)
     if (!this.walkMeshes.includes(mesh)) this.walkMeshes.push(mesh)
+    this.surfaceCache.clear()
   }
 
   setGlbRoot(root: THREE.Object3D): void {
     this.walkMeshes = [...this.extraWalkMeshes]
     this.waterMeshes = []
+    this.surfaceCache.clear()
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return
       const name = (obj as unknown as { name?: string }).name?.toLowerCase() ?? ""
@@ -204,24 +231,39 @@ export class VictoriaWorld {
     if (foodCourtBlocked(x, z, radius)) return true
     if (this.propColliders?.blocked(x, z, radius)) return true
     const rSq = radius * radius
-    for (const b of this.colliders) {
-      if (x < b.minX - radius || x > b.maxX + radius || z < b.minZ - radius || z > b.maxZ + radius) continue
-      if (this.colliderCarve && this.colliderCarve.osmIds.includes(b.osmId)) {
-        let carved = false
-        for (const poly of Object.values(this.colliderCarve.polygons)) {
-          if (pointInRing(x, z, poly)) {
-            carved = true
-            break
+    const x0 = Math.floor((x - radius) / 24)
+    const x1 = Math.floor((x + radius) / 24)
+    const z0 = Math.floor((z - radius) / 24)
+    const z1 = Math.floor((z + radius) / 24)
+    const seen = x0 === x1 && z0 === z1 ? null : new Set<BuildingCollider>()
+    for (let gx = x0; gx <= x1; gx++) {
+      for (let gz = z0; gz <= z1; gz++) {
+        const list = this.colliderGrid.get((gx + 2048) * 4096 + (gz + 2048))
+        if (!list) continue
+        for (const b of list) {
+          if (seen) {
+            if (seen.has(b)) continue
+            seen.add(b)
+          }
+          if (x < b.minX - radius || x > b.maxX + radius || z < b.minZ - radius || z > b.maxZ + radius) continue
+          if (this.colliderCarve && this.colliderCarve.osmIds.includes(b.osmId)) {
+            let carved = false
+            for (const poly of Object.values(this.colliderCarve.polygons)) {
+              if (pointInRing(x, z, poly)) {
+                carved = true
+                break
+              }
+            }
+            if (carved) continue
+          }
+          const ring = b.ring
+          if (pointInRing(x, z, ring)) return true
+          for (let i = 0; i < ring.length; i++) {
+            const [ax, az] = ring[i]
+            const [bx, bz] = ring[(i + 1) % ring.length]
+            if (distSqToSegment(x, z, ax, az, bx, bz) < rSq) return true
           }
         }
-        if (carved) continue
-      }
-      const ring = b.ring
-      if (pointInRing(x, z, ring)) return true
-      for (let i = 0; i < ring.length; i++) {
-        const [ax, az] = ring[i]
-        const [bx, bz] = ring[(i + 1) % ring.length]
-        if (distSqToSegment(x, z, ax, az, bx, bz) < rSq) return true
       }
     }
     return false
@@ -243,16 +285,22 @@ export class VictoriaWorld {
       return { walkable: false, y: 0 }
     }
     if (!this.walkMeshes.length && !this.waterMeshes.length) return { walkable: true, y: 0 }
+    const cacheKey = (Math.round(x * 2) + 32768) * 65536 + (Math.round(z * 2) + 32768)
+    const cached = this.surfaceCache.get(cacheKey)
+    if (cached) return cached
     this.rayOrigin.set(x, 5, z)
     ;(this.raycaster as unknown as { set(o: THREE.Vector3, d: THREE.Vector3): void }).set(this.rayOrigin, this.rayDir)
     const waterHits = this.waterMeshes.length ? this.raycaster.intersectObjects(this.waterMeshes, false) : []
     const walkHits = this.walkMeshes.length ? this.raycaster.intersectObjects(this.walkMeshes, false) : []
     const waterDist = waterHits.length ? waterHits[0].distance : Infinity
     const walkDist = walkHits.length ? walkHits[0].distance : Infinity
-    if (waterDist < walkDist) return { walkable: false, y: -0.9 }
-    if (!walkHits.length) return { walkable: false, y: 0 }
-    const hitY = 5 - walkDist
-    return { walkable: true, y: hitY }
+    let res: { walkable: boolean; y: number }
+    if (waterDist < walkDist) res = { walkable: false, y: -0.9 }
+    else if (!walkHits.length) res = { walkable: false, y: 0 }
+    else res = { walkable: true, y: 5 - walkDist }
+    if (this.surfaceCache.size > 16384) this.surfaceCache.clear()
+    this.surfaceCache.set(cacheKey, res)
+    return res
   }
 
   blocked(x: number, z: number, radius = 0.3, feetY = 0): boolean {

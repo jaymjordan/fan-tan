@@ -86,12 +86,7 @@ import { cameraAxes, computeHeelTarget, CONTROL_FEELS, easeVelocity, initialCame
 import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, recordVisit, type HuntVisit } from "./hunt"
 import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
 import { MultiplayerManager } from "./multiplayer"
-import { openBusRaceOverlay } from "../minigames/busRace"
-import { openButterStackerOverlay } from "../minigames/butterStacker"
-import { openHeritageLiftOverlay } from "../minigames/heritageLift"
-import { openPinballArcadeOverlay } from "../minigames/pinball"
-import { openTriviaShowOverlay } from "../minigames/youDontKnowVictoria"
-import { launchFanTanMystery } from "../minigames/fanTanMystery"
+
 import { loadSave, writeSave } from "./save"
 import { mount, type View, type WalkHud } from "./ui"
 
@@ -461,7 +456,10 @@ export function boot(root: HTMLElement): void {
 
   const canvas = root.querySelector("canvas")!
   const stageEl = root.querySelector<HTMLElement>(".stage")!
-  function launchBusRace(): void {
+  let minigameLaunchSeq = 0
+
+  function prepMinigameLaunch(): number {
+    const seq = ++minigameLaunchSeq
     if (closeMinigame) {
       closeMinigame()
       closeMinigame = null
@@ -471,176 +469,159 @@ export function boot(root: HTMLElement): void {
     bubble = null
     freezeInput()
     sync()
-    closeMinigame = openBusRaceOverlay(
-      stageEl,
-      (res) => {
-        if (save) {
-          save.mood = Math.min(100, save.mood + (res.won ? 8 : 4))
-          if (res.won) save.money += 5
-          persist()
+    return seq
+  }
+
+  function launchBusRace(): void {
+    const seq = prepMinigameLaunch()
+    void import("../minigames/busRace").then(({ openBusRaceOverlay }) => {
+      if (seq !== minigameLaunchSeq) return
+      closeMinigame = openBusRaceOverlay(
+        stageEl,
+        (res) => {
+          if (save) {
+            save.mood = Math.min(100, save.mood + (res.won ? 8 : 4))
+            if (res.won) save.money += 5
+            persist()
+            sync()
+          }
+          playChime("quest")
+          pushToast(res.won ? "Beat Denise up Douglas! +$5, +Mood" : `Finished Douglas Run in ${res.timeSec.toFixed(1)}s (+Mood)`)
+        },
+        () => {
+          closeMinigame = null
+          canvas.focus()
           sync()
-        }
-        playChime("quest")
-        pushToast(res.won ? "Beat Denise up Douglas! +$5, +Mood" : `Finished Douglas Run in ${res.timeSec.toFixed(1)}s (+Mood)`)
-      },
-      () => {
-        closeMinigame = null
-        canvas.focus()
-        sync()
-      },
-      multiplayer.getSession(),
-    )
+        },
+        multiplayer.getSession(),
+      )
+    })
   }
 
   function launchPinball(): void {
-    if (closeMinigame) {
-      closeMinigame()
-      closeMinigame = null
-    }
-    pauseOpen = false
-    coopOpen = false
-    bubble = null
-    freezeInput()
-    sync()
-    closeMinigame = openPinballArcadeOverlay(
-      stageEl,
-      (_tableId, score) => {
-        if (save) {
-          save.mood = Math.min(100, save.mood + 5)
-          persist()
+    const seq = prepMinigameLaunch()
+    void import("../minigames/pinball").then(({ openPinballArcadeOverlay }) => {
+      if (seq !== minigameLaunchSeq) return
+      closeMinigame = openPinballArcadeOverlay(
+        stageEl,
+        (_tableId, score) => {
+          if (save) {
+            save.mood = Math.min(100, save.mood + 5)
+            persist()
+            sync()
+          }
+          playChime("clue")
+          pushToast(`Pinball score: ${score.toLocaleString()} (+Mood)`)
+        },
+        () => {
+          closeMinigame = null
+          canvas.focus()
           sync()
-        }
-        playChime("clue")
-        pushToast(`Pinball score: ${score.toLocaleString()} (+Mood)`)
-      },
-      () => {
-        closeMinigame = null
-        canvas.focus()
-        sync()
-      },
-    )
+        },
+      )
+    })
   }
 
   function launchHeritageLift(): void {
-    if (closeMinigame) {
-      closeMinigame()
-      closeMinigame = null
-    }
-    pauseOpen = false
-    coopOpen = false
-    bubble = null
-    freezeInput()
-    sync()
-    closeMinigame = openHeritageLiftOverlay(
-      stageEl,
-      (res) => {
-        if (save) {
-          save.mood = Math.min(100, save.mood + (res.survivedAll ? 7 : 3))
-          persist()
+    const seq = prepMinigameLaunch()
+    void import("../minigames/heritageLift").then(({ openHeritageLiftOverlay }) => {
+      if (seq !== minigameLaunchSeq) return
+      closeMinigame = openHeritageLiftOverlay(
+        stageEl,
+        (res) => {
+          if (save) {
+            save.mood = Math.min(100, save.mood + (res.survivedAll ? 7 : 3))
+            persist()
+            sync()
+          }
+          playChime(res.survivedAll ? "quest" : "clue")
+          pushToast(
+            res.survivedAll
+              ? `Survived all 5 floors! Lift Stamp earned (${res.score} pts)`
+              : `Reached floor ${res.floorsCleared + 1}/5 (${res.score} pts)`,
+          )
+        },
+        () => {
+          closeMinigame = null
+          canvas.focus()
           sync()
-        }
-        playChime(res.survivedAll ? "quest" : "clue")
-        pushToast(
-          res.survivedAll
-            ? `Survived all 5 floors! Lift Stamp earned (${res.score} pts)`
-            : `Reached floor ${res.floorsCleared + 1}/5 (${res.score} pts)`,
-        )
-      },
-      () => {
-        closeMinigame = null
-        canvas.focus()
-        sync()
-      },
-      multiplayer.getSession(),
-    )
+        },
+        multiplayer.getSession(),
+      )
+    })
   }
 
   function launchButterStacker(): void {
-    if (closeMinigame) {
-      closeMinigame()
-      closeMinigame = null
-    }
-    pauseOpen = false
-    coopOpen = false
-    bubble = null
-    freezeInput()
-    sync()
-    closeMinigame = openButterStackerOverlay(
-      stageEl,
-      (res) => {
-        if (save) {
-          save.mood = Math.min(100, save.mood + (res.pieces >= 5 ? 6 : 3))
-          persist()
+    const seq = prepMinigameLaunch()
+    void import("../minigames/butterStacker").then(({ openButterStackerOverlay }) => {
+      if (seq !== minigameLaunchSeq) return
+      closeMinigame = openButterStackerOverlay(
+        stageEl,
+        (res) => {
+          if (save) {
+            save.mood = Math.min(100, save.mood + (res.pieces >= 5 ? 6 : 3))
+            persist()
+            sync()
+          }
+          playChime(res.pieces >= 8 ? "quest" : "clue")
+          pushToast(`Stacked ${res.pieces} pieces (${res.heightM.toFixed(2)} m)`)
+        },
+        () => {
+          closeMinigame = null
+          canvas.focus()
           sync()
-        }
-        playChime(res.pieces >= 8 ? "quest" : "clue")
-        pushToast(`Stacked ${res.pieces} pieces (${res.heightM.toFixed(2)} m)`)
-      },
-      () => {
-        closeMinigame = null
-        canvas.focus()
-        sync()
-      },
-      multiplayer.getSession(),
-    )
+        },
+        multiplayer.getSession(),
+      )
+    })
   }
 
   function launchTriviaShow(): void {
-    if (closeMinigame) {
-      closeMinigame()
-      closeMinigame = null
-    }
-    pauseOpen = false
-    coopOpen = false
-    bubble = null
-    freezeInput()
-    sync()
-    closeMinigame = openTriviaShowOverlay(
-      stageEl,
-      (res) => {
-        if (save) {
-          save.mood = Math.min(100, save.mood + (res.score >= 3000 ? 8 : 4))
-          persist()
+    const seq = prepMinigameLaunch()
+    void import("../minigames/youDontKnowVictoria").then(({ openTriviaShowOverlay }) => {
+      if (seq !== minigameLaunchSeq) return
+      closeMinigame = openTriviaShowOverlay(
+        stageEl,
+        (res) => {
+          if (save) {
+            save.mood = Math.min(100, save.mood + (res.score >= 3000 ? 8 : 4))
+            persist()
+            sync()
+          }
+          playChime(res.score >= 3000 ? "quest" : "clue")
+          pushToast(`${res.title}! Score: ${res.score}`)
+        },
+        () => {
+          closeMinigame = null
+          canvas.focus()
           sync()
-        }
-        playChime(res.score >= 3000 ? "quest" : "clue")
-        pushToast(`${res.title}! Score: ${res.score}`)
-      },
-      () => {
-        closeMinigame = null
-        canvas.focus()
-        sync()
-      },
-      multiplayer.getSession(),
-    )
+        },
+        multiplayer.getSession(),
+      )
+    })
   }
 
   function launchMystery(): void {
-    if (closeMinigame) {
-      closeMinigame()
-      closeMinigame = null
-    }
-    pauseOpen = false
-    coopOpen = false
-    bubble = null
-    freezeInput()
-    sync()
-    closeMinigame = launchFanTanMystery({
-      coopSession: multiplayer.getSession(),
-      onFinish: (res) => {
-        if (save) {
-          save.mood = Math.min(100, save.mood + (res.playerWon ? 8 : 3))
-          persist()
+    const seq = prepMinigameLaunch()
+    void import("../minigames/fanTanMystery").then(({ launchFanTanMystery }) => {
+      if (seq !== minigameLaunchSeq) return
+      closeMinigame = launchFanTanMystery({
+        coopSession: multiplayer.getSession(),
+        onFinish: (res) => {
+          if (save) {
+            save.mood = Math.min(100, save.mood + (res.playerWon ? 8 : 3))
+            persist()
+            sync()
+          }
+          playChime(res.playerWon ? "quest" : "clue")
+          pushToast(res.playerWon ? `Mystery solved! Streak: ${res.streak}` : "Caught in the alley! Try again.")
+        },
+        onClose: () => {
+          closeMinigame = null
+          canvas.focus()
           sync()
-        }
-        playChime(res.playerWon ? "quest" : "clue")
-        pushToast(res.playerWon ? `Mystery solved! Streak: ${res.streak}` : "Caught in the alley! Try again.")
-      },
-      onClose: () => {
-        closeMinigame = null
-        canvas.focus()
-        sync()
-      },
+        },
+      })
     })
   }
   const fpsOverlay = document.createElement("div")
@@ -3482,6 +3463,7 @@ export function boot(root: HTMLElement): void {
   let shadowX = Number.NaN
   let shadowZ = Number.NaN
   let shadowRefreshes = 0
+  let lastAppliedWetness = -1
   function frame(now: number): void {
     const frameSeconds = (now - last) / 1000
     const dt = Math.min(0.05, frameSeconds)
@@ -3853,16 +3835,23 @@ export function boot(root: HTMLElement): void {
       }
       for (const light of lanterns) light.intensity = light.visible ? 6.5 * warmGlow : 0
       for (const spot of awningSpots) spot.intensity = spot.visible ? 10.5 * warmGlow : 0
-      rimLight.position.set(px - 2.2, 4.4, pz + 3.2)
-      rimLight.target.position.set(px, 1.2, pz)
-      rimLight.target.updateMatrixWorld()
-      rimLight.intensity = 0.62 * nightW + 0.25 * duskW
+      if (nightW > 0.01 || duskW > 0.01) {
+        rimLight.position.set(px - 2.2, 4.4, pz + 3.2)
+        rimLight.target.position.set(px, 1.2, pz)
+        rimLight.target.updateMatrixWorld()
+        rimLight.intensity = 0.62 * nightW + 0.25 * duskW
+      } else if (rimLight.intensity !== 0) {
+        rimLight.intensity = 0
+      }
       rainBlend = smoothMotion(rainBlend, watchingRain || pluginRainBoost ? 1 : rainOn ? 1 : 0, dt, watchingRain || pluginRainBoost ? 0.6 : 1.1)
       globalWetness = Math.max(0, Math.min(1, globalWetness + ((rainOn || watchingRain) ? 0.14 : -0.04) * dt))
       const effectiveWetness = quality === "low" ? 0 : globalWetness
-      for (const entry of worldAssets.wetGroundEntries) {
-        entry.uniform.value = effectiveWetness
-        entry.mat.envMapIntensity = lerp(0.7, 1.85, effectiveWetness)
+      if (effectiveWetness !== lastAppliedWetness) {
+        lastAppliedWetness = effectiveWetness
+        for (const entry of worldAssets.wetGroundEntries) {
+          entry.uniform.value = effectiveWetness
+          entry.mat.envMapIntensity = lerp(0.7, 1.85, effectiveWetness)
+        }
       }
       wetStreaks.update(px, pz, camera.position.x, camera.position.z, effectiveWetness, Math.max(nightW, duskW * 0.85), lampGlows, quality !== "low")
       const indoors = isInsideFoodCourt(px, pz) || !!worldAssets.victoriaWorld.getActiveRoom()
