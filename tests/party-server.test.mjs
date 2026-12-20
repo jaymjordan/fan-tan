@@ -148,3 +148,22 @@ test("syncs Heritage Lift 5-floor seed, survivor positions, and alive tally", as
   assert.equal(liftRes.players.length, 2)
   assert.equal(liftRes.players.some((p) => p.name === "Rider2" && p.lift.floor === 2 && p.lift.score === 450), true)
 })
+
+test("syncs Butter Stacker 60-second stack-off heights and collapse state", async () => {
+  const created = await post("create", { name: "Chef1" })
+  const roomCode = created.value.state.code
+  const p1 = { code: roomCode, token: created.value.token }
+  const joined = await post("join", { code: roomCode, name: "Chef2" })
+  const p2 = { code: roomCode, token: joined.value.token }
+
+  const started = await post("butter", { ...p1, action: "start" })
+  assert.equal(started.status, 200)
+  assert.equal(typeof started.value.endAt, "number")
+
+  const upd = await post("butter", { ...p2, heightM: 3.4, pieces: 11, collapsed: false })
+  assert.equal(upd.status, 200)
+
+  const butterRes = await (await fetch(`${base}/api/party/butter?code=${roomCode}&token=${p1.token}`)).json()
+  assert.equal(butterRes.players.length, 2)
+  assert.equal(butterRes.players.some((p) => p.name === "Chef2" && p.butter.heightM === 3.4 && p.butter.pieces === 11), true)
+})

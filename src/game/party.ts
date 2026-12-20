@@ -189,12 +189,41 @@ export async function fetchPartyLift(session: PartySession): Promise<LiftPayload
   )) as LiftPayload
 }
 
+export type ButterPlayerState = {
+  heightM: number
+  pieces: number
+  collapsed: boolean
+}
+
+export type ButterPayload = {
+  code: string
+  selfId: string
+  startAt: number
+  endAt: number
+  players: Array<{ id: string; name: string; butter: ButterPlayerState; butterAt: number }>
+}
+
+export async function startPartyButter(session: PartySession): Promise<{ startAt: number; endAt: number }> {
+  return (await request("butter", { ...session, action: "start" })) as { startAt: number; endAt: number }
+}
+
+export async function sendPartyButter(session: PartySession, butter: ButterPlayerState): Promise<void> {
+  await request("butter", { ...session, ...butter })
+}
+
+export async function fetchPartyButter(session: PartySession): Promise<ButterPayload> {
+  return (await request(
+    `butter?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`,
+  )) as ButterPayload
+}
+
 export function openPartyStream(
   session: PartySession,
   onPoses: (payload: PartyPosesPayload) => void,
   onError?: () => void,
   onRace?: (payload: RacePayload) => void,
   onLift?: (payload: LiftPayload) => void,
+  onButter?: (payload: ButterPayload) => void,
 ): () => void {
   if (typeof EventSource === "undefined") return () => {}
   const url = `/api/party/stream?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`
@@ -221,6 +250,15 @@ export function openPartyStream(
     try {
       const data = JSON.parse((ev as MessageEvent<string>).data) as LiftPayload
       if (data && Array.isArray(data.players)) onLift(data)
+    } catch {
+      /* ignore malformed frame */
+    }
+  })
+  es.addEventListener("butter", (ev) => {
+    if (!onButter) return
+    try {
+      const data = JSON.parse((ev as MessageEvent<string>).data) as ButterPayload
+      if (data && Array.isArray(data.players)) onButter(data)
     } catch {
       /* ignore malformed frame */
     }

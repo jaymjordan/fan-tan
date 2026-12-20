@@ -147,6 +147,38 @@ function sanitizeLift(input) {
   }
 }
 
+function butterPayload(room, selfId) {
+  const cutoff = Date.now() - POSE_TTL_MS
+  return {
+    code: room.code,
+    selfId,
+    startAt: room.butterStartAt ?? 0,
+    endAt: room.butterEndAt ?? 0,
+    players: room.members
+      .filter((m) => m.butter && m.butterAt >= cutoff)
+      .map(({ id, name, butter, butterAt }) => ({ id, name, butter, butterAt })),
+  }
+}
+
+function broadcastButter(room) {
+  if (!room.streams?.size) return
+  for (const client of room.streams) {
+    if (client.res.writableEnded) {
+      room.streams.delete(client)
+      continue
+    }
+    client.res.write(`event: butter\ndata: ${JSON.stringify(butterPayload(room, client.memberId))}\n\n`)
+  }
+}
+
+function sanitizeButter(input) {
+  return {
+    heightM: clampNum(input?.heightM, 0, 100, 0),
+    pieces: Math.round(clampNum(input?.pieces, 0, 500, 0)),
+    collapsed: input?.collapsed === true,
+  }
+}
+
 function clampNum(v, lo, hi, fallback = 0) {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback
 }
@@ -193,6 +225,10 @@ export function createPartyServer() {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         return found ? send(res, 200, liftPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
       }
+      if (req.method === "GET" && url.pathname === "/api/party/butter") {
+        const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
+        return found ? send(res, 200, butterPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
+      }
       if (req.method === "GET" && url.pathname === "/api/party/stream") {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         if (!found) return send(res, 404, { error: "Room or player not found." })
@@ -207,6 +243,7 @@ export function createPartyServer() {
         res.write(`event: poses\ndata: ${JSON.stringify(posesPayload(found.room, found.member.id))}\n\n`)
         res.write(`event: race\ndata: ${JSON.stringify(racePayload(found.room, found.member.id))}\n\n`)
         res.write(`event: lift\ndata: ${JSON.stringify(liftPayload(found.room, found.member.id))}\n\n`)
+        res.write(`event: butter\ndata: ${JSON.stringify(butterPayload(found.room, found.member.id))}\n\n`)
         const keepalive = setInterval(() => {
           if (!res.writableEnded) res.write(": keepalive\n\n")
         }, 15000)
@@ -289,6 +326,23 @@ export function createPartyServer() {
           found.member.lift = sanitizeLift(input)
           found.member.liftAt = Date.now()
           broadcastLift(found.room)
+          return send(res, 200, { ok: true })
+        }
+        if (url.pathname === "/api/party/butter") {
+          if (input.action === "start") {
+            const now = Date.now()
+            found.room.butterStartAt = now + 2000
+            found.room.butterEndAt = now + 62000
+            for (const m of found.room.members) {
+              m.butter = { heightM: 0, pieces: 0, collapsed: false }
+              m.butterAt = now
+            }
+            broadcastButter(found.room)
+            return send(res, 200, { ok: true, startAt: found.room.butterStartAt, endAt: found.room.butterEndAt })
+          }
+          found.member.butter = sanitizeButter(input)
+          found.member.butterAt = Date.now()
+          broadcastButter(found.room)
           return send(res, 200, { ok: true })
         }
         if (url.pathname === "/api/party/visit") {

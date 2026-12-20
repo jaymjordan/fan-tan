@@ -87,6 +87,7 @@ import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, record
 import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
 import { MultiplayerManager } from "./multiplayer"
 import { openBusRaceOverlay } from "../minigames/busRace"
+import { openButterStackerOverlay } from "../minigames/butterStacker"
 import { openHeritageLiftOverlay } from "../minigames/heritageLift"
 import { openPinballArcadeOverlay } from "../minigames/pinball"
 import { loadSave, writeSave } from "./save"
@@ -551,6 +552,36 @@ export function boot(root: HTMLElement): void {
       multiplayer.getSession(),
     )
   }
+
+  function launchButterStacker(): void {
+    if (closeMinigame) {
+      closeMinigame()
+      closeMinigame = null
+    }
+    pauseOpen = false
+    coopOpen = false
+    bubble = null
+    freezeInput()
+    sync()
+    closeMinigame = openButterStackerOverlay(
+      stageEl,
+      (res) => {
+        if (save) {
+          save.mood = Math.min(100, save.mood + (res.pieces >= 5 ? 6 : 3))
+          persist()
+          sync()
+        }
+        playChime(res.pieces >= 8 ? "quest" : "clue")
+        pushToast(`Stacked ${res.pieces} pieces (${res.heightM.toFixed(2)} m)`)
+      },
+      () => {
+        closeMinigame = null
+        canvas.focus()
+        sync()
+      },
+      multiplayer.getSession(),
+    )
+  }
   const fpsOverlay = document.createElement("div")
   fpsOverlay.hidden = true
   fpsOverlay.style.cssText =
@@ -604,6 +635,22 @@ export function boot(root: HTMLElement): void {
     lantern.position.set(0, 2.95, 0.18)
     liftDoor.add(back, leftPost, rightPost, lintel, lantern)
     scenery.group.add(liftDoor)
+
+    // Diner counter & yellow awning marker for Butter Stacker on south Market Square
+    const dinerStall = new THREE.Group()
+    dinerStall.position.set(-112.0, 0, 155.6)
+    const counterMat = new THREE.MeshStandardMaterial({ color: "#b8352a", roughness: 0.7 })
+    const topMat = new THREE.MeshStandardMaterial({ color: "#f7eedb", roughness: 0.4 })
+    const awningMat = new THREE.MeshStandardMaterial({ color: "#f2c144", roughness: 0.55 })
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.95, 0.75), counterMat)
+    base.position.set(0, 0.475, 0)
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.85), topMat)
+    top.position.set(0, 0.98, 0)
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 1.15), awningMat)
+    awning.position.set(0, 2.35, -0.15)
+    awning.rotation.x = 0.22
+    dinerStall.add(base, top, awning)
+    scenery.group.add(dinerStall)
   }
   const multiplayer = new MultiplayerManager(scene, pushToast, () => {
     if (screen === "play") sync()
@@ -2996,6 +3043,10 @@ export function boot(root: HTMLElement): void {
       launchHeritageLift()
       return
     }
+    if (hit.spot.id === "market_butter") {
+      launchButterStacker()
+      return
+    }
     if (hit.spot.id === "bus_driver") {
       pluginContext.choose("Denise Okada", "Want to take the 30 double-decker for an after-hours run up Douglas?", [
         { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
@@ -3973,11 +4024,12 @@ export function boot(root: HTMLElement): void {
   layout()
   loader.classList.remove("show")
   const minigameParam = previewParams?.get("minigame")
-  if (minigameParam === "lift" || minigameParam === "pinball" || minigameParam === "bus") {
+  if (minigameParam === "lift" || minigameParam === "pinball" || minigameParam === "bus" || minigameParam === "butter") {
     if (!save) save = newGame("You", "Biscuit")
     screen = "play"
     sync()
     if (minigameParam === "lift") launchHeritageLift()
+    else if (minigameParam === "butter") launchButterStacker()
     else if (minigameParam === "pinball") launchPinball()
     else launchBusRace()
   }
