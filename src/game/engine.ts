@@ -90,6 +90,7 @@ import { openBusRaceOverlay } from "../minigames/busRace"
 import { openButterStackerOverlay } from "../minigames/butterStacker"
 import { openHeritageLiftOverlay } from "../minigames/heritageLift"
 import { openPinballArcadeOverlay } from "../minigames/pinball"
+import { openTriviaShowOverlay } from "../minigames/youDontKnowVictoria"
 import { loadSave, writeSave } from "./save"
 import { mount, type View, type WalkHud } from "./ui"
 
@@ -582,6 +583,36 @@ export function boot(root: HTMLElement): void {
       multiplayer.getSession(),
     )
   }
+
+  function launchTriviaShow(): void {
+    if (closeMinigame) {
+      closeMinigame()
+      closeMinigame = null
+    }
+    pauseOpen = false
+    coopOpen = false
+    bubble = null
+    freezeInput()
+    sync()
+    closeMinigame = openTriviaShowOverlay(
+      stageEl,
+      (res) => {
+        if (save) {
+          save.mood = Math.min(100, save.mood + (res.score >= 3000 ? 8 : 4))
+          persist()
+          sync()
+        }
+        playChime(res.score >= 3000 ? "quest" : "clue")
+        pushToast(`${res.title}! Score: ${res.score}`)
+      },
+      () => {
+        closeMinigame = null
+        canvas.focus()
+        sync()
+      },
+      multiplayer.getSession(),
+    )
+  }
   const fpsOverlay = document.createElement("div")
   fpsOverlay.hidden = true
   fpsOverlay.style.cssText =
@@ -651,6 +682,31 @@ export function boot(root: HTMLElement): void {
     awning.rotation.x = 0.22
     dinerStall.add(base, top, awning)
     scenery.group.add(dinerStall)
+
+    // Illuminated Market Square Courtyard Stage for You Don't Know Victoria
+    const stageGroup = new THREE.Group()
+    stageGroup.position.set(-130.5, 0, 142.6)
+    const deckMat = new THREE.MeshStandardMaterial({ color: "#7a5230", roughness: 0.75 })
+    const poleMat = new THREE.MeshStandardMaterial({ color: "#2b2b30", roughness: 0.5, metalness: 0.6 })
+    const bulbMat = new THREE.MeshBasicMaterial({ color: "#ffe08a" })
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 3.8), deckMat)
+    deck.position.set(0, 0.14, 0)
+    const micStand = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.45, 8), poleMat)
+    micStand.position.set(0.65, 1.0, 0)
+    const micHead = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), poleMat)
+    micHead.position.set(0.65, 1.74, 0)
+    stageGroup.add(deck, micStand, micHead)
+    for (const sz of [-1.7, 1.7]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.7, 8), poleMat)
+      post.position.set(-1.3, 1.35, sz)
+      stageGroup.add(post)
+    }
+    for (let i = -2; i <= 2; i++) {
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), bulbMat)
+      bulb.position.set(-1.3, 2.65 - Math.abs(i) * 0.04, i * 0.75)
+      stageGroup.add(bulb)
+    }
+    scenery.group.add(stageGroup)
   }
   const multiplayer = new MultiplayerManager(scene, pushToast, () => {
     if (screen === "play") sync()
@@ -3047,6 +3103,10 @@ export function boot(root: HTMLElement): void {
       launchButterStacker()
       return
     }
+    if (hit.spot.id === "market_trivia") {
+      launchTriviaShow()
+      return
+    }
     if (hit.spot.id === "bus_driver") {
       pluginContext.choose("Denise Okada", "Want to take the 30 double-decker for an after-hours run up Douglas?", [
         { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
@@ -4024,12 +4084,19 @@ export function boot(root: HTMLElement): void {
   layout()
   loader.classList.remove("show")
   const minigameParam = previewParams?.get("minigame")
-  if (minigameParam === "lift" || minigameParam === "pinball" || minigameParam === "bus" || minigameParam === "butter") {
+  if (
+    minigameParam === "lift" ||
+    minigameParam === "pinball" ||
+    minigameParam === "bus" ||
+    minigameParam === "butter" ||
+    minigameParam === "trivia"
+  ) {
     if (!save) save = newGame("You", "Biscuit")
     screen = "play"
     sync()
     if (minigameParam === "lift") launchHeritageLift()
     else if (minigameParam === "butter") launchButterStacker()
+    else if (minigameParam === "trivia") launchTriviaShow()
     else if (minigameParam === "pinball") launchPinball()
     else launchBusRace()
   }

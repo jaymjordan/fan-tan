@@ -317,6 +317,7 @@ export const SPOTS: Spot[] = [
   { id: "fisgard_pinball", x: -96, z: -10.5, radius: 2.0, label: "516 Fisgard Arcade" },
   { id: "market_lift", x: -111.58, z: 130.2, radius: 2.2, label: "The Heritage Lift" },
   { id: "market_butter", x: -112.0, z: 154.5, radius: 2.2, label: "Butter Stacker" },
+  { id: "market_trivia", x: -128.5, z: 142.6, radius: 2.4, label: "You Don't Know Victoria" },
 ]
 
 export const ZONES: Zone[] = [

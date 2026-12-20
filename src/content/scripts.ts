@@ -894,6 +894,7 @@ export const SCRIPTS: Record<string, Action[]> = {
   fisgard_pinball: [say("516 Fisgard Street. Warm neon hums from the pinball machines inside.")],
   market_lift: [say("A brass-gated heritage freight lift tucked into the Market Square brick.")],
   market_butter: [say("A sunny Market Square diner window with hotcakes sizzling on the griddle.")],
+  market_trivia: [say("String lights glow above the Market Square courtyard stage. A brass microphone waits centre stage.")],
 
   bus_window: [
     onDest({

@@ -167,3 +167,22 @@ test("syncs Butter Stacker 60-second stack-off heights and collapse state", asyn
   assert.equal(butterRes.players.length, 2)
   assert.equal(butterRes.players.some((p) => p.name === "Chef2" && p.butter.heightM === 3.4 && p.butter.pieces === 11), true)
 })
+
+test("syncs You Don't Know Victoria trivia seed, lies, screw token, and scores", async () => {
+  const created = await post("create", { name: "Host1" })
+  const roomCode = created.value.state.code
+  const p1 = { code: roomCode, token: created.value.token }
+  const joined = await post("join", { code: roomCode, name: "Guest2" })
+  const p2 = { code: roomCode, token: joined.value.token }
+
+  const started = await post("trivia", { ...p1, action: "start" })
+  assert.equal(started.status, 200)
+  assert.equal(typeof started.value.seed, "number")
+
+  assert.equal((await post("trivia", { ...p2, action: "lie", text: "A pickled herring" })).status, 200)
+  assert.equal((await post("trivia", { ...p1, action: "score", score: 1450, round: 4, title: "Certified Local" })).status, 200)
+
+  const trRes = await (await fetch(`${base}/api/party/trivia?code=${roomCode}&token=${p1.token}`)).json()
+  assert.equal(trRes.lies.some((l) => l.name === "Guest2" && l.text === "A pickled herring"), true)
+  assert.equal(trRes.players.some((p) => p.name === "Host1" && p.trivia.score === 1450), true)
+})

@@ -179,6 +179,35 @@ function sanitizeButter(input) {
   }
 }
 
+function triviaPayload(room, selfId) {
+  const cutoff = Date.now() - POSE_TTL_MS * 15
+  const tr = room.trivia ?? { seed: 1, startAt: 0, lies: {}, screwTargetId: null, screwerId: null, screwAt: 0 }
+  return {
+    code: room.code,
+    selfId,
+    seed: tr.seed,
+    startAt: tr.startAt,
+    lies: Object.values(tr.lies ?? {}),
+    screwTargetId: tr.screwTargetId ?? null,
+    screwerId: tr.screwerId ?? null,
+    screwAt: tr.screwAt ?? 0,
+    players: room.members
+      .filter((m) => m.trivia && m.triviaAt >= cutoff)
+      .map(({ id, name, trivia, triviaAt }) => ({ id, name, trivia, triviaAt })),
+  }
+}
+
+function broadcastTrivia(room) {
+  if (!room.streams?.size) return
+  for (const client of room.streams) {
+    if (client.res.writableEnded) {
+      room.streams.delete(client)
+      continue
+    }
+    client.res.write(`event: trivia\ndata: ${JSON.stringify(triviaPayload(room, client.memberId))}\n\n`)
+  }
+}
+
 function clampNum(v, lo, hi, fallback = 0) {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback
 }
@@ -229,6 +258,10 @@ export function createPartyServer() {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         return found ? send(res, 200, butterPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
       }
+      if (req.method === "GET" && url.pathname === "/api/party/trivia") {
+        const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
+        return found ? send(res, 200, triviaPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
+      }
       if (req.method === "GET" && url.pathname === "/api/party/stream") {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         if (!found) return send(res, 404, { error: "Room or player not found." })
@@ -244,6 +277,7 @@ export function createPartyServer() {
         res.write(`event: race\ndata: ${JSON.stringify(racePayload(found.room, found.member.id))}\n\n`)
         res.write(`event: lift\ndata: ${JSON.stringify(liftPayload(found.room, found.member.id))}\n\n`)
         res.write(`event: butter\ndata: ${JSON.stringify(butterPayload(found.room, found.member.id))}\n\n`)
+        res.write(`event: trivia\ndata: ${JSON.stringify(triviaPayload(found.room, found.member.id))}\n\n`)
         const keepalive = setInterval(() => {
           if (!res.writableEnded) res.write(": keepalive\n\n")
         }, 15000)
@@ -343,6 +377,45 @@ export function createPartyServer() {
           found.member.butter = sanitizeButter(input)
           found.member.butterAt = Date.now()
           broadcastButter(found.room)
+          return send(res, 200, { ok: true })
+        }
+        if (url.pathname === "/api/party/trivia") {
+          const now = Date.now()
+          if (input.action === "start") {
+            const seed = randomBytes(4).readUInt32BE(0)
+            found.room.trivia = { seed, startAt: now + 1800, lies: {}, screwTargetId: null, screwerId: null, screwAt: 0 }
+            for (const m of found.room.members) {
+              m.trivia = { score: 0, round: 1, title: "Contestant" }
+              m.triviaAt = now
+            }
+            broadcastTrivia(found.room)
+            return send(res, 200, { ok: true, seed, startAt: found.room.trivia.startAt })
+          }
+          if (!found.room.trivia) {
+            found.room.trivia = { seed: 1, startAt: now, lies: {}, screwTargetId: null, screwerId: null, screwAt: 0 }
+          }
+          if (input.action === "lie" && typeof input.text === "string") {
+            const clean = input.text.trim().replace(/\s+/g, " ").slice(0, 48)
+            if (clean) {
+              found.room.trivia.lies[found.member.id] = { id: found.member.id, name: found.member.name, text: clean }
+            }
+            broadcastTrivia(found.room)
+            return send(res, 200, { ok: true })
+          }
+          if (input.action === "screw" && typeof input.targetId === "string") {
+            found.room.trivia.screwTargetId = input.targetId.slice(0, 64)
+            found.room.trivia.screwerId = found.member.id
+            found.room.trivia.screwAt = now
+            broadcastTrivia(found.room)
+            return send(res, 200, { ok: true })
+          }
+          found.member.trivia = {
+            score: Math.round(clampNum(input?.score, -50000, 200000, 0)),
+            round: Math.round(clampNum(input?.round, 1, 6, 1)),
+            title: typeof input?.title === "string" ? input.title.slice(0, 32) : "Contestant",
+          }
+          found.member.triviaAt = now
+          broadcastTrivia(found.room)
           return send(res, 200, { ok: true })
         }
         if (url.pathname === "/api/party/visit") {

@@ -217,6 +217,46 @@ export async function fetchPartyButter(session: PartySession): Promise<ButterPay
   )) as ButterPayload
 }
 
+export type TriviaPlayerState = {
+  score: number
+  round: number
+  title: string
+}
+
+export type TriviaPayload = {
+  code: string
+  selfId: string
+  seed: number
+  startAt: number
+  lies: Array<{ id: string; name: string; text: string }>
+  screwTargetId: string | null
+  screwerId: string | null
+  screwAt: number
+  players: Array<{ id: string; name: string; trivia: TriviaPlayerState; triviaAt: number }>
+}
+
+export async function startPartyTrivia(session: PartySession): Promise<{ seed: number; startAt: number }> {
+  return (await request("trivia", { ...session, action: "start" })) as { seed: number; startAt: number }
+}
+
+export async function sendPartyTriviaScore(session: PartySession, state: TriviaPlayerState): Promise<void> {
+  await request("trivia", { ...session, ...state })
+}
+
+export async function sendPartyTriviaLie(session: PartySession, text: string): Promise<void> {
+  await request("trivia", { ...session, action: "lie", text })
+}
+
+export async function sendPartyTriviaScrew(session: PartySession, targetId: string): Promise<void> {
+  await request("trivia", { ...session, action: "screw", targetId })
+}
+
+export async function fetchPartyTrivia(session: PartySession): Promise<TriviaPayload> {
+  return (await request(
+    `trivia?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`,
+  )) as TriviaPayload
+}
+
 export function openPartyStream(
   session: PartySession,
   onPoses: (payload: PartyPosesPayload) => void,
@@ -224,6 +264,7 @@ export function openPartyStream(
   onRace?: (payload: RacePayload) => void,
   onLift?: (payload: LiftPayload) => void,
   onButter?: (payload: ButterPayload) => void,
+  onTrivia?: (payload: TriviaPayload) => void,
 ): () => void {
   if (typeof EventSource === "undefined") return () => {}
   const url = `/api/party/stream?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`
@@ -259,6 +300,15 @@ export function openPartyStream(
     try {
       const data = JSON.parse((ev as MessageEvent<string>).data) as ButterPayload
       if (data && Array.isArray(data.players)) onButter(data)
+    } catch {
+      /* ignore malformed frame */
+    }
+  })
+  es.addEventListener("trivia", (ev) => {
+    if (!onTrivia) return
+    try {
+      const data = JSON.parse((ev as MessageEvent<string>).data) as TriviaPayload
+      if (data && Array.isArray(data.players)) onTrivia(data)
     } catch {
       /* ignore malformed frame */
     }
