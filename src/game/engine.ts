@@ -1088,6 +1088,19 @@ export function boot(root: HTMLElement): void {
         dogYaw = 0
         return
       }
+      if (shotParam === "studio") {
+        worldAssets.getDragonAlley()?.enterStudio()
+        px = -74.05
+        py = 0
+        pz = -58.15
+        yaw = 0.87
+        cameraYaw = 0.87
+        camDist = 2.6
+        dogX = -74.55
+        dogZ = -58.45
+        dogYaw = 0.87
+        return
+      }
       if (shotParam === "herald") {
         px = 10
         py = 0
@@ -1188,6 +1201,22 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "studio") {
+      worldAssets.getDragonAlley()?.enterStudio()
+      px = -74.05
+      py = 0
+      pz = -58.15
+      yaw = 0.87
+      cameraYaw = 0.87
+      camExtra = 0
+      camDist = 2.6
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 2.6, py + 1.85, pz + Math.cos(behind) * 2.6)
+      cameraLook.set(-72.583, 1.35, -56.486)
       return
     }
     if (shotParam === "herald") {
@@ -1885,6 +1914,22 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 4.8, py + 2.35, pz + Math.cos(behind) * 4.8)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "studio") {
+      worldAssets.getDragonAlley()?.enterStudio()
+      px = -74.05
+      py = 0
+      pz = -58.15
+      yaw = 0.87
+      cameraYaw = 0.87
+      camExtra = 0
+      camDist = 2.6
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 2.6, py + 1.85, pz + Math.cos(behind) * 2.6)
+      cameraLook.set(-72.583, 1.35, -56.486)
       return
     }
     if (shotParam === "herald") {

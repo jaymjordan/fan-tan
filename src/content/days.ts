@@ -308,12 +308,12 @@ export const DAYS: DayDef[] = [
   {
     id: 8,
     title: "Scales in the alley",
-    teaser: "Dragon Alley. Ms. Okada asks if you've been humming. You do not answer.",
+    teaser: "Dragon Alley. Amy asks if you've been humming. You do not answer.",
     playable: true,
     start: { ...APARTMENT_START },
     wrap: "The scale is still in your throat, but it no longer feels stuck. Outside, the alley lamp keeps its own time. Inside, {{dog}} has claimed your slippers.",
     opening: [
-      journal("December 8", "Voice lesson. I've been humming the unfinished bridge without the words. I hope Ms. Okada asks about breath instead."),
+      journal("December 8", "Voice lesson. I've been humming the unfinished bridge without the words. I hope Amy asks about breath instead."),
       toast("Quest started — Scales in the alley"),
       say("You catch yourself humming the bridge over breakfast. {{dog}} tilts one ear, which is the closest thing to a review."),
     ],
@@ -321,7 +321,7 @@ export const DAYS: DayDef[] = [
       id: "d8", name: "Scales in the alley", kind: "main",
       detail: "Work on the breath between notes, then hear what the alley gives back.",
       objectives: [
-        { id: "lesson", text: "Visit Ms. Okada" },
+        { id: "lesson", text: "Visit Amy" },
         { id: "piano", text: "Try the phrase at the piano" },
         { id: "lamp", text: "Listen by the alley lamp" },
         { id: "home", text: "Walk home" },
@@ -699,7 +699,7 @@ export const DAYS: DayDef[] = [
       id: "d19", name: "As much as you know", kind: "main",
       detail: "Sing the pieces you have and leave an honest space for the missing part.",
       objectives: [
-        { id: "lesson", text: "Work with Ms. Okada" },
+        { id: "lesson", text: "Work with Amy" },
         { id: "piano", text: "Try the song at the piano" },
         { id: "home", text: "Walk home" },
         { id: "sleep", text: "Rest your voice" },

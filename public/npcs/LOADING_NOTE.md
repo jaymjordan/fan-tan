@@ -1,9 +1,10 @@
 # Rigged NPCs: loading note for the coding agent
 
-There are 12 supporting cast GLBs, all on the hero's skeleton: 65 Mixamo bones with the same names and order as `hero_animated.glb`. Each file has one SkinnedMesh named after the character (30,000 triangles), and the root node is `Armature`.
+There are 13 supporting cast GLBs, all on the hero's skeleton: 65 Mixamo bones with the same names and order as `hero_animated.glb`. Each file has one SkinnedMesh named after the character (30,000 triangles), and the root node is `Armature`.
 
 | NPC | File | Size | Height | Hips | Clips |
 |---|---|---|---|---|---|
+| Amy, voice teacher | `amy.glb` | 4.85 MB | 1.66 m | 0.859 m | `idle`, `walk`, `wave` |
 | Denise Okada, bus driver | `denise_okada.glb` | 8.0 MB | 1.65 m | 0.854 m | `idle` 2 s, `walk` 1.03 s, `sit_drive` 2 s |
 | Arjun Gill, food court | `arjun_gill.glb` | 8.1 MB | 1.75 m | 0.906 m | `idle`, `walk`, `idle_counter` 3 s |
 | Owen Blake, security | `owen_blake.glb` | 7.6 MB | 1.80 m | 0.932 m | `idle`, `walk`, `idle_patrol` 4 s |
@@ -76,7 +77,7 @@ Checked in Node across the hero walk on all 12 NPCs, plus Denise's idle on the o
 - **Walter `tai_chi`:** a 6 s loop of the opening form. The hands rise to shoulder height and sink while the stance lowers, and the feet stay planted.
 - **Noor `busk_play` and Leo `play_guitar`:** strumming hand over the sound hole, fretting hand out to the character's left. Noor's is bouncy with a head bob; Leo's is slow, head down.
 - **Ruth `read`:** a book held in both hands at chest height, head down. The right hand turns a page at about 55 to 80% of the loop.
-- **Sofia and Keira `wave`:** right hand raised above the head, three waves in 2 s, left arm relaxed.
+- **Amy, Sofia and Keira `wave`:** right hand raised above the head, three waves in 2 s, left arm relaxed.
 - **Jamal `idle_leash`:** right hand low and forward holding leashes, two small tugs per loop, head turned down toward the dogs.
 
 ## Props to add as separate objects

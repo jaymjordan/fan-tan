@@ -32,7 +32,7 @@ footprint, collider carve and cull (235 triangles). studio_okada_interior_v1.glb
    storey reveals, slim metal copings and grey wedge-shaped fabric awnings over select doors. Juliet balconies, fire
    escapes, iron arches, overhead lantern strings and benches are removed. Two tall, ornate black cast-iron
    lampposts with warm globes stand on the centre line of the walkway (in the two side-gap widenings, so the
-   walkway stays passable). A few small pots sit along the building bases. chin_studio (Studio Okada door) and
+   walkway stays passable). A few small pots sit along the building bases. chin_studio (Voice Studio door) and
    chin_lamp (the stutter lamp) are at their exact v1 coordinates.
 6. Courtyard-to-second-corridor jog (south nook): a large cedar slatted screen on the west side (it sits on the old
    west fence collider) and blue / green glazed ceramic planters beside a dark purple-brown wooden door on the east.
