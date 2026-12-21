@@ -627,6 +627,38 @@ export function boot(root: HTMLElement): void {
       .catch(() => handleMinigameLoadError(seq))
   }
 
+  function launchSalishCrossing(): void {
+    const seq = prepMinigameLaunch()
+    void import("../minigames/salishCrossing")
+      .then(({ openSalishCrossingOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openSalishCrossingOverlay(
+          stageEl,
+          (res) => {
+            if (save) {
+              save.mood = Math.min(100, save.mood + (res.anchorRating >= 4 ? 8 : 4))
+              persist()
+              sync()
+            }
+            playChime(res.anchorRating >= 4 ? "quest" : "clue")
+            pushToast(`Salish Crossing complete. Anchor Rating ${res.anchorRating} of 5`)
+          },
+          () => {
+            resumeFromMinigame()
+          },
+          multiplayer.getSession(),
+          {
+            mode: previewParams?.get("mode"),
+            room: previewParams?.get("room"),
+            view: previewParams?.get("view"),
+            preview: previewParams?.get("preview"),
+          },
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
+  }
+
   function launchMystery(): void {
     const seq = prepMinigameLaunch()
     void import("../minigames/fanTanMystery")
@@ -3184,6 +3216,10 @@ export function boot(root: HTMLElement): void {
       launchMystery()
       return
     }
+    if (hit.spot.id === "harbour_ferry_berth") {
+      launchSalishCrossing()
+      return
+    }
     if (hit.spot.id === "bus_driver") {
       pluginContext.choose("Denise Okada", "Want to take the 30 double-decker for an after-hours run up Douglas?", [
         { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
@@ -4186,7 +4222,8 @@ export function boot(root: HTMLElement): void {
     minigameParam === "bus" ||
     minigameParam === "butter" ||
     minigameParam === "trivia" ||
-    minigameParam === "mystery"
+    minigameParam === "mystery" ||
+    minigameParam === "ferry"
   ) {
     if (!save) save = newGame("You", "Biscuit")
     screen = "play"
@@ -4195,6 +4232,7 @@ export function boot(root: HTMLElement): void {
     else if (minigameParam === "butter") launchButterStacker()
     else if (minigameParam === "trivia") launchTriviaShow()
     else if (minigameParam === "mystery") launchMystery()
+    else if (minigameParam === "ferry") launchSalishCrossing()
     else if (minigameParam === "pinball") launchPinball()
     else launchBusRace()
   }

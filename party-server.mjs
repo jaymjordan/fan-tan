@@ -9,6 +9,88 @@ const ROOM_AGE_MS = 12 * 60 * 60 * 1000
 const MAX_MEMBERS = 10
 const POSE_TTL_MS = 20 * 1000
 const rooms = new Map()
+const ferryRooms = new Map()
+
+const FERRY_ROLES = [
+  { id: "first-mate", name: "First Mate", department: "bridge" },
+  { id: "deckhand", name: "Deckhand", department: "engine" },
+  { id: "lookout", name: "Lookout", department: "galley" },
+  { id: "bosun", name: "Bosun", department: "bridge" },
+  { id: "helmsman", name: "Helmsman", department: "engine" },
+  { id: "purser", name: "Purser", department: "galley" },
+  { id: "wiper", name: "Wiper", department: "bridge" },
+  { id: "galley-hand", name: "Galley Hand", department: "engine" },
+  { id: "oiler", name: "Oiler", department: "galley" },
+  { id: "steward", name: "Steward", department: "bridge" },
+]
+
+const FERRY_CONTROLS = [
+  { id: "engine-telegraph", name: "Engine Telegraph", department: "bridge", verb: "SET", positions: ["Astern", "Stop", "Slow", "Half", "Full"] },
+  { id: "helm-trim", name: "Helm Trim", department: "bridge", verb: "TRIM", positions: ["Port", "Centre", "Starboard"] },
+  { id: "harbour-horn", name: "Harbour Horn", department: "bridge", verb: "PRESS" },
+  { id: "floatplane-yield", name: "Floatplane Yield", department: "bridge", verb: "PRESS" },
+  { id: "foghorn", name: "Foghorn", department: "bridge", verb: "PRESS" },
+  { id: "ships-bell", name: "Ship's Bell", department: "bridge", verb: "RING" },
+  { id: "running-lights", name: "Running Lights", department: "bridge", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "searchlight", name: "Searchlight", department: "bridge", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "radar-range", name: "Radar Range", department: "bridge", verb: "SET", positions: ["Near", "Harbour", "Strait"] },
+  { id: "bow-thruster-port", name: "Bow Thruster Port", department: "bridge", verb: "PRESS" },
+  { id: "bow-thruster-starboard", name: "Bow Thruster Starboard", department: "bridge", verb: "PRESS" },
+  { id: "anchor-windlass", name: "Anchor Windlass", department: "bridge", verb: "TOGGLE", positions: ["Hold", "Heave"] },
+  { id: "bridge-wipers", name: "Bridge Wipers", department: "bridge", verb: "TOGGLE", positions: ["Park", "Sweep"] },
+  { id: "radio-channel", name: "Radio Channel", department: "bridge", verb: "SET", positions: ["Harbour", "Traffic", "Coast"] },
+  { id: "chart-lamp", name: "Chart Lamp", department: "bridge", verb: "TOGGLE", positions: ["Dim", "Bright"] },
+  { id: "whistle-signal", name: "Whistle Signal", department: "bridge", verb: "SOUND" },
+  { id: "collision-alarm", name: "Collision Alarm", department: "bridge", verb: "PRESS" },
+  { id: "pilot-ladder", name: "Pilot Ladder", department: "bridge", verb: "TOGGLE", positions: ["Stowed", "Ready"] },
+  { id: "main-rpm", name: "Main Engine RPM", department: "engine", verb: "SET", positions: ["Idle", "Slow", "Cruise", "Full"] },
+  { id: "fuel-transfer", name: "Fuel Transfer", department: "engine", verb: "TOGGLE", positions: ["Shut", "Open"] },
+  { id: "bilge-pump", name: "Bilge Pump", department: "engine", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "cooling-water", name: "Cooling Water", department: "engine", verb: "TOGGLE", positions: ["Bypass", "Flow"] },
+  { id: "generator-a", name: "Generator A", department: "engine", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "generator-b", name: "Generator B", department: "engine", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "shaft-brake", name: "Shaft Brake", department: "engine", verb: "TOGGLE", positions: ["Free", "Set"] },
+  { id: "lube-pressure", name: "Lube Oil Pressure", department: "engine", verb: "SET", positions: ["Low", "Normal", "High"] },
+  { id: "exhaust-damper", name: "Exhaust Damper", department: "engine", verb: "SET", positions: ["Closed", "Half", "Open"] },
+  { id: "emergency-stop", name: "Emergency Stop", department: "engine", verb: "PRESS" },
+  { id: "engine-klaxon", name: "Engine Klaxon", department: "engine", verb: "SOUND" },
+  { id: "battery-bank", name: "Battery Bank", department: "engine", verb: "TOGGLE", positions: ["Isolate", "Online"] },
+  { id: "steering-gear", name: "Steering Gear", department: "engine", verb: "SET", positions: ["Hand", "Power", "Emergency"] },
+  { id: "fire-pump", name: "Fire Pump", department: "engine", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "vent-fan", name: "Vent Fan", department: "engine", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "fuel-heater", name: "Fuel Heater", department: "engine", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "shaft-tach", name: "Shaft Tach", department: "engine", verb: "SET", positions: ["Astern", "Stop", "Ahead"] },
+  { id: "blackout-reset", name: "Blackout Reset", department: "engine", verb: "PRESS" },
+  { id: "ramp-hydraulics", name: "Ramp Hydraulics", department: "galley", verb: "SET", positions: ["Lower", "Hold", "Raise"] },
+  { id: "car-deck-lights", name: "Car Deck Lights", department: "galley", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "tie-down-check", name: "Tie-Down Check", department: "galley", verb: "PRESS" },
+  { id: "coffee-urn", name: "Coffee Urn", department: "galley", verb: "POUR" },
+  { id: "chowder-kettle", name: "Chowder Kettle", department: "galley", verb: "STIR" },
+  { id: "tray-rack-latch", name: "Tray Rack Latch", department: "galley", verb: "TOGGLE", positions: ["Open", "Latched"] },
+  { id: "galley-steam", name: "Galley Steam", department: "galley", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "passenger-bell", name: "Passenger Bell", department: "galley", verb: "RING" },
+  { id: "lifejacket-locker", name: "Lifejacket Locker", department: "galley", verb: "TOGGLE", positions: ["Shut", "Open"] },
+  { id: "deck-drain", name: "Deck Drain", department: "galley", verb: "TOGGLE", positions: ["Shut", "Open"] },
+  { id: "snack-warmer", name: "Snack Warmer", department: "galley", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "soup-ladle", name: "Soup Ladle", department: "galley", verb: "SERVE" },
+  { id: "dishwasher", name: "Dishwasher", department: "galley", verb: "TOGGLE", positions: ["Idle", "Wash"] },
+  { id: "galley-hood", name: "Galley Hood", department: "galley", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "ice-machine", name: "Ice Machine", department: "galley", verb: "TOGGLE", positions: ["Off", "On"] },
+  { id: "passenger-count", name: "Passenger Count", department: "galley", verb: "SET", positions: ["Light", "Busy", "Full"] },
+  { id: "vehicle-lane-a", name: "Vehicle Lane A", department: "galley", verb: "TOGGLE", positions: ["Hold", "Load"] },
+  { id: "vehicle-lane-b", name: "Vehicle Lane B", department: "galley", verb: "TOGGLE", positions: ["Hold", "Load"] },
+  { id: "stern-ramp-lock", name: "Stern Ramp Lock", department: "galley", verb: "TOGGLE", positions: ["Open", "Locked"] },
+]
+
+const FERRY_LEGS = [
+  { name: "Victoria Inner Harbour Departure", manoeuvre: "Backing stern-first", callout: "BACKING STERN-FIRST INTO THE BASIN", weather: "clear-day", durationSec: 42 },
+  { name: "Race Rocks and Juan de Fuca Strait", manoeuvre: "Holding the strait course", callout: "RACE ROCKS LIGHT AHEAD", weather: "coastal", durationSec: 42 },
+  { name: "Port Angeles Timed Turnaround", manoeuvre: "Car-deck rush", callout: "PORT ANGELES TURNAROUND", weather: "overcast", durationSec: 38 },
+  { name: "Stormy Return to Victoria", manoeuvre: "Squall crossing", callout: "SQUALL ON THE RETURN CROSSING", weather: "storm", durationSec: 42 },
+  { name: "Victoria Inner Harbour", manoeuvre: "Night berth", callout: "NIGHT RETURN TO INNER HARBOUR", weather: "night-fog", durationSec: 28 },
+]
+
+const DEPT_LABEL = { bridge: "BRIDGE", engine: "ENGINE ROOM", galley: "CAR DECK & GALLEY" }
 
 function code() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -23,6 +105,7 @@ function send(res, status, value) {
 function cleanRooms() {
   const now = Date.now()
   for (const [id, room] of rooms) if (now - room.touched > ROOM_AGE_MS) rooms.delete(id)
+  for (const [id, room] of ferryRooms) if (now - room.touched > ROOM_AGE_MS) ferryRooms.delete(id)
 }
 
 function nameOf(value) {
@@ -35,7 +118,7 @@ async function bodyOf(req) {
   let text = ""
   for await (const chunk of req) {
     text += chunk
-    if (text.length > 2048) throw new Error("Request too large")
+    if (text.length > 8192) throw new Error("Request too large")
   }
   return JSON.parse(text)
 }
@@ -253,6 +336,320 @@ function broadcastMystery(room) {
   }
 }
 
+function ferryCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+  return [...randomBytes(4)].map((byte) => alphabet[byte % alphabet.length]).join("")
+}
+
+function ferryPlayer(index, name, human) {
+  const role = FERRY_ROLES[index % FERRY_ROLES.length]
+  return {
+    id: randomUUID(),
+    token: human ? randomBytes(24).toString("base64url") : "",
+    name,
+    roleId: role.id,
+    roleName: role.name,
+    department: role.department,
+    standingBy: false,
+    score: 0,
+    hits: 0,
+    misses: 0,
+    helmFixes: 0,
+    emergencyHits: 0,
+    traysCaught: 0,
+    whaleCalls: 0,
+    hornBlasts: 0,
+    coffeeCalls: 0,
+    chowderSaves: 0,
+    missedOrders: 0,
+    human,
+  }
+}
+
+function ferryPublicPlayer(player) {
+  const { token, ...rest } = player
+  return rest
+}
+
+function ferryMode(room) {
+  const humans = room.players.filter((p) => p.human).length
+  if (room.solo || humans <= 1) return "solo"
+  if (humans >= 7) return "departments"
+  return "crew"
+}
+
+function ferryState(room) {
+  tickFerry(room)
+  return {
+    code: room.code,
+    phase: room.phase,
+    mode: room.mode,
+    hostId: room.hostId,
+    players: room.players.map(ferryPublicPlayer),
+    orders: room.orders,
+    hull: room.hull,
+    comfort: room.comfort,
+    streak: room.streak,
+    bestStreak: room.bestStreak,
+    score: room.score,
+    ordersNailed: room.ordersNailed,
+    startedAt: room.startedAt,
+    turnaroundSec: room.turnaroundSec,
+    legIndex: room.legIndex,
+    legName: room.legName,
+    manoeuvre: room.manoeuvre,
+    callout: room.callout,
+    weather: room.weather,
+    emergency: room.emergency,
+    toast: room.toast,
+    awards: room.awards,
+    anchorRating: room.anchorRating,
+    mutedHint: "",
+    departments: room.mode === "departments",
+    maxLiveOrders: room.mode === "departments" ? 6 : Math.min(6, Math.max(2, room.players.filter((p) => p.human).length + 1)),
+    missHullDamage: room.players.filter((p) => p.human).length >= 7 ? 3 : 6,
+  }
+}
+
+function makeFerryRoom(hostName, solo = false) {
+  const host = ferryPlayer(0, hostName, true)
+  const room = {
+    code: ferryCode(),
+    hostId: host.id,
+    solo,
+    phase: "lobby",
+    mode: solo ? "solo" : "crew",
+    players: [host],
+    orders: [],
+    hull: 100,
+    comfort: 100,
+    streak: 1,
+    bestStreak: 1,
+    score: 0,
+    ordersNailed: 0,
+    startedAt: 0,
+    turnaroundSec: 0,
+    legIndex: 0,
+    legName: FERRY_LEGS[0].name,
+    manoeuvre: FERRY_LEGS[0].manoeuvre,
+    callout: "WHEELHOUSE LOBBY",
+    weather: "clear-day",
+    emergency: null,
+    toast: "Scan to board, or start Solo Practice.",
+    awards: [],
+    anchorRating: 0,
+    lastTick: Date.now(),
+    orderSeq: 1,
+    streams: new Set(),
+    touched: Date.now(),
+  }
+  while (ferryRooms.has(room.code) || rooms.has(room.code)) room.code = ferryCode()
+  ferryRooms.set(room.code, room)
+  return { room, host }
+}
+
+function ferryAccess(roomCode, token) {
+  if (typeof roomCode !== "string" || typeof token !== "string") return null
+  const room = ferryRooms.get(roomCode.toUpperCase())
+  const member = room?.players.find((item) => item.token === token)
+  if (!room || !member) return null
+  room.touched = Date.now()
+  return { room, member }
+}
+
+function ferryBroadcast(room) {
+  if (!room.streams?.size) return
+  const payload = ferryState(room)
+  for (const client of room.streams) {
+    if (client.res.writableEnded) {
+      room.streams.delete(client)
+      continue
+    }
+    client.res.write(`event: ferry\ndata: ${JSON.stringify(payload)}\n\n`)
+  }
+}
+
+function ferryMaxOrders(room) {
+  const humans = room.players.filter((p) => p.human).length || 1
+  return humans >= 7 ? 6 : Math.min(6, Math.max(2, humans + 1))
+}
+
+function ferryMakeOrder(room, player, now) {
+  const pool = FERRY_CONTROLS.filter((item) => item.department === player.department)
+  const control = pool[randomBytes(1)[0] % pool.length]
+  const target = control.positions?.length ? control.positions[randomBytes(1)[0] % control.positions.length] : "Ready"
+  const durationMs = room.mode === "departments" ? 11000 : 9000
+  return {
+    id: `ord${room.orderSeq++}`,
+    playerId: player.id,
+    playerName: player.name,
+    roleName: player.roleName,
+    department: player.department,
+    controlId: control.id,
+    controlName: control.name,
+    verb: control.verb,
+    target,
+    label: `${DEPT_LABEL[player.department]}: ${player.roleName.toUpperCase()}: ${control.verb} ${control.name.toUpperCase()}`,
+    expiresAt: now + durationMs,
+    durationMs,
+  }
+}
+
+function ferryRefill(room, now) {
+  const cap = ferryMaxOrders(room)
+  const busy = new Set(room.orders.map((order) => order.playerId))
+  const candidates = room.players.filter((player) => !player.standingBy && !busy.has(player.id))
+  candidates.sort((a, b) => Number(b.human) - Number(a.human))
+  while (room.orders.length < cap && candidates.length) {
+    const player = candidates.shift()
+    room.orders.push(ferryMakeOrder(room, player, now))
+  }
+}
+
+function ferryApplyStanding(room) {
+  const humans = room.players.filter((p) => p.human)
+  room.players.forEach((player, index) => {
+    player.standingBy = room.mode === "departments" && player.human ? index >= 6 : false
+  })
+  if (room.mode === "departments" && humans.length >= 7) {
+    room.players.filter((p) => p.human).forEach((player, index) => {
+      player.standingBy = index >= 6
+    })
+  }
+}
+
+function ferryStart(room, solo) {
+  room.solo = Boolean(solo)
+  if (solo) {
+    const host = room.players.find((p) => p.human) ?? room.players[0]
+    room.players = [host]
+    while (room.players.length < 10) {
+      const role = FERRY_ROLES[room.players.length]
+      room.players.push(ferryPlayer(room.players.length, role.name, false))
+    }
+  }
+  room.mode = ferryMode(room)
+  ferryApplyStanding(room)
+  room.phase = "playing"
+  room.hull = 100
+  room.comfort = 100
+  room.streak = 1
+  room.bestStreak = 1
+  room.score = 0
+  room.ordersNailed = 0
+  room.startedAt = Date.now()
+  room.turnaroundSec = 0
+  room.legIndex = 0
+  room.legName = FERRY_LEGS[0].name
+  room.manoeuvre = FERRY_LEGS[0].manoeuvre
+  room.callout = FERRY_LEGS[0].callout
+  room.weather = FERRY_LEGS[0].weather
+  room.orders = []
+  room.emergency = null
+  room.toast = "BACKING STERN-FIRST"
+  room.awards = []
+  room.anchorRating = 0
+  room.lastTick = Date.now()
+  ferryRefill(room, Date.now())
+}
+
+function ferryStartEmergency(room, kind) {
+  const humans = Math.max(1, room.players.filter((p) => p.human).length)
+  const titles = {
+    "rogue-wave": "ROGUE WAVE BRACE",
+    "foghorn-salute": "FOGHORN SALUTE",
+    "tray-avalanche": "CAFETERIA TRAY AVALANCHE",
+  }
+  room.emergency = {
+    kind,
+    title: titles[kind] ?? "ALL HANDS",
+    needed: Math.max(6, humans * 4),
+    taps: 0,
+    startedAt: Date.now(),
+  }
+  room.toast = room.emergency.title
+  room.callout = room.emergency.title
+}
+
+function ferryFinish(room) {
+  room.phase = "debrief"
+  room.orders = []
+  room.emergency = null
+  room.callout = "VOYAGE DEBRIEF"
+  room.legName = "Victoria Inner Harbour"
+  const ratingHull = room.hull >= 90 ? 2 : room.hull >= 70 ? 1 : 0
+  const ratingComfort = room.comfort >= 90 ? 2 : room.comfort >= 70 ? 1 : 0
+  const ratingOrders = room.ordersNailed >= 40 ? 1 : 0
+  room.anchorRating = Math.max(1, Math.min(5, 1 + ratingHull + ratingComfort + ratingOrders))
+  const best = (pick) => room.players.slice().sort((a, b) => pick(b) - pick(a))[0]
+  room.awards = [
+    ["Steadiest Helm", (p) => p.helmFixes, (p) => `${p.helmFixes} helm corrections`],
+    ["Panic Button Champion", (p) => p.emergencyHits, (p) => `${p.emergencyHits} emergency hits`],
+    ["Tray Acrobat", (p) => p.traysCaught, (p) => `${p.traysCaught} trays caught`],
+    ["Whale Whisperer", (p) => p.whaleCalls, (p) => `${p.whaleCalls} whale ${p.whaleCalls === 1 ? "call" : "calls"}`],
+    ["Foghorn Virtuoso", (p) => p.hornBlasts, (p) => `${p.hornBlasts} horn blasts`],
+    ["Chowder Commander", (p) => p.chowderSaves, (p) => `${p.chowderSaves} chowder saves`],
+    ["Galley Hero", (p) => p.coffeeCalls, (p) => `${p.coffeeCalls} coffee urn calls`],
+    ["Seagull Magnet", (p) => p.missedOrders, (p) => `${p.missedOrders} missed orders`],
+  ].map(([title, pick, detail]) => {
+    const player = best(pick)
+    return { title, playerName: player.roleName, department: player.department, detail: detail(player) }
+  })
+  room.toast = "Round trip complete. Made fast in Victoria Inner Harbour."
+}
+
+function tickFerry(room) {
+  if (!room || room.phase !== "playing") return
+  const now = Date.now()
+  if (now - room.lastTick < 120) return
+  room.lastTick = now
+  const humans = room.players.filter((p) => p.human).length || 1
+  const expired = room.orders.filter((order) => order.expiresAt <= now)
+  for (const order of expired) {
+    const player = room.players.find((item) => item.id === order.playerId)
+    if (player) {
+      player.misses += 1
+      player.missedOrders += 1
+    }
+    room.hull = Math.max(0, room.hull - (humans >= 7 ? 3 : 6))
+    room.comfort = Math.max(0, room.comfort - (humans >= 7 ? 2 : 4))
+    room.streak = 1
+    room.toast = `${order.roleName} missed ${order.controlName}`
+  }
+  room.orders = room.orders.filter((order) => order.expiresAt > now)
+  if (room.emergency && now - room.emergency.startedAt > 9000) {
+    room.hull = Math.max(0, room.hull - 8)
+    room.emergency = null
+  }
+  const elapsed = (now - room.startedAt) / 1000
+  let acc = 0
+  let legIndex = 0
+  for (let i = 0; i < FERRY_LEGS.length; i++) {
+    acc += FERRY_LEGS[i].durationSec
+    if (elapsed < acc) {
+      legIndex = i
+      break
+    }
+    legIndex = i
+  }
+  if (elapsed >= FERRY_LEGS.reduce((sum, leg) => sum + leg.durationSec, 0) || room.hull <= 0) {
+    ferryFinish(room)
+    return
+  }
+  if (legIndex !== room.legIndex) {
+    room.legIndex = legIndex
+    const leg = FERRY_LEGS[legIndex]
+    room.legName = leg.name
+    room.manoeuvre = leg.manoeuvre
+    room.callout = leg.callout
+    room.weather = leg.weather
+    if (legIndex === 2) room.turnaroundSec = 3
+    const kinds = ["rogue-wave", "foghorn-salute", "tray-avalanche"]
+    ferryStartEmergency(room, kinds[(legIndex - 1) % kinds.length])
+  }
+  ferryRefill(room, now)
+}
+
 function clampNum(v, lo, hi, fallback = 0) {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback
 }
@@ -279,7 +676,14 @@ export function createPartyServer() {
   return http.createServer(async (req, res) => {
     try {
       const origin = req.headers.origin
-      if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: "This room only accepts its own page." })
+      if (origin) {
+        const originHost = new URL(origin).hostname
+        const reqHost = String(req.headers.host ?? "").split(":")[0]
+        const local = (host) => host === "localhost" || host === "127.0.0.1" || host === "::1"
+        if (originHost !== reqHost && !(local(originHost) && local(reqHost))) {
+          return send(res, 403, { error: "This room only accepts its own page." })
+        }
+      }
       const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`)
       cleanRooms()
       if (req.method === "GET" && url.pathname === "/api/party/health") return send(res, 200, { ok: true })
@@ -311,6 +715,30 @@ export function createPartyServer() {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         return found ? send(res, 200, mysteryPayload(found.room, found.member.id)) : send(res, 404, { error: "Room or player not found." })
       }
+      if (req.method === "GET" && url.pathname === "/api/party/ferry") {
+        const found = ferryAccess(url.searchParams.get("code"), url.searchParams.get("token"))
+        return found ? send(res, 200, ferryState(found.room)) : send(res, 404, { error: "Ferry room or player not found." })
+      }
+      if (req.method === "GET" && url.pathname === "/api/party/ferry/stream") {
+        const found = ferryAccess(url.searchParams.get("code"), url.searchParams.get("token"))
+        if (!found) return send(res, 404, { error: "Ferry room or player not found." })
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+        })
+        const client = { res, memberId: found.member.id }
+        found.room.streams.add(client)
+        res.write(`event: ferry\ndata: ${JSON.stringify(ferryState(found.room))}\n\n`)
+        const keepalive = setInterval(() => {
+          if (!res.writableEnded) res.write(": keepalive\n\n")
+        }, 15000)
+        req.on("close", () => {
+          clearInterval(keepalive)
+          found.room.streams.delete(client)
+        })
+        return
+      }
       if (req.method === "GET" && url.pathname === "/api/party/stream") {
         const found = access(url.searchParams.get("code"), url.searchParams.get("token"))
         if (!found) return send(res, 404, { error: "Room or player not found." })
@@ -328,6 +756,7 @@ export function createPartyServer() {
         res.write(`event: butter\ndata: ${JSON.stringify(butterPayload(found.room, found.member.id))}\n\n`)
         res.write(`event: trivia\ndata: ${JSON.stringify(triviaPayload(found.room, found.member.id))}\n\n`)
         res.write(`event: mystery\ndata: ${JSON.stringify(mysteryPayload(found.room, found.member.id))}\n\n`)
+        res.write(`event: ferry\ndata: ${JSON.stringify({ code: found.room.code, phase: "idle" })}\n\n`)
         const keepalive = setInterval(() => {
           if (!res.writableEnded) res.write(": keepalive\n\n")
         }, 15000)
@@ -340,6 +769,83 @@ export function createPartyServer() {
       if (req.method === "POST" && url.pathname.startsWith("/api/party/")) {
         if (!req.headers["content-type"]?.startsWith("application/json")) return send(res, 415, { error: "JSON required." })
         const input = await bodyOf(req)
+        if (url.pathname === "/api/party/ferry") {
+          const action = typeof input.action === "string" ? input.action : ""
+          if (action === "create" || action === "solo") {
+            const name = nameOf(input.name) ?? "First Mate"
+            const { room, host } = makeFerryRoom(name, action === "solo")
+            if (action === "solo") ferryStart(room, true)
+            return send(res, 201, { token: host.token, code: room.code, selfId: host.id, state: ferryState(room) })
+          }
+          if (action === "join") {
+            const name = nameOf(input.name)
+            const roomCode = typeof input.code === "string" ? input.code.trim().toUpperCase() : ""
+            const room = ferryRooms.get(roomCode)
+            if (!name || !room) return send(res, 404, { error: "Ferry room not found. Ask the bridge for a fresh code." })
+            if (room.players.filter((p) => p.human).length >= 10) return send(res, 409, { error: "This ferry is full." })
+            const member = ferryPlayer(room.players.filter((p) => p.human).length, name, true)
+            room.players.push(member)
+            room.touched = Date.now()
+            ferryBroadcast(room)
+            return send(res, 201, { token: member.token, code: room.code, selfId: member.id, state: ferryState(room) })
+          }
+          const found = ferryAccess(input.code, input.token)
+          if (!found) return send(res, 404, { error: "Ferry room or player not found." })
+          if (action === "start") {
+            ferryStart(found.room, found.room.players.filter((p) => p.human).length <= 1)
+            ferryBroadcast(found.room)
+            return send(res, 200, { ok: true, state: ferryState(found.room) })
+          }
+          if (action === "input") {
+            const controlId = typeof input.controlId === "string" ? input.controlId.slice(0, 40) : ""
+            const value = typeof input.value === "string" ? input.value.slice(0, 24) : "Ready"
+            const order = found.room.orders.find((item) => item.playerId === found.member.id && item.controlId === controlId)
+            if (order && found.room.phase === "playing" && !found.member.standingBy) {
+              const control = FERRY_CONTROLS.find((item) => item.id === controlId)
+              const ok = !control?.positions?.length || value === order.target
+              if (ok) {
+                found.room.orders = found.room.orders.filter((item) => item.id !== order.id)
+                found.member.hits += 1
+                found.room.ordersNailed += 1
+                found.room.streak = found.room.ordersNailed >= 18 ? 4 : found.room.ordersNailed >= 10 ? 3 : found.room.ordersNailed >= 4 ? 2 : 1
+                found.room.bestStreak = Math.max(found.room.bestStreak, found.room.streak)
+                const gained = 100 * found.room.streak
+                found.member.score += gained
+                found.room.score += gained
+                if (controlId === "helm-trim") found.member.helmFixes += 1
+                if (controlId === "foghorn" || controlId === "harbour-horn") found.member.hornBlasts += 1
+                if (controlId === "coffee-urn") found.member.coffeeCalls += 1
+                if (controlId === "chowder-kettle") found.member.chowderSaves += 1
+                found.room.toast = `${found.member.roleName} nailed ${order.controlName}`
+                ferryRefill(found.room, Date.now())
+              }
+            }
+            ferryBroadcast(found.room)
+            return send(res, 200, { ok: true, state: ferryState(found.room) })
+          }
+          if (action === "emergency") {
+            if (!found.room.emergency && found.room.phase === "playing") ferryStartEmergency(found.room, "rogue-wave")
+            if (found.room.emergency) {
+              found.room.emergency.taps += 1
+              found.member.emergencyHits += 1
+              if (found.room.emergency.kind === "tray-avalanche") found.member.traysCaught += 1
+              if (found.room.emergency.taps >= found.room.emergency.needed) {
+                found.room.score += 400 * found.room.streak
+                found.room.toast = `${found.room.emergency.title} cleared`
+                found.room.emergency = null
+              }
+            }
+            ferryBroadcast(found.room)
+            return send(res, 200, { ok: true, state: ferryState(found.room) })
+          }
+          if (action === "force-emergency") {
+            const kind = input.kind === "foghorn-salute" || input.kind === "tray-avalanche" ? input.kind : "rogue-wave"
+            ferryStartEmergency(found.room, kind)
+            ferryBroadcast(found.room)
+            return send(res, 200, { ok: true, state: ferryState(found.room) })
+          }
+          return send(res, 200, { ok: true, state: ferryState(found.room) })
+        }
         if (url.pathname === "/api/party/create") {
           const name = nameOf(input.name)
           if (!name) return send(res, 400, { error: "Enter a player name." })

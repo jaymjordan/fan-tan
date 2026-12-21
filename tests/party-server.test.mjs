@@ -215,3 +215,89 @@ test("syncs Fan Tan Mystery secret roles, live positions, dropped lantern, and r
   assert.equal(endRes.winner, "culprit")
   assert.equal(Object.keys(endRes.roles).length, 2)
 })
+
+test("runs MV Salish Crossing solo practice without a second device", async () => {
+  const created = await post("ferry", { action: "solo", name: "Solo Mate" })
+  assert.equal(created.status, 201)
+  assert.match(created.value.code, /^[A-HJ-NP-Z]{4}$/)
+  assert.equal(created.value.state.phase, "playing")
+  assert.equal(created.value.state.mode, "solo")
+  assert.equal(created.value.state.players.length, 10)
+  assert.equal(created.value.state.players.filter((p) => p.human).length, 1)
+  assert.equal(created.value.state.orders.length > 0, true)
+  const host = { code: created.value.code, token: created.value.token }
+  const live = await (await fetch(`${base}/api/party/ferry?code=${host.code}&token=${host.token}`)).json()
+  assert.equal(live.legName.includes("Victoria"), true)
+  assert.equal(JSON.stringify(live).includes(host.token), false)
+})
+
+test("syncs a 2-player MV Salish Crossing crew on one bridge", async () => {
+  const created = await post("ferry", { action: "create", name: "First Mate" })
+  assert.equal(created.status, 201)
+  const host = { code: created.value.code, token: created.value.token }
+  const joined = await post("ferry", { action: "join", code: host.code, name: "Deckhand" })
+  assert.equal(joined.status, 201)
+  const guest = { code: host.code, token: joined.value.token }
+  const started = await post("ferry", { ...host, action: "start" })
+  assert.equal(started.status, 200)
+  assert.equal(started.value.state.mode, "crew")
+  assert.equal(started.value.state.players.filter((p) => p.human).length, 2)
+  assert.equal(started.value.state.orders.length > 0, true)
+  const order = started.value.state.orders[0]
+  const actor = started.value.state.players.find((p) => p.id === order.playerId)
+  const token = actor?.id === created.value.selfId ? host.token : guest.token
+  const hit = await post("ferry", { code: host.code, token, action: "input", controlId: order.controlId, value: order.target })
+  assert.equal(hit.status, 200)
+  assert.equal(hit.value.state.ordersNailed >= 1, true)
+
+  const ac = new AbortController()
+  const streamRes = await fetch(`${base}/api/party/ferry/stream?code=${host.code}&token=${host.token}`, { signal: ac.signal })
+  assert.equal(streamRes.status, 200)
+  const reader = streamRes.body.getReader()
+  const { value } = await reader.read()
+  const chunk = new TextDecoder().decode(value)
+  assert.equal(chunk.includes("event: ferry"), true)
+  ac.abort()
+})
+
+test("assigns 10-player Deck Departments, caps live orders, and runs All-Hands Emergencies", async () => {
+  const created = await post("ferry", { action: "create", name: "Mate1" })
+  const code = created.value.code
+  const players = [{ code, token: created.value.token }]
+  for (let i = 2; i <= 10; i++) {
+    const joined = await post("ferry", { action: "join", code, name: `Mate${i}` })
+    assert.equal(joined.status, 201)
+    players.push({ code, token: joined.value.token })
+  }
+  const overflow = await post("ferry", { action: "join", code, name: "Mate11" })
+  assert.equal(overflow.status, 409)
+
+  const started = await post("ferry", { ...players[0], action: "start" })
+  assert.equal(started.status, 200)
+  assert.equal(started.value.state.mode, "departments")
+  assert.equal(started.value.state.departments, true)
+  const departments = new Set(started.value.state.players.map((p) => p.department))
+  assert.equal(departments.has("bridge"), true)
+  assert.equal(departments.has("engine"), true)
+  assert.equal(departments.has("galley"), true)
+  assert.equal(started.value.state.orders.length <= 6, true)
+  assert.equal(started.value.state.players.filter((p) => p.standingBy).length, 4)
+  assert.equal(started.value.state.missHullDamage, 3)
+  for (const order of started.value.state.orders) {
+    const owner = started.value.state.players.find((p) => p.id === order.playerId)
+    assert.equal(owner.department, order.department)
+    assert.equal(owner.standingBy, false)
+  }
+
+  const emergency = await post("ferry", { ...players[0], action: "force-emergency", kind: "tray-avalanche" })
+  assert.equal(emergency.status, 200)
+  assert.equal(emergency.value.state.emergency.kind, "tray-avalanche")
+  assert.equal(emergency.value.state.emergency.needed, 40)
+  let taps = emergency.value.state.emergency.taps
+  for (const player of players) {
+    const tapped = await post("ferry", { ...player, action: "emergency" })
+    assert.equal(tapped.status, 200)
+    taps = tapped.value.state.emergency ? tapped.value.state.emergency.taps : taps + 1
+  }
+  assert.equal(taps >= 10, true)
+})
