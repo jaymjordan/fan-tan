@@ -457,9 +457,11 @@ export function boot(root: HTMLElement): void {
   const canvas = root.querySelector("canvas")!
   const stageEl = root.querySelector<HTMLElement>(".stage")!
   let minigameLaunchSeq = 0
+  let loadingMinigame = false
 
   function prepMinigameLaunch(): number {
     const seq = ++minigameLaunchSeq
+    loadingMinigame = true
     if (closeMinigame) {
       closeMinigame()
       closeMinigame = null
@@ -472,157 +474,183 @@ export function boot(root: HTMLElement): void {
     return seq
   }
 
+  function handleMinigameLoadError(seq: number): void {
+    if (seq !== minigameLaunchSeq) return
+    loadingMinigame = false
+    canvas.focus()
+    sync()
+    pushToast("Could not load minigame. Please try again.")
+  }
+
   function launchBusRace(): void {
     const seq = prepMinigameLaunch()
-    void import("../minigames/busRace").then(({ openBusRaceOverlay }) => {
-      if (seq !== minigameLaunchSeq) return
-      closeMinigame = openBusRaceOverlay(
-        stageEl,
-        (res) => {
-          if (save) {
-            save.mood = Math.min(100, save.mood + (res.won ? 8 : 4))
-            if (res.won) save.money += 5
-            persist()
+    void import("../minigames/busRace")
+      .then(({ openBusRaceOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openBusRaceOverlay(
+          stageEl,
+          (res) => {
+            if (save) {
+              save.mood = Math.min(100, save.mood + (res.won ? 8 : 4))
+              if (res.won) save.money += 5
+              persist()
+              sync()
+            }
+            playChime("quest")
+            pushToast(res.won ? "Beat Denise up Douglas! +$5, +Mood" : `Finished Douglas Run in ${res.timeSec.toFixed(1)}s (+Mood)`)
+          },
+          () => {
+            closeMinigame = null
+            canvas.focus()
             sync()
-          }
-          playChime("quest")
-          pushToast(res.won ? "Beat Denise up Douglas! +$5, +Mood" : `Finished Douglas Run in ${res.timeSec.toFixed(1)}s (+Mood)`)
-        },
-        () => {
-          closeMinigame = null
-          canvas.focus()
-          sync()
-        },
-        multiplayer.getSession(),
-      )
-    })
+          },
+          multiplayer.getSession(),
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
   }
 
   function launchPinball(): void {
     const seq = prepMinigameLaunch()
-    void import("../minigames/pinball").then(({ openPinballArcadeOverlay }) => {
-      if (seq !== minigameLaunchSeq) return
-      closeMinigame = openPinballArcadeOverlay(
-        stageEl,
-        (_tableId, score) => {
-          if (save) {
-            save.mood = Math.min(100, save.mood + 5)
-            persist()
+    void import("../minigames/pinball")
+      .then(({ openPinballArcadeOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openPinballArcadeOverlay(
+          stageEl,
+          (_tableId, score) => {
+            if (save) {
+              save.mood = Math.min(100, save.mood + 5)
+              persist()
+              sync()
+            }
+            playChime("clue")
+            pushToast(`Pinball score: ${score.toLocaleString()} (+Mood)`)
+          },
+          () => {
+            closeMinigame = null
+            canvas.focus()
             sync()
-          }
-          playChime("clue")
-          pushToast(`Pinball score: ${score.toLocaleString()} (+Mood)`)
-        },
-        () => {
-          closeMinigame = null
-          canvas.focus()
-          sync()
-        },
-      )
-    })
+          },
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
   }
 
   function launchHeritageLift(): void {
     const seq = prepMinigameLaunch()
-    void import("../minigames/heritageLift").then(({ openHeritageLiftOverlay }) => {
-      if (seq !== minigameLaunchSeq) return
-      closeMinigame = openHeritageLiftOverlay(
-        stageEl,
-        (res) => {
-          if (save) {
-            save.mood = Math.min(100, save.mood + (res.survivedAll ? 7 : 3))
-            persist()
+    void import("../minigames/heritageLift")
+      .then(({ openHeritageLiftOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openHeritageLiftOverlay(
+          stageEl,
+          (res) => {
+            if (save) {
+              save.mood = Math.min(100, save.mood + (res.survivedAll ? 7 : 3))
+              persist()
+              sync()
+            }
+            playChime(res.survivedAll ? "quest" : "clue")
+            pushToast(
+              res.survivedAll
+                ? `Survived all 5 floors! Lift Stamp earned (${res.score} pts)`
+                : `Reached floor ${res.floorsCleared + 1}/5 (${res.score} pts)`,
+            )
+          },
+          () => {
+            closeMinigame = null
+            canvas.focus()
             sync()
-          }
-          playChime(res.survivedAll ? "quest" : "clue")
-          pushToast(
-            res.survivedAll
-              ? `Survived all 5 floors! Lift Stamp earned (${res.score} pts)`
-              : `Reached floor ${res.floorsCleared + 1}/5 (${res.score} pts)`,
-          )
-        },
-        () => {
-          closeMinigame = null
-          canvas.focus()
-          sync()
-        },
-        multiplayer.getSession(),
-      )
-    })
+          },
+          multiplayer.getSession(),
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
   }
 
   function launchButterStacker(): void {
     const seq = prepMinigameLaunch()
-    void import("../minigames/butterStacker").then(({ openButterStackerOverlay }) => {
-      if (seq !== minigameLaunchSeq) return
-      closeMinigame = openButterStackerOverlay(
-        stageEl,
-        (res) => {
-          if (save) {
-            save.mood = Math.min(100, save.mood + (res.pieces >= 5 ? 6 : 3))
-            persist()
+    void import("../minigames/butterStacker")
+      .then(({ openButterStackerOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openButterStackerOverlay(
+          stageEl,
+          (res) => {
+            if (save) {
+              save.mood = Math.min(100, save.mood + (res.pieces >= 5 ? 6 : 3))
+              persist()
+              sync()
+            }
+            playChime(res.pieces >= 8 ? "quest" : "clue")
+            pushToast(`Stacked ${res.pieces} pieces (${res.heightM.toFixed(2)} m)`)
+          },
+          () => {
+            closeMinigame = null
+            canvas.focus()
             sync()
-          }
-          playChime(res.pieces >= 8 ? "quest" : "clue")
-          pushToast(`Stacked ${res.pieces} pieces (${res.heightM.toFixed(2)} m)`)
-        },
-        () => {
-          closeMinigame = null
-          canvas.focus()
-          sync()
-        },
-        multiplayer.getSession(),
-      )
-    })
+          },
+          multiplayer.getSession(),
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
   }
 
   function launchTriviaShow(): void {
     const seq = prepMinigameLaunch()
-    void import("../minigames/youDontKnowVictoria").then(({ openTriviaShowOverlay }) => {
-      if (seq !== minigameLaunchSeq) return
-      closeMinigame = openTriviaShowOverlay(
-        stageEl,
-        (res) => {
-          if (save) {
-            save.mood = Math.min(100, save.mood + (res.score >= 3000 ? 8 : 4))
-            persist()
+    void import("../minigames/youDontKnowVictoria")
+      .then(({ openTriviaShowOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openTriviaShowOverlay(
+          stageEl,
+          (res) => {
+            if (save) {
+              save.mood = Math.min(100, save.mood + (res.score >= 3000 ? 8 : 4))
+              persist()
+              sync()
+            }
+            playChime(res.score >= 3000 ? "quest" : "clue")
+            pushToast(`${res.title}! Score: ${res.score}`)
+          },
+          () => {
+            closeMinigame = null
+            canvas.focus()
             sync()
-          }
-          playChime(res.score >= 3000 ? "quest" : "clue")
-          pushToast(`${res.title}! Score: ${res.score}`)
-        },
-        () => {
-          closeMinigame = null
-          canvas.focus()
-          sync()
-        },
-        multiplayer.getSession(),
-      )
-    })
+          },
+          multiplayer.getSession(),
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
   }
 
   function launchMystery(): void {
     const seq = prepMinigameLaunch()
-    void import("../minigames/fanTanMystery").then(({ launchFanTanMystery }) => {
-      if (seq !== minigameLaunchSeq) return
-      closeMinigame = launchFanTanMystery({
-        coopSession: multiplayer.getSession(),
-        onFinish: (res) => {
-          if (save) {
-            save.mood = Math.min(100, save.mood + (res.playerWon ? 8 : 3))
-            persist()
+    void import("../minigames/fanTanMystery")
+      .then(({ launchFanTanMystery }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = launchFanTanMystery({
+          coopSession: multiplayer.getSession(),
+          onFinish: (res) => {
+            if (save) {
+              save.mood = Math.min(100, save.mood + (res.playerWon ? 8 : 3))
+              persist()
+              sync()
+            }
+            playChime(res.playerWon ? "quest" : "clue")
+            pushToast(res.playerWon ? `Mystery solved! Streak: ${res.streak}` : "Caught in the alley! Try again.")
+          },
+          onClose: () => {
+            closeMinigame = null
+            canvas.focus()
             sync()
-          }
-          playChime(res.playerWon ? "quest" : "clue")
-          pushToast(res.playerWon ? `Mystery solved! Streak: ${res.streak}` : "Caught in the alley! Try again.")
-        },
-        onClose: () => {
-          closeMinigame = null
-          canvas.focus()
-          sync()
-        },
+          },
+        })
       })
-    })
+      .catch(() => handleMinigameLoadError(seq))
   }
   const fpsOverlay = document.createElement("div")
   fpsOverlay.hidden = true
@@ -636,7 +664,7 @@ export function boot(root: HTMLElement): void {
   renderer.shadowMap.enabled = quality !== "low"
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 900)
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 2600)
   const hemi = new THREE.HemisphereLight("#dce8f5", "#7a7266", 1.05)
   const sun = new THREE.DirectionalLight("#fff3df", 0.92)
   sun.position.set(22, 18, 14)
@@ -721,7 +749,7 @@ export function boot(root: HTMLElement): void {
 
     // Fan Tan Mystery noticeboard & glowing red paper lantern cluster at south Fan Tan mouth
     const mysteryBoard = new THREE.Group()
-    mysteryBoard.position.set(-41.7, 0, 84.4)
+    mysteryBoard.position.set(-42.55, 0, 83.4)
     const postMat = new THREE.MeshStandardMaterial({ color: "#4e3322", roughness: 0.85 })
     const boardMat = new THREE.MeshStandardMaterial({ color: "#d8c49e", roughness: 0.9 })
     const redLanternMat = new THREE.MeshStandardMaterial({
@@ -758,7 +786,7 @@ export function boot(root: HTMLElement): void {
   }
   const streetTraffic = createStreetTraffic()
   scenery.group.add(streetTraffic.group)
-  const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 0 })
+  const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === "high" ? 4 : 0 })
   const composer = new EffectComposer(renderer, composerTarget)
   composer.addPass(new RenderPass(scene, camera))
   const gtaoPass = new GTAOPass(scene, camera, 1, 1)
@@ -1554,6 +1582,12 @@ export function boot(root: HTMLElement): void {
     gtaoPass.enabled = quality === "high"
     filmicPass.enabled = quality !== "low"
     bloom.enabled = quality !== "low"
+    const wantSamples = quality === "high" ? 4 : 0
+    const targetWithSamples = composerTarget as unknown as { samples?: number }
+    if (targetWithSamples.samples !== wantSamples) {
+      targetWithSamples.samples = wantSamples
+      composerTarget.dispose()
+    }
     lampBudget = quality === "low" ? 4 : 8
     lanterns.forEach((light) => {
       light.castShadow = false
@@ -3463,6 +3497,7 @@ export function boot(root: HTMLElement): void {
   let shadowX = Number.NaN
   let shadowZ = Number.NaN
   let shadowRefreshes = 0
+  let lastShadowAt = 0
   let lastAppliedWetness = -1
   function frame(now: number): void {
     const frameSeconds = (now - last) / 1000
@@ -3509,7 +3544,7 @@ export function boot(root: HTMLElement): void {
         seatedAt = null
         py = 0
       }
-      if (locked || ridingBus || seatedAt || watchingRain || pluginLocked || !!closeMinigame) { walkX = 0; walkZ = 0 }
+      if (locked || ridingBus || seatedAt || watchingRain || pluginLocked || !!closeMinigame || loadingMinigame) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
       streetTraffic.update(dt, px, pz, nightW, duskW)
       worldAssets.getStreetProps()?.update(now, camera.position.x, camera.position.y, camera.position.z, px, pz, yaw, quality, nightW, duskW)
@@ -3796,9 +3831,13 @@ export function boot(root: HTMLElement): void {
         )
         camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
       }
-      if (quality !== "low" && (Math.hypot(px - shadowX, pz - shadowZ) > 4.0 || !Number.isFinite(shadowX))) {
+      if (
+        quality !== "low" &&
+        (Math.hypot(px - shadowX, pz - shadowZ) > 1.5 || now - lastShadowAt >= 150 || !Number.isFinite(shadowX))
+      ) {
         shadowX = px
         shadowZ = pz
+        lastShadowAt = now
         sun.position.set(px + 22, 18, pz + 14)
         sun.target.position.set(px, 0, pz)
         sun.target.updateMatrixWorld()
@@ -3923,7 +3962,7 @@ export function boot(root: HTMLElement): void {
       const before = toasts.length
       toasts = toasts.filter((toast) => toast.until > now)
       if (toasts.length !== before) sync()
-      if (quality === "high") composer.render()
+      if (quality !== "low") composer.render()
       else renderer.render(scene, camera)
       const ms = Math.max(1, frameSeconds * 1000)
       avgFrameMs = avgFrameMs * 0.9 + ms * 0.1

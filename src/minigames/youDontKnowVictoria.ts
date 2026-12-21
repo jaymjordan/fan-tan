@@ -430,14 +430,22 @@ export function openTriviaShowOverlay(
       /* ignore */
     }
   }
+  const pendingTimeouts = new Set<number>()
+  function later(fn: () => void, ms: number): void {
+    const id = window.setTimeout(() => {
+      pendingTimeouts.delete(id)
+      if (!showEnded) fn()
+    }, ms)
+    pendingTimeouts.add(id)
+  }
   function stingRight(): void {
     sound(523.25, 0.12, "triangle", 0.045)
-    setTimeout(() => sound(659.25, 0.14, "triangle", 0.045), 75)
-    setTimeout(() => sound(783.99, 0.22, "triangle", 0.05), 150)
+    later(() => sound(659.25, 0.14, "triangle", 0.045), 75)
+    later(() => sound(783.99, 0.22, "triangle", 0.05), 150)
   }
   function stingWrong(): void {
     sound(220, 0.18, "sawtooth", 0.04)
-    setTimeout(() => sound(164.81, 0.28, "sawtooth", 0.04), 140)
+    later(() => sound(164.81, 0.28, "sawtooth", 0.04), 140)
   }
 
   muteBtn.addEventListener("click", () => {
@@ -611,8 +619,8 @@ export function openTriviaShowOverlay(
       if (quipEl) quipEl.textContent = `${q.wrongQuip} (-${pen})`
     }
     syncPartyScore()
-    setTimeout(() => {
-      if (!showEnded) enterRound(round + 1)
+    later(() => {
+      enterRound(round + 1)
     }, 1500)
   }
 
@@ -659,8 +667,8 @@ export function openTriviaShowOverlay(
     }
     syncPartyScore()
     dodIdx++
-    setTimeout(() => {
-      if (!showEnded) renderDisOrDat()
+    later(() => {
+      renderDisOrDat()
     }, 520)
   }
 
@@ -761,8 +769,8 @@ export function openTriviaShowOverlay(
       }
     }
     syncPartyScore()
-    setTimeout(() => {
-      if (!showEnded) enterRound(5)
+    later(() => {
+      enterRound(5)
     }, 1800)
   }
 
@@ -807,8 +815,8 @@ export function openTriviaShowOverlay(
     }
     syncPartyScore()
     attackIdx++
-    setTimeout(() => {
-      if (!showEnded) renderAttackRound()
+    later(() => {
+      renderAttackRound()
     }, 520)
   }
 
@@ -818,7 +826,8 @@ export function openTriviaShowOverlay(
     bestScore = saveTriviaBest(score)
     const title = pickShowTitle(score, fooledCount)
     sound(523.25, 0.2, "sine", 0.05)
-    setTimeout(() => sound(783.99, 0.35, "sine", 0.05), 140)
+    const chimeId = window.setTimeout(() => sound(783.99, 0.35, "sine", 0.05), 140)
+    pendingTimeouts.add(chimeId)
     syncPartyScore()
     onFinish({ score, bestScore, title })
 
@@ -964,7 +973,10 @@ export function openTriviaShowOverlay(
   }
 
   function cleanup(): void {
+    showEnded = true
     cancelAnimationFrame(raf)
+    for (const id of pendingTimeouts) window.clearTimeout(id)
+    pendingTimeouts.clear()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
     window.removeEventListener("keydown", onKeyDown, true)

@@ -32,6 +32,7 @@ export type MapBuilding = {
   rendered_in_glb?: boolean
   centre?: [number, number]
   footprint: [number, number][]
+  holes?: [number, number][][]
 }
 
 export type VictoriaMapData = {
@@ -569,6 +570,47 @@ export function createFanTanPlaceholder(spawns: MapSpawn[]): THREE.Group {
   return group
 }
 
+function extractOuterRing(footprint: [number, number][] | undefined): [number, number][] | null {
+  if (!footprint || !footprint.length) return null
+  const ring = Array.isArray((footprint[0] as unknown[])?.[0])
+    ? (footprint[0] as unknown as [number, number][])
+    : footprint
+  return ring && ring.length >= 3 ? ring : null
+}
+
+function pointInsidePolygonWithHoles(
+  x: number,
+  z: number,
+  ring: [number, number][],
+  holes?: [number, number][][],
+): boolean {
+  if (!pointInRing(x, z, ring)) return false
+  if (holes) {
+    for (const h of holes) {
+      if (h.length >= 3 && pointInRing(x, z, h)) return false
+    }
+  }
+  return true
+}
+
+function polygonsOverlap(
+  ringA: [number, number][],
+  holesA: [number, number][][] | undefined,
+  centreA: [number, number],
+  ringB: [number, number][],
+  centreB: [number, number],
+): boolean {
+  if (pointInsidePolygonWithHoles(centreB[0], centreB[1], ringA, holesA)) return true
+  if (pointInRing(centreA[0], centreA[1], ringB)) return true
+  for (const [bx, bz] of ringB) {
+    if (pointInsidePolygonWithHoles(bx, bz, ringA, holesA)) return true
+  }
+  for (const [ax, az] of ringA) {
+    if (pointInRing(ax, az, ringB)) return true
+  }
+  return false
+}
+
 /**
  * Extrude ground-floor podiums for OSM buildings where `rendered_in_glb` is false
  * but upper `building:part` storeys (`min_height_m > 0`) were exported in the GLB.
@@ -585,18 +627,20 @@ export function createMissingBuildingBases(buildings: MapBuilding[]): THREE.Grou
   })
 
   for (const u of buildings) {
-    if (u.rendered_in_glb !== false || (u.min_height_m ?? 0) > 0 || !u.centre || !u.footprint?.length) continue
-    const [ux, uz] = u.centre
-    const above = floatingParts.filter((b) => Math.hypot(b.centre![0] - ux, b.centre![1] - uz) < 25)
+    if (u.rendered_in_glb !== false || (u.min_height_m ?? 0) > 0 || !u.centre) continue
+    const ring = extractOuterRing(u.footprint)
+    if (!ring) continue
+
+    const above = floatingParts.filter((b) => {
+      if (Math.hypot(b.centre![0] - u.centre![0], b.centre![1] - u.centre![1]) > 80) return false
+      const bRing = extractOuterRing(b.footprint)
+      if (!bRing) return pointInsidePolygonWithHoles(b.centre![0], b.centre![1], ring, u.holes)
+      return polygonsOverlap(ring, u.holes, u.centre!, bRing, b.centre!)
+    })
     if (!above.length) continue
 
-    const ring = Array.isArray((u.footprint[0] as unknown[])?.[0])
-      ? (u.footprint[0] as unknown as [number, number][])
-      : u.footprint
-    if (!ring || ring.length < 3) continue
-
     const minFloatingY = above.reduce((m, b) => Math.min(m, b.min_height_m), Infinity)
-    const topY = Math.max(u.height_m ?? 3.5, Number.isFinite(minFloatingY) ? minFloatingY : 3.5) + 0.08
+    const topY = (Number.isFinite(minFloatingY) ? minFloatingY : u.height_m ?? 3.5) + 0.06
     const depth = topY + 0.15
 
     const shape = new THREE.Shape()
@@ -605,6 +649,20 @@ export function createMissingBuildingBases(buildings: MapBuilding[]): THREE.Grou
       shape.lineTo(ring[i][0], -ring[i][1])
     }
     shape.closePath()
+
+    if (u.holes?.length) {
+      const shapeHoles = (shape as unknown as { holes: THREE.Shape[] }).holes
+      for (const holeRing of u.holes) {
+        if (holeRing.length < 3) continue
+        const holePath = new THREE.Shape()
+        holePath.moveTo(holeRing[0][0], -holeRing[0][1])
+        for (let i = 1; i < holeRing.length; i++) {
+          holePath.lineTo(holeRing[i][0], -holeRing[i][1])
+        }
+        holePath.closePath()
+        shapeHoles.push(holePath)
+      }
+    }
 
     const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false })
     const mesh = new THREE.Mesh(geom, baseMat)
