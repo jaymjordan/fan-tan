@@ -1,4 +1,8 @@
+import { spotById, spotVisible } from "../world/city"
+
 export type NpcPropKind = "guitar" | "book" | "leash" | "counter" | "bus_seat"
+
+export type NpcInteriorRoom = "claremont" | "pace" | "ballet" | "village" | "bus"
 
 export type NpcAnchor = {
   /** Optional `map_data.json` landmark name (e.g. "Market Square", "Uptown (mall)"). */
@@ -25,6 +29,12 @@ export type NpcConfig = {
   busLocalPos?: [number, number, number]
   /** Story interaction id. When set, Look uses that spot instead of generic NPC talk. */
   storySpot?: string
+  /** Day-scoped story spots that share this one model (Ren and Sam at PACE). */
+  storySpots?: string[]
+  /** Off-map interior lot room, or the story bus. Hidden unless that room is active. */
+  interiorRoom?: NpcInteriorRoom
+  /** Skip head look, used for the seated story-bus driver. */
+  seated?: boolean
   anchor: NpcAnchor
   patrolOffsets?: [number, number][]
   prop?: NpcPropKind
@@ -54,6 +64,185 @@ export const NPC_CAST: NpcConfig[] = [
       "Come in out of the alley. We can start with a quiet hum and see where the breath wants to go.",
       "Leave a little space after the last note. The silence is part of the phrase.",
       "Water after, please. The sweet stuff can wait until you've sung.",
+    ],
+  },
+  {
+    id: "jules",
+    name: "Jules",
+    role: "Classmate",
+    model: "/npcs/jules.glb",
+    heightM: 1.62,
+    hipsM: 0.8387,
+    defaultClip: "idle",
+    roleClip: "wave",
+    yaw: 1.816,
+    storySpot: "school_jules",
+    interiorRoom: "claremont",
+    anchor: {
+      anchorName: "claremont_jules",
+      offset: [0, 0, 0],
+      fallbackPos: [4501.8, 0, 4562.4],
+    },
+    dialogue: [
+      "Lunch is real food, just so we're clear. The neon cans are a hobby.",
+      "The art room was throwing out colour tests. Mossy ones last longest.",
+    ],
+  },
+  {
+    id: "alvarez",
+    name: "Mr. Alvarez",
+    role: "History teacher",
+    model: "/npcs/alvarez.glb",
+    heightM: 1.78,
+    hipsM: 0.9215,
+    defaultClip: "idle",
+    roleClip: "read",
+    yaw: 0.899,
+    storySpot: "school_alvarez",
+    interiorRoom: "claremont",
+    anchor: {
+      anchorName: "claremont_alvarez",
+      offset: [0, 0, 0],
+      fallbackPos: [4500.4, 0, 4554.6],
+    },
+    prop: "book",
+    propBone: "mixamorigLeftHand",
+    propRestPos: [0, 1.12, 0.34],
+    dialogue: [
+      "The newly sorted cart is along the wall. I left the music books on top.",
+      "History is mostly people keeping the useful page and losing the rest.",
+    ],
+  },
+  {
+    id: "ren",
+    name: "Ren",
+    role: "Rehearsal lead",
+    model: "/npcs/ren.glb",
+    heightM: 1.72,
+    hipsM: 0.8904,
+    defaultClip: "idle",
+    roleClip: "wave",
+    yaw: -1.52,
+    storySpots: ["pace_ren", "pace_ren6", "pace_ren21", "pace_ren22", "pace_ren23", "pace_ren24"],
+    interiorRoom: "pace",
+    anchor: {
+      anchorName: "pace_ren",
+      offset: [0, 0, 0],
+      fallbackPos: [4502.6, 0, 4500.6],
+    },
+    dialogue: [
+      "Leave a little air after the last note. The room needs it.",
+      "Same mark as last time. We can start when you're ready.",
+    ],
+  },
+  {
+    id: "sam",
+    name: "Sam",
+    role: "Rehearsal partner",
+    model: "/npcs/sam.glb",
+    heightM: 1.68,
+    hipsM: 0.8697,
+    defaultClip: "idle",
+    roleClip: "wave",
+    yaw: -0.814,
+    storySpots: ["pace_sam", "pace_sam17", "pace_sam23"],
+    interiorRoom: "pace",
+    anchor: {
+      anchorName: "pace_sam",
+      offset: [0, 0, 0],
+      fallbackPos: [4498.4, 0, 4497.6],
+    },
+    dialogue: [
+      "I can take the harmony if you want the line.",
+      "The work light is doing that flicker again. We'll run it anyway.",
+    ],
+  },
+  {
+    id: "rowan",
+    name: "Rowan",
+    role: "Harbour regular",
+    model: "/npcs/rowan.glb",
+    heightM: 1.7,
+    hipsM: 0.8801,
+    defaultClip: "idle",
+    roleClip: "wave",
+    yaw: -1.736,
+    storySpot: "harbour_rowan",
+    anchor: {
+      anchorName: "inner_harbour_rowan",
+      offset: [0, 0, 0],
+      fallbackPos: [6, 0, 55],
+    },
+    dialogue: [
+      "If you squint, the legislature is a cake. Don't quote me.",
+      "December lights on the causeway go on before anyone admits it's dark.",
+    ],
+  },
+  {
+    id: "pell",
+    name: "Ms. Pell",
+    role: "Ballet teacher",
+    model: "/npcs/pell.glb",
+    heightM: 1.66,
+    hipsM: 0.8594,
+    defaultClip: "idle",
+    roleClip: "wave",
+    yaw: 1.659,
+    storySpot: "ballet_pell",
+    interiorRoom: "ballet",
+    anchor: {
+      anchorName: "ballet_pell",
+      offset: [0, 0, 0],
+      fallbackPos: [4501.2, 0, 4620.6],
+    },
+    dialogue: [
+      "Soft knees. The month is long.",
+      "Again, with room in your shoulders. The movement can be yours.",
+    ],
+  },
+  {
+    id: "clerk",
+    name: "Clerk",
+    role: "Thrift shop clerk",
+    model: "/npcs/clerk.glb",
+    heightM: 1.6,
+    hipsM: 0.8283,
+    defaultClip: "idle",
+    roleClip: "idle_counter",
+    yaw: 0.532,
+    storySpot: "village_clerk",
+    interiorRoom: "village",
+    anchor: {
+      anchorName: "store_st_thrift_clerk",
+      offset: [0, 0, 0],
+      fallbackPos: [4504.4, 0, 4795.0],
+    },
+    dialogue: [
+      "Store St. Thrift. If it fits and it has a story, it's probably in aisle three.",
+      "The floral things go fast. You already have an eye for them.",
+    ],
+  },
+  {
+    id: "bus_driver",
+    name: "Denise Okada",
+    role: "Bus driver",
+    model: "/npcs/denise_okada.glb",
+    heightM: 1.65,
+    hipsM: 0.854,
+    defaultClip: "sit_drive",
+    roleClip: "sit_drive",
+    yaw: -1.529,
+    storySpot: "bus_driver",
+    interiorRoom: "bus",
+    seated: true,
+    anchor: {
+      anchorName: "story_bus_driver",
+      offset: [0, 0, 0],
+      fallbackPos: [-28.654, 0.32, -192.346],
+    },
+    dialogue: [
+      "Watch your step. The stairs get slick after the mist.",
+      "Douglas and back, same corners, different coats every hour.",
     ],
   },
   {
@@ -371,4 +560,36 @@ export function resolveNpcPosition(
     }
   }
   return [...cfg.anchor.fallbackPos]
+}
+
+/** Story interaction ids bound to this NPC. Empty for the supporting cast. */
+export function npcStorySpotIds(cfg: NpcConfig): string[] {
+  if (cfg.storySpots?.length) return [...cfg.storySpots]
+  return cfg.storySpot ? [cfg.storySpot] : []
+}
+
+export type StoryNpcPresence = {
+  inHome?: boolean
+  activeRoom?: string | null
+}
+
+/** Whether a story GLB should be drawn for this day, flags, and room. */
+export function storyNpcVisible(
+  cfg: NpcConfig,
+  day: number,
+  flags: Record<string, boolean>,
+  opts: StoryNpcPresence = {},
+): boolean {
+  const ids = npcStorySpotIds(cfg)
+  if (!ids.length) return true
+  if (opts.inHome) return false
+  const anySpot = ids.some((id) => {
+    const spot = spotById(id)
+    return !!spot && spotVisible(spot, day, flags)
+  })
+  if (!anySpot) return false
+  if (cfg.interiorRoom && cfg.interiorRoom !== "bus") {
+    return opts.activeRoom === cfg.interiorRoom
+  }
+  return true
 }
