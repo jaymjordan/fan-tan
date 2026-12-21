@@ -29,6 +29,7 @@ import {
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
+import { cullThriftShopBuilding, loadThriftShop, THRIFT_DETAIL_EXCLUDES } from "./thriftShop"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
 import { buildProceduralHeroClips } from "./heroAnims"
@@ -628,6 +629,7 @@ export function loadWorldAssets(opts: {
     if (bp) {
       for (const k of bp.details) merged.add(k)
     }
+    for (const k of THRIFT_DETAIL_EXCLUDES) merged.add(k)
     return merged
   })
 
@@ -664,6 +666,17 @@ export function loadWorldAssets(opts: {
       },
     })
   }
+
+  loadThriftShop({
+    cityGroup: scenery.group,
+    windowMats: scenery.windows,
+    signMats: scenery.signs,
+    onWindowsUpdated: opts.onCityLoaded,
+    onPropsAttach: (attach) => {
+      if (streetProps) attach(streetProps)
+      else pendingPropsAttach.push(attach)
+    },
+  })
 
   if (landmarksMetaPromise) {
     void loadLandmarks({
@@ -802,6 +815,8 @@ export function loadWorldAssets(opts: {
           console.info(`cullDragonAlley: removed ${removed} triangles`)
         }
       }
+      const thriftRemoved = cullThriftShopBuilding(root)
+      console.info(`cullThriftShopBuilding: removed ${thriftRemoved} triangles`)
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

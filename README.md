@@ -12,6 +12,10 @@ The extracted TypeScript source is now the main project. A separate earlier visu
 
 The home ground-floor facade has a visible, unobstructed doorway matching its collision gap, with ironwork beside the entrance. The camera holds a chosen view briefly, recenters gradually, and looks down toward the street when pulled back outdoors. Exiting home faces the open street route. Brick, paving, and road textures have deterministic wear and grain drawn in code, with no image files. These changes preserve the authored day scripts and save format.
 
+## Store Street thrift shop facade (December 21, 2026)
+
+The blank grey extrusion at 1810 Store Street is replaced with a hand-built thrift shop storefront on the OSM footprint. The east Store Street face and the north Herald Street face have banded stucco, brick pilasters, a parapet cornice, warm display windows with rack and mannequin silhouettes, a striped entrance canopy, a donations bay, and sconces that read at day and lantern hour. Signs use generic copy only: STORE ST. THRIFT, THRIFT SHOP, DONATIONS, and OPEN DAILY. The Day 9 interior quest spots stay in the off-map shop room. A decorative outdoor marker sits on the Store Street sidewalk in front of the new doors. Map data credit remains © OpenStreetMap contributors.
+
 ## Street facade pass (December 6, 2026)
 
 The Chinatown blocks now have framed window bays, glass highlights, sills, roof trim, and small awnings on both street faces. The geometry is merged into existing material buckets to limit draw calls. The follow camera stays in the player's current zone, so it no longer passes through the home doorway into the building when the player faces the street outside. These are stylized code-built details rather than photo models; actual device frame rates still need checking on the target MacBook and iPhone.
