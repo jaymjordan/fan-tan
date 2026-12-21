@@ -1,3 +1,4 @@
+import * as THREE from "three"
 import {
   fetchPartyRace,
   openPartyStream,
@@ -95,6 +96,7 @@ const LANDMARKS = [
 ]
 
 const COURSE_LEN = 1750
+const ROAD_HALF_W = 5.4
 const RIVAL_COLOURS = [
   ["#8fd15a", "#3d6b35"],
   ["#e57373", "#7b2c2c"],
@@ -103,8 +105,279 @@ const RIVAL_COLOURS = [
   ["#ffb74d", "#87531a"],
 ]
 
+function makeAsphaltTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 512
+  c.height = 512
+  const g = c.getContext("2d")!
+  g.fillStyle = "#19202b"
+  g.fillRect(0, 0, 512, 512)
+  // Subtle wet aggregate speckle
+  for (let i = 0; i < 2400; i++) {
+    const x = (i * 73) % 512
+    const y = (i * 137) % 512
+    g.fillStyle = i % 3 === 0 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.12)"
+    g.fillRect(x, y, 2, 4)
+  }
+  // Dashed lane lines
+  g.fillStyle = "rgba(240, 215, 138, 0.72)"
+  for (const lx of [170, 342]) {
+    for (let y = 16; y < 512; y += 64) {
+      g.fillRect(lx - 3, y, 6, 34)
+    }
+  }
+  // Edge kerb stripes
+  g.fillStyle = "rgba(235, 226, 206, 0.35)"
+  g.fillRect(6, 0, 5, 512)
+  g.fillRect(501, 0, 5, 512)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  ;(tex as unknown as { repeat: { set(x: number, y: number): void } }).repeat.set(1, 18)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function makeLedSignTexture(text: string): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 256
+  c.height = 48
+  const g = c.getContext("2d")!
+  g.fillStyle = "#0b0d12"
+  g.fillRect(0, 0, 256, 48)
+  g.fillStyle = "#ffb84d"
+  g.font = "bold 22px monospace"
+  g.textAlign = "center"
+  g.textBaseline = "middle"
+  g.fillText(text, 128, 25)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function makeQuestionTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 128
+  c.height = 128
+  const g = c.getContext("2d")!
+  g.fillStyle = "#d94f3d"
+  g.fillRect(0, 0, 128, 128)
+  g.strokeStyle = "#f7eedb"
+  g.lineWidth = 8
+  g.strokeRect(8, 8, 112, 112)
+  g.fillStyle = "#fff5d1"
+  g.font = "bold 76px system-ui, sans-serif"
+  g.textAlign = "center"
+  g.textBaseline = "middle"
+  g.fillText("?", 64, 68)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function makeChevronTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 128
+  c.height = 128
+  const g = c.getContext("2d")!
+  g.fillStyle = "rgba(25, 32, 43, 0.2)"
+  g.fillRect(0, 0, 128, 128)
+  g.strokeStyle = "#f4d06f"
+  g.lineWidth = 14
+  g.lineCap = "round"
+  for (const yOff of [42, 86]) {
+    g.beginPath()
+    g.moveTo(22, yOff + 22)
+    g.lineTo(64, yOff - 14)
+    g.lineTo(106, yOff + 22)
+    g.stroke()
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+interface BusRig {
+  group: THREE.Group
+  wheels: THREE.Mesh[]
+  shield: THREE.Mesh
+  brakeMat: THREE.MeshStandardMaterial
+}
+
+function createBusRig(colourTop: string, colourSide: string, ledLabel: string, withHeadlightCones: boolean): BusRig {
+  const group = new THREE.Group()
+  const lowerMat = new THREE.MeshStandardMaterial({ color: colourSide, roughness: 0.42, metalness: 0.15 })
+  const upperMat = new THREE.MeshStandardMaterial({ color: colourTop, roughness: 0.38, metalness: 0.12 })
+  const winMat = new THREE.MeshStandardMaterial({
+    color: "#ffe4a8",
+    emissive: "#ffbe55",
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+  })
+  const darkMat = new THREE.MeshStandardMaterial({ color: "#1c2028", roughness: 0.7 })
+  const wheelMat = new THREE.MeshStandardMaterial({ color: "#16181e", roughness: 0.85 })
+  const rimMat = new THREE.MeshStandardMaterial({ color: "#b9c2cf", roughness: 0.3, metalness: 0.7 })
+  const headMat = new THREE.MeshStandardMaterial({ color: "#fff8de", emissive: "#fff1b8", emissiveIntensity: 1.6 })
+  const brakeMat = new THREE.MeshStandardMaterial({ color: "#ff3b30", emissive: "#ff2d20", emissiveIntensity: 1.4 })
+
+  // Lower deck
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.45, 7.6), lowerMat)
+  lower.position.y = 1.05
+  lower.castShadow = true
+  lower.receiveShadow = true
+  group.add(lower)
+
+  // Upper deck
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.45, 7.25), upperMat)
+  upper.position.set(0, 2.48, 0.05)
+  upper.castShadow = true
+  upper.receiveShadow = true
+  group.add(upper)
+
+  // Roof cap
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.16, 7.05), upperMat)
+  roof.position.set(0, 3.26, 0.05)
+  group.add(roof)
+
+  // Glowing side window strips (upper & lower)
+  for (const sx of [-1.18, 1.18]) {
+    const winLo = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.62, 6.2), winMat)
+    winLo.position.set(sx, 1.24, 0.1)
+    const winHi = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.68, 6.1), winMat)
+    winHi.position.set(sx, 2.55, 0.1)
+    group.add(winLo, winHi)
+  }
+
+  // Front & rear windshields
+  const frontWinLo = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.72, 0.06), darkMat)
+  frontWinLo.position.set(0, 1.26, -3.81)
+  const frontWinHi = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.74, 0.06), winMat)
+  frontWinHi.position.set(0, 2.54, -3.59)
+  group.add(frontWinLo, frontWinHi)
+
+  // Destination LED bar
+  const ledTex = makeLedSignTexture(ledLabel)
+  const ledMat = new THREE.MeshBasicMaterial({ map: ledTex })
+  const ledMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.24), ledMat)
+  ledMesh.position.set(0, 3.03, -3.61)
+  ledMesh.rotation.y = Math.PI
+  group.add(ledMesh)
+
+  // Twin headlights & brake lights
+  for (const lx of [-0.78, 0.78]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headMat)
+    hl.position.set(lx, 0.68, -3.82)
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.08), brakeMat)
+    bl.position.set(lx, 0.72, 3.82)
+    group.add(hl, bl)
+
+    if (withHeadlightCones) {
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(1.45, 9.5, 16),
+        new THREE.MeshBasicMaterial({
+          color: "#ffe9a8",
+          transparent: true,
+          opacity: 0.09,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      )
+      cone.rotation.x = Math.PI / 2
+      cone.position.set(lx, 0.62, -8.5)
+      group.add(cone)
+    }
+  }
+
+  // 4 rotating rubber wheels
+  const wheels: THREE.Mesh[] = []
+  const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.34, 14)
+  wheelGeo.rotateZ(Math.PI / 2)
+  const rimGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.36, 10)
+  rimGeo.rotateZ(Math.PI / 2)
+  for (const [wx, wz] of [
+    [-1.12, -2.25],
+    [1.12, -2.25],
+    [-1.12, 2.25],
+    [1.12, 2.25],
+  ]) {
+    const wheel = new THREE.Mesh(wheelGeo, wheelMat)
+    wheel.position.set(wx, 0.48, wz)
+    wheel.castShadow = true
+    const rim = new THREE.Mesh(rimGeo, rimMat)
+    wheel.add(rim)
+    group.add(wheel)
+    wheels.push(wheel)
+  }
+
+  // Cedar shield bubble
+  const shield = new THREE.Mesh(
+    new THREE.SphereGeometry(4.3, 20, 14),
+    new THREE.MeshBasicMaterial({
+      color: "#f4d06f",
+      transparent: true,
+      opacity: 0.2,
+      wireframe: true,
+      depthWrite: false,
+    }),
+  )
+  shield.position.y = 1.75
+  shield.visible = false
+  group.add(shield)
+
+  return { group, wheels, shield, brakeMat }
+}
+
+function createTrafficCar(colour: string): THREE.Group {
+  const g = new THREE.Group()
+  const bodyMat = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.35, metalness: 0.25 })
+  const cabinMat = new THREE.MeshStandardMaterial({ color: "#1d2430", roughness: 0.2, metalness: 0.3 })
+  const tailMat = new THREE.MeshStandardMaterial({ color: "#ff3b30", emissive: "#ff2d20", emissiveIntensity: 1.5 })
+  const headMat = new THREE.MeshStandardMaterial({ color: "#fff7db", emissive: "#ffe9a8", emissiveIntensity: 1.4 })
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.68, 4.1), bodyMat)
+  body.position.y = 0.56
+  body.castShadow = true
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.58, 2.1), cabinMat)
+  cabin.position.set(0, 1.16, 0.1)
+  cabin.castShadow = true
+  g.add(body, cabin)
+
+  for (const lx of [-0.62, 0.62]) {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.06), tailMat)
+    tl.position.set(lx, 0.62, 2.06)
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.06), headMat)
+    hl.position.set(lx, 0.58, -2.06)
+    g.add(tl, hl)
+  }
+  return g
+}
+
+function disposeThreeScene(scene: THREE.Scene, renderer: THREE.WebGLRenderer): void {
+  scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+      const meshObj = obj as unknown as {
+        geometry?: { dispose?: () => void }
+        material?: THREE.Material | THREE.Material[]
+      }
+      meshObj.geometry?.dispose?.()
+      const mats = Array.isArray(meshObj.material) ? meshObj.material : [meshObj.material]
+      for (const m of mats) {
+        if (!m) continue
+        for (const val of Object.values(m)) {
+          if (val && typeof val === "object" && "isTexture" in val) {
+            ;(val as { dispose?: () => void }).dispose?.()
+          }
+        }
+        ;(m as unknown as { dispose?: () => void }).dispose?.()
+      }
+    }
+  })
+  ;(renderer as unknown as { dispose?: () => void }).dispose?.()
+}
+
 /**
- * Opens an interactive 60 fps Mario Kart-style Douglas St double-decker bus race overlay.
+ * Opens an interactive 60 fps 3D chase-camera Douglas St double-decker bus race overlay.
  * Supports Solo vs AI and live PvP when `coopSession` is provided.
  */
 export function openBusRaceOverlay(
@@ -116,13 +389,13 @@ export function openBusRaceOverlay(
   const overlay = document.createElement("div")
   overlay.className = "minigame-overlay"
   overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,15,22,1);display:flex;align-items:center;justify-content:center;padding:12px;"
+    "position:absolute;inset:0;z-index:20;background:rgba(12,15,22,1);display:flex;align-items:center;justify-content:center;padding:10px;"
 
   const card = document.createElement("div")
   card.style.cssText =
-    "width:min(780px,100%);background:#1a1e28;border:1px solid #3a4458;border-radius:14px;padding:14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.6);"
+    "width:min(960px,100%);background:#141822;border:1px solid #3a4458;border-radius:14px;padding:12px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:8px;"
   card.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
       <div>
         <strong style="font-size:1.05rem;">Route 30 · Douglas Grand Prix</strong>
         <div style="font-size:0.76rem;color:#b7c0cc;">W/Up gas · S/Down brake · A/D steer · Space boost · E use item</div>
@@ -137,17 +410,204 @@ export function openBusRaceOverlay(
         <button type="button" class="mini" data-race-close>Close</button>
       </div>
     </div>
-    <canvas width="740" height="440" style="width:100%;height:auto;border-radius:10px;background:#10151f;display:block;"></canvas>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:0.84rem;" data-race-status></div>
+    <div style="position:relative;width:100%;aspect-ratio:16/9;background:#0a0e16;border-radius:10px;overflow:hidden;border:1px solid #2b3446;">
+      <canvas style="width:100%;height:100%;display:block;"></canvas>
+      <div data-race-countdown style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none;font-size:3rem;font-weight:800;color:#f0d78a;text-shadow:0 4px 20px rgba(0,0,0,0.85);"></div>
+      <div data-race-landmark style="position:absolute;top:12px;left:14px;padding:4px 10px;border-radius:999px;background:rgba(12,15,22,0.78);color:#f0d78a;font-size:0.78rem;font-weight:600;pointer-events:none;">Douglas St · Start</div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;" data-race-status></div>
   `
   overlay.appendChild(card)
   host.appendChild(overlay)
 
   const canvas = card.querySelector("canvas")!
-  const ctx = canvas.getContext("2d")!
   const statusEl = card.querySelector<HTMLElement>("[data-race-status]")!
+  const countdownEl = card.querySelector<HTMLElement>("[data-race-countdown]")!
+  const landmarkEl = card.querySelector<HTMLElement>("[data-race-landmark]")!
   const itemBtn = card.querySelector<HTMLButtonElement>("[data-race-item]")!
   const pvpBtn = card.querySelector<HTMLButtonElement>("[data-race-pvp]")
+
+  // Three.js scene setup
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.08
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color("#0b101b")
+  scene.fog = new THREE.FogExp2("#0d1422", 0.013)
+
+  const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.2, 260)
+  camera.position.set(0, 4.4, 9.6)
+
+  const hemi = new THREE.HemisphereLight("#7fa4d4", "#1b2029", 0.78)
+  scene.add(hemi)
+  const moonSun = new THREE.DirectionalLight("#c9dcf5", 0.95)
+  moonSun.position.set(16, 28, 18)
+  moonSun.castShadow = true
+  moonSun.shadow.mapSize.set(1024, 1024)
+  moonSun.shadow.camera.near = 2
+  moonSun.shadow.camera.far = 90
+  moonSun.shadow.camera.left = -24
+  moonSun.shadow.camera.right = 24
+  moonSun.shadow.camera.top = 24
+  moonSun.shadow.camera.bottom = -24
+  scene.add(moonSun)
+
+  // Road, kerbs, sidewalks
+  const asphaltTex = makeAsphaltTexture()
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: asphaltTex,
+    roughness: 0.22,
+    metalness: 0.14,
+  })
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF_W * 2, 260), roadMat)
+  road.rotation.x = -Math.PI / 2
+  road.position.z = -90
+  road.receiveShadow = true
+  scene.add(road)
+
+  const sidewalkMat = new THREE.MeshStandardMaterial({ color: "#2d3442", roughness: 0.75 })
+  const kerbMat = new THREE.MeshStandardMaterial({ color: "#545d6d", roughness: 0.65 })
+  for (const sx of [-1, 1]) {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.16, 260), sidewalkMat)
+    sw.position.set(sx * (ROAD_HALF_W + 3.25), 0.08, -90)
+    sw.receiveShadow = true
+    const kerb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 260), kerbMat)
+    kerb.position.set(sx * (ROAD_HALF_W + 0.14), 0.1, -90)
+    scene.add(sw, kerb)
+  }
+
+  // Pooled heritage streetlamps & storefronts + trees
+  const lampGroup = new THREE.Group()
+  const poleMat = new THREE.MeshStandardMaterial({ color: "#1d2a24", roughness: 0.5, metalness: 0.6 })
+  const globeMat = new THREE.MeshStandardMaterial({
+    color: "#ffdf9e",
+    emissive: "#ffb347",
+    emissiveIntensity: 1.8,
+  })
+  const lampPairs: Array<{ zBase: number; group: THREE.Group }> = []
+  const pooledLampLights = Array.from({ length: 6 }, () => {
+    const pl = new THREE.PointLight("#ffae52", 14, 24, 1.6)
+    scene.add(pl)
+    return pl
+  })
+  for (let i = 0; i < 8; i++) {
+    const row = new THREE.Group()
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 4.4, 8), poleMat)
+      post.position.set(sx * (ROAD_HALF_W + 0.8), 2.2, 0)
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), globeMat)
+      globe.position.set(sx * (ROAD_HALF_W + 0.8), 4.55, 0)
+      row.add(post, globe)
+    }
+    lampGroup.add(row)
+    lampPairs.push({ zBase: i * 28, group: row })
+  }
+  scene.add(lampGroup)
+
+  const buildingGroup = new THREE.Group()
+  const bldColours = ["#5c3731", "#444c5e", "#665544", "#3d4f49"]
+  const winGlowMat = new THREE.MeshStandardMaterial({ color: "#ffe3a8", emissive: "#ffbe55", emissiveIntensity: 0.7 })
+  const treeFoliageMat = new THREE.MeshStandardMaterial({ color: "#2d4c38", roughness: 0.85 })
+  const trunkMat = new THREE.MeshStandardMaterial({ color: "#4a3426", roughness: 0.9 })
+  const propsLoop: Array<{ zBase: number; group: THREE.Group }> = []
+  for (let i = 0; i < 12; i++) {
+    const row = new THREE.Group()
+    for (const sx of [-1, 1]) {
+      const bh = 8 + ((i * 5 + (sx > 0 ? 3 : 0)) % 9)
+      const bMat = new THREE.MeshStandardMaterial({ color: bldColours[(i + (sx > 0 ? 1 : 0)) % bldColours.length], roughness: 0.82 })
+      const bld = new THREE.Mesh(new THREE.BoxGeometry(6.5, bh, 14), bMat)
+      bld.position.set(sx * (ROAD_HALF_W + 7.2), bh / 2, 0)
+      bld.castShadow = true
+      bld.receiveShadow = true
+      const shopWin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.2, 10), winGlowMat)
+      shopWin.position.set(sx * (ROAD_HALF_W + 3.92), 1.6, 0)
+      row.add(bld, shopWin)
+
+      if (i % 2 === 0) {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 1.8, 6), trunkMat)
+        trunk.position.set(sx * (ROAD_HALF_W + 2.4), 0.9, 6)
+        const crown = new THREE.Mesh(new THREE.OctahedronGeometry(1.25), treeFoliageMat)
+        crown.position.set(sx * (ROAD_HALF_W + 2.4), 2.7, 6)
+        row.add(trunk, crown)
+      }
+    }
+    buildingGroup.add(row)
+    propsLoop.push({ zBase: i * 18, group: row })
+  }
+  scene.add(buildingGroup)
+
+  // Player bus + pool of rival buses, traffic cars, item cubes, boost pads, hazards
+  const playerBus = createBusRig("#f0d78a", "#2c6f91", "30 UPTOWN", true)
+  scene.add(playerBus.group)
+
+  const rivalPool: BusRig[] = RIVAL_COLOURS.map(([top, side], i) => {
+    const rig = createBusRig(top, side, `30 RIVAL ${i + 1}`, false)
+    rig.group.visible = false
+    scene.add(rig.group)
+    return rig
+  })
+
+  // Finish banner arch
+  const finishGroup = new THREE.Group()
+  const archPostMat = new THREE.MeshStandardMaterial({ color: "#e8dec8", roughness: 0.5 })
+  for (const sx of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 6.2, 10), archPostMat)
+    p.position.set(sx * (ROAD_HALF_W + 0.5), 3.1, 0)
+    finishGroup.add(p)
+  }
+  const finishBanner = new THREE.Mesh(
+    new THREE.BoxGeometry(ROAD_HALF_W * 2 + 1.2, 1.3, 0.35),
+    new THREE.MeshStandardMaterial({ color: "#d94f3d", emissive: "#521a14", roughness: 0.4 }),
+  )
+  finishBanner.position.set(0, 5.6, 0)
+  finishGroup.add(finishBanner)
+  finishGroup.visible = false
+  scene.add(finishGroup)
+
+  // Rain streaks
+  const rainCount = 360
+  const rainPos = new Float32Array(rainCount * 3)
+  for (let i = 0; i < rainCount; i++) {
+    rainPos[i * 3] = (Math.random() - 0.5) * 30
+    rainPos[i * 3 + 1] = Math.random() * 14
+    rainPos[i * 3 + 2] = -Math.random() * 45 + 8
+  }
+  const rainGeo = new THREE.BufferGeometry()
+  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3))
+  const rainPoints = new THREE.Points(
+    rainGeo,
+    new THREE.PointsMaterial({ color: "#b8d4f5", size: 0.14, transparent: true, opacity: 0.55 }),
+  )
+  scene.add(rainPoints)
+
+  // Tire-spray particles
+  const sprayCount = 48
+  const sprayPos = new Float32Array(sprayCount * 3)
+  const sprayGeo = new THREE.BufferGeometry()
+  sprayGeo.setAttribute("position", new THREE.BufferAttribute(sprayPos, 3))
+  const sprayPoints = new THREE.Points(
+    sprayGeo,
+    new THREE.PointsMaterial({ color: "#d4e3f5", size: 0.24, transparent: true, opacity: 0.5 }),
+  )
+  scene.add(sprayPoints)
+
+  const qTex = makeQuestionTexture()
+  const chevronTex = makeChevronTexture()
+  const itemCubeGeo = new THREE.BoxGeometry(1.15, 1.15, 1.15)
+  const itemCubeMat = new THREE.MeshStandardMaterial({
+    map: qTex,
+    emissive: "#b33a2b",
+    emissiveIntensity: 0.45,
+    transparent: true,
+    opacity: 0.92,
+    roughness: 0.2,
+  })
+  const boostPadGeo = new THREE.PlaneGeometry(1.9, 3.2)
+  const boostPadMat = new THREE.MeshBasicMaterial({ map: chevronTex, transparent: true })
 
   let pvpMode = false
   let pvpStartAt = 0
@@ -167,6 +627,7 @@ export function openBusRaceOverlay(
   let turboUntil = 0
   let shieldUntil = 0
   let spinUntil = 0
+  let shakeUntil = 0
   let elapsed = 0
   let countdown = 2.4
   let finished = false
@@ -180,28 +641,56 @@ export function openBusRaceOverlay(
   const itemBoxes: ItemBox[] = []
   const boostPads: BoostPad[] = []
 
+  const trafficMeshes: THREE.Group[] = []
+  const itemMeshes: THREE.Mesh[] = []
+  const boostMeshes: THREE.Mesh[] = []
+  const hazardMeshes: THREE.Mesh[] = []
+
+  function clearTrackMeshes(): void {
+    const s = scene as unknown as { remove(o: THREE.Object3D): void }
+    for (const m of trafficMeshes) s.remove(m)
+    for (const m of itemMeshes) s.remove(m)
+    for (const m of boostMeshes) s.remove(m)
+    for (const m of hazardMeshes) s.remove(m)
+    trafficMeshes.length = 0
+    itemMeshes.length = 0
+    boostMeshes.length = 0
+    hazardMeshes.length = 0
+  }
+
   function buildTrack(): void {
+    clearTrackMeshes()
     obstacles.length = 0
     itemBoxes.length = 0
     boostPads.length = 0
     hazards.length = 0
     for (let d = 170; d < COURSE_LEN - 90; d += 105) {
       const lane = ((d * 17) % 3) - 1
-      obstacles.push({
-        lane,
-        dist: d,
-        speed: 12 + ((d * 7) % 6),
-        colour: d % 2 === 0 ? "#475970" : "#78423d",
-      })
+      const colour = d % 2 === 0 ? "#475970" : "#78423d"
+      obstacles.push({ lane, dist: d, speed: 12 + ((d * 7) % 6), colour })
+      const car = createTrafficCar(colour)
+      car.visible = false
+      scene.add(car)
+      trafficMeshes.push(car)
     }
     for (let d = 220; d < COURSE_LEN - 150; d += 260) {
       for (const lane of [-1, 0, 1]) {
         itemBoxes.push({ lane, dist: d, respawnAt: 0 })
+        const cube = new THREE.Mesh(itemCubeGeo, itemCubeMat)
+        cube.visible = false
+        scene.add(cube)
+        itemMeshes.push(cube)
       }
     }
     for (let d = 340; d < COURSE_LEN - 140; d += 320) {
       const lane = ((d * 13) % 3) - 1
       boostPads.push({ lane, dist: d })
+      const pad = new THREE.Mesh(boostPadGeo, boostPadMat)
+      pad.rotation.x = -Math.PI / 2
+      pad.position.y = 0.03
+      pad.visible = false
+      scene.add(pad)
+      boostMeshes.push(pad)
     }
     aiRacers = [
       { name: "DENISE", dist: 0, laneX: -0.38, speed: 24, baseSpeed: 30.2, phase: 0.4, colourTop: "#8fd15a", colourSide: "#3d6b35", spinUntil: 0, finishedSec: null },
@@ -210,6 +699,18 @@ export function openBusRaceOverlay(
     ]
   }
   buildTrack()
+
+  function resize(): void {
+    const rect = canvas.getBoundingClientRect()
+    const w = Math.max(1, Math.floor(rect.width))
+    const h = Math.max(1, Math.floor(rect.height))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }
+  const resizeObs = new ResizeObserver(resize)
+  resizeObs.observe(canvas)
+  resize()
 
   function resetRace(isPvp: boolean): void {
     pvpMode = isPvp
@@ -221,6 +722,7 @@ export function openBusRaceOverlay(
     turboUntil = 0
     shieldUntil = 0
     spinUntil = 0
+    shakeUntil = 0
     elapsed = 0
     countdown = 2.4
     finished = false
@@ -343,54 +845,24 @@ export function openBusRaceOverlay(
     onClose()
   })
 
-  function drawBus(
-    cx: number,
-    cy: number,
-    colourTop: string,
-    colourSide: string,
-    label: string,
-    shielded: boolean,
-    spinning: boolean,
-  ): void {
-    ctx.save()
-    ctx.translate(cx, cy)
-    if (spinning) ctx.rotate(Math.sin(performance.now() * 0.025) * 0.8)
-    ctx.fillStyle = "rgba(255,210,130,0.18)"
-    ctx.fillRect(-16, 28, 32, 26)
-    ctx.fillStyle = colourSide
-    ctx.fillRect(-18, -32, 36, 64)
-    ctx.fillStyle = colourTop
-    ctx.fillRect(-15, -28, 30, 54)
-    ctx.fillStyle = "#fff5d1"
-    ctx.fillRect(-14, -34, 8, 4)
-    ctx.fillRect(6, -34, 8, 4)
-    ctx.fillStyle = "#ff453a"
-    ctx.fillRect(-14, 30, 8, 4)
-    ctx.fillRect(6, 30, 8, 4)
-    if (shielded) {
-      ctx.strokeStyle = "rgba(255, 224, 130, 0.9)"
-      ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.arc(0, 0, 38, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    ctx.fillStyle = "#141820"
-    ctx.font = "bold 10px system-ui, sans-serif"
-    ctx.textAlign = "center"
-    ctx.fillText(label.slice(0, 8), 0, 4)
-    ctx.restore()
-  }
-
   function currentStanding(): { place: number; total: number } {
     const rivals = pvpMode ? remoteRacers.map((r) => r.race.dist) : aiRacers.map((a) => a.dist)
     const ahead = rivals.filter((d) => d > playerDist).length
     return { place: ahead + 1, total: 1 + rivals.length }
   }
 
+  const shellGeo = new THREE.SphereGeometry(0.65, 12, 10)
+  const shellMat = new THREE.MeshStandardMaterial({ color: "#ff453a", emissive: "#ff2d20", emissiveIntensity: 1.5 })
+  const fogGeo = new THREE.SphereGeometry(1.75, 12, 10)
+  const fogMat = new THREE.MeshStandardMaterial({ color: "#b8cadc", transparent: true, opacity: 0.45, roughness: 0.9 })
+
   function frame(now: number): void {
     const dt = Math.min(0.05, (now - lastT) / 1000)
     const nowSec = now / 1000
     lastT = now
+
+    let boostingNow = false
+    let steerDir = 0
 
     if (!finished) {
       if (countdown > 0) {
@@ -404,6 +876,7 @@ export function openBusRaceOverlay(
         const boosting = keys.has("Space") && boost > 0.05
         const turbo = nowSec < turboUntil
         const spun = nowSec < spinUntil
+        boostingNow = boosting || turbo
 
         if (boosting) boost = Math.max(0, boost - dt * 0.48)
         else boost = Math.min(1, boost + dt * 0.14)
@@ -413,13 +886,20 @@ export function openBusRaceOverlay(
         else if (brake) playerSpeed = Math.max(0, playerSpeed - 34 * dt)
         else playerSpeed = Math.max(0, playerSpeed - 8 * dt)
 
+        playerBus.brakeMat.emissiveIntensity = brake ? 2.6 : 1.0
+
         const steerRate = (spun ? 0.8 : 1.95) * Math.min(1, playerSpeed / 10 + 0.35)
-        if (left) playerX = Math.max(-0.82, playerX - steerRate * dt)
-        if (right) playerX = Math.min(0.82, playerX + steerRate * dt)
+        if (left) {
+          playerX = Math.max(-0.82, playerX - steerRate * dt)
+          steerDir = -1
+        }
+        if (right) {
+          playerX = Math.min(0.82, playerX + steerRate * dt)
+          steerDir = 1
+        }
 
         playerDist += playerSpeed * dt
 
-        // Item boxes
         for (const box of itemBoxes) {
           if (nowSec < box.respawnAt) continue
           const bx = box.lane * 0.56
@@ -433,7 +913,6 @@ export function openBusRaceOverlay(
           }
         }
 
-        // Boost pads
         for (const pad of boostPads) {
           const pxLane = pad.lane * 0.56
           if (Math.abs(pad.dist - playerDist) < 10 && Math.abs(pxLane - playerX) < 0.28) {
@@ -441,7 +920,6 @@ export function openBusRaceOverlay(
           }
         }
 
-        // Hazards (Red Lantern Shells & Harbour Fog)
         for (let i = hazards.length - 1; i >= 0; i--) {
           const h = hazards[i]
           h.ttl -= dt
@@ -452,6 +930,7 @@ export function openBusRaceOverlay(
           }
           if (h.owner !== "self" && nowSec >= shieldUntil && Math.abs(h.dist - playerDist) < 10 && Math.abs(h.laneX - playerX) < 0.28) {
             spinUntil = nowSec + 1.2
+            shakeUntil = nowSec + 0.4
             playerSpeed = Math.min(playerSpeed, 12)
             hazards.splice(i, 1)
             continue
@@ -467,7 +946,6 @@ export function openBusRaceOverlay(
           }
         }
 
-        // AI racers (Solo mode)
         if (!pvpMode) {
           for (const ai of aiRacers) {
             if (ai.finishedSec !== null) continue
@@ -480,13 +958,13 @@ export function openBusRaceOverlay(
           }
         }
 
-        // Traffic obstacles
         for (const o of obstacles) {
           o.dist += o.speed * dt
           const ox = o.lane * 0.55
           if (nowSec >= shieldUntil && Math.abs(o.dist - playerDist) < 11 && Math.abs(ox - playerX) < 0.34) {
             playerSpeed = Math.max(6, playerSpeed * 0.45)
             playerDist += 12
+            shakeUntil = nowSec + 0.35
           }
         }
 
@@ -505,7 +983,6 @@ export function openBusRaceOverlay(
       }
     }
 
-    // Sync PvP state at ~12 Hz
     if (pvpMode && coopSession && now - lastRaceSyncMs >= 80) {
       lastRaceSyncMs = now
       const atk = pendingAttack
@@ -521,169 +998,166 @@ export function openBusRaceOverlay(
       }).catch(() => {})
     }
 
-    // Draw road & rain
-    const W = canvas.width
-    const H = canvas.height
-    ctx.fillStyle = "#0e141f"
-    ctx.fillRect(0, 0, W, H)
+    // Update 3D world relative to playerDist
+    ;(asphaltTex as unknown as { offset: { y: number } }).offset.y = -(playerDist * 0.12) % 1
 
-    const roadLeft = W * 0.22
-    const roadW = W * 0.56
-    ctx.fillStyle = "#1d232e"
-    ctx.fillRect(roadLeft, 0, roadW, H)
-
-    ctx.fillStyle = "#2b323f"
-    ctx.fillRect(roadLeft - 32, 0, 32, H)
-    ctx.fillRect(roadLeft + roadW, 0, 32, H)
-
-    const pxPerM = 7
-    const scrollPx = (playerDist * pxPerM) % 90
-    ctx.strokeStyle = "rgba(240, 215, 138, 0.45)"
-    ctx.lineWidth = 3
-    ctx.setLineDash([28, 32])
-    for (const frac of [0.33, 0.67]) {
-      ctx.beginPath()
-      ctx.moveTo(roadLeft + roadW * frac, -90 + scrollPx)
-      ctx.lineTo(roadLeft + roadW * frac, H + 90)
-      ctx.stroke()
+    const lampSpan = 28 * lampPairs.length
+    let lampIdx = 0
+    for (const lp of lampPairs) {
+      const z = -((lp.zBase - playerDist % lampSpan + lampSpan) % lampSpan) + 30
+      lp.group.position.z = z
+      if (z > -90 && z < 16 && lampIdx < pooledLampLights.length) {
+        pooledLampLights[lampIdx].position.set(-ROAD_HALF_W - 0.8, 4.4, z)
+        lampIdx++
+      }
     }
-    ctx.setLineDash([])
+    for (let i = lampIdx; i < pooledLampLights.length; i++) {
+      pooledLampLights[i].position.set(0, -50, 0)
+    }
 
-    // Lamp glows
-    const lampScroll = (playerDist * pxPerM) % 160
-    for (let y = -160 + lampScroll; y < H + 160; y += 160) {
-      for (const lx of [roadLeft - 14, roadLeft + roadW + 14]) {
-        const grad = ctx.createRadialGradient(lx, y, 2, lx, y, 36)
-        grad.addColorStop(0, "rgba(255, 200, 120, 0.75)")
-        grad.addColorStop(1, "rgba(255, 200, 120, 0)")
-        ctx.fillStyle = grad
-        ctx.beginPath()
-        ctx.arc(lx, y, 36, 0, Math.PI * 2)
-        ctx.fill()
+    const propSpan = 18 * propsLoop.length
+    for (const pr of propsLoop) {
+      pr.group.position.z = -((pr.zBase - playerDist % propSpan + propSpan) % propSpan) + 25
+    }
+
+    const finishRelZ = -(COURSE_LEN - playerDist)
+    finishGroup.visible = finishRelZ > -180 && finishRelZ < 24
+    finishGroup.position.z = finishRelZ
+
+    // Player bus transform & spin
+    const pxWorld = playerX * (ROAD_HALF_W - 0.7)
+    playerBus.group.position.set(pxWorld, 0, 0)
+    playerBus.group.rotation.y = nowSec < spinUntil ? nowSec * 14 : -steerDir * 0.08
+    playerBus.group.rotation.z = -steerDir * 0.04
+    playerBus.shield.visible = nowSec < shieldUntil
+    for (const w of playerBus.wheels) w.rotation.x -= playerSpeed * dt * 1.4
+
+    // Rival buses
+    const rivals = pvpMode
+      ? remoteRacers.map((r, i) => ({
+          dist: r.race.dist,
+          laneX: r.race.laneX,
+          speed: r.race.speed,
+          spin: false,
+          idx: i,
+        }))
+      : aiRacers.map((a, i) => ({
+          dist: a.dist,
+          laneX: a.laneX,
+          speed: a.speed,
+          spin: nowSec < a.spinUntil,
+          idx: i,
+        }))
+    for (let i = 0; i < rivalPool.length; i++) {
+      const rig = rivalPool[i]
+      const rv = rivals[i]
+      if (!rv) {
+        rig.group.visible = false
+        continue
+      }
+      const rz = -(rv.dist - playerDist)
+      rig.group.visible = rz > -180 && rz < 24
+      rig.group.position.set(rv.laneX * (ROAD_HALF_W - 0.7), 0, rz)
+      rig.group.rotation.y = rv.spin ? nowSec * 14 : 0
+      for (const w of rig.wheels) w.rotation.x -= rv.speed * dt * 1.4
+    }
+
+    // Traffic cars
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i]
+      const m = trafficMeshes[i]
+      const oz = -(o.dist - playerDist)
+      m.visible = oz > -180 && oz < 24
+      m.position.set(o.lane * (ROAD_HALF_W * 0.56), 0, oz)
+    }
+
+    // Item cubes
+    for (let i = 0; i < itemBoxes.length; i++) {
+      const box = itemBoxes[i]
+      const m = itemMeshes[i]
+      const bz = -(box.dist - playerDist)
+      m.visible = nowSec >= box.respawnAt && bz > -180 && bz < 24
+      if (m.visible) {
+        m.position.set(box.lane * (ROAD_HALF_W * 0.56), 1.05 + Math.sin(nowSec * 3 + i) * 0.18, bz)
+        m.rotation.y = nowSec * 2.2 + i
       }
     }
 
     // Boost pads
-    for (const pad of boostPads) {
-      const py = H * 0.74 - (pad.dist - playerDist) * pxPerM
-      if (py < -30 || py > H + 30) continue
-      const px = roadLeft + roadW * (0.5 + pad.lane * 0.28)
-      ctx.fillStyle = "rgba(240, 215, 138, 0.8)"
-      ctx.fillRect(px - 14, py - 8, 28, 14)
+    for (let i = 0; i < boostPads.length; i++) {
+      const pad = boostPads[i]
+      const m = boostMeshes[i]
+      const pz = -(pad.dist - playerDist)
+      m.visible = pz > -180 && pz < 24
+      m.position.set(pad.lane * (ROAD_HALF_W * 0.56), 0.03, pz)
     }
 
-    // Item boxes
-    for (const box of itemBoxes) {
-      if (nowSec < box.respawnAt) continue
-      const by = H * 0.74 - (box.dist - playerDist) * pxPerM
-      if (by < -30 || by > H + 30) continue
-      const bx = roadLeft + roadW * (0.5 + box.lane * 0.28)
-      ctx.fillStyle = "#e55b48"
-      ctx.fillRect(bx - 11, by - 11, 22, 22)
-      ctx.fillStyle = "#fff5d1"
-      ctx.font = "bold 14px system-ui, sans-serif"
-      ctx.textAlign = "center"
-      ctx.fillText("?", bx, by + 5)
+    // Sync hazard meshes
+    while (hazardMeshes.length < hazards.length) {
+      const m = new THREE.Mesh(shellGeo, shellMat)
+      scene.add(m)
+      hazardMeshes.push(m)
     }
-
-    // Finish line
-    const finishY = H * 0.74 - (COURSE_LEN - playerDist) * pxPerM
-    if (finishY > -40 && finishY < H + 40) {
-      ctx.fillStyle = "#f7eedb"
-      ctx.fillRect(roadLeft, finishY, roadW, 10)
-      ctx.fillStyle = "#181c24"
-      for (let x = roadLeft; x < roadLeft + roadW; x += 24) {
-        ctx.fillRect(x, finishY, 12, 10)
+    for (let i = 0; i < hazardMeshes.length; i++) {
+      const m = hazardMeshes[i]
+      const h = hazards[i]
+      if (!h) {
+        m.visible = false
+        continue
       }
+      const hz = -(h.dist - playerDist)
+      m.visible = hz > -180 && hz < 24
+      m.geometry = h.kind === "shell" ? shellGeo : fogGeo
+      m.material = h.kind === "shell" ? shellMat : fogMat
+      m.position.set(h.laneX * (ROAD_HALF_W - 0.7), h.kind === "shell" ? 0.7 : 1.5, hz)
     }
 
-    // Landmarks
-    for (const lm of LANDMARKS) {
-      const ly = H * 0.74 - (lm.dist - playerDist) * pxPerM
-      if (ly > 20 && ly < H - 20) {
-        ctx.fillStyle = "rgba(247, 238, 219, 0.68)"
-        ctx.font = "600 12px system-ui, sans-serif"
-        ctx.textAlign = "right"
-        ctx.fillText(lm.label, roadLeft - 42, ly)
+    // Rain & tire spray
+    const rArr = rainGeo.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < rainCount; i++) {
+      const rx = rArr.getX(i)
+      let ry = rArr.getY(i) - dt * 16
+      let rz = (rArr as unknown as { getZ(idx: number): number }).getZ(i) + playerSpeed * dt * 0.7
+      if (ry < 0) ry = 14
+      if (rz > 12) rz = -42
+      rArr.setXYZ(i, rx, ry, rz)
+    }
+    rArr.needsUpdate = true
+
+    sprayPoints.visible = boostingNow || playerSpeed > 18
+    if (sprayPoints.visible) {
+      const sArr = sprayGeo.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < sprayCount; i++) {
+        const side = i % 2 === 0 ? -1.0 : 1.0
+        const phase = ((nowSec * 6 + i * 0.23) % 1)
+        sArr.setXYZ(i, pxWorld + side + (Math.random() - 0.5) * 0.4, 0.2 + phase * 0.9, 3.6 + phase * 3.8)
       }
+      sArr.needsUpdate = true
     }
 
-    // Traffic cars
-    for (const o of obstacles) {
-      const oy = H * 0.74 - (o.dist - playerDist) * pxPerM
-      if (oy < -50 || oy > H + 50) continue
-      const ox = roadLeft + roadW * (0.5 + o.lane * 0.28)
-      ctx.fillStyle = o.colour
-      ctx.fillRect(ox - 13, oy - 20, 26, 40)
-      ctx.fillStyle = "#ff453a"
-      ctx.fillRect(ox - 10, oy + 17, 6, 3)
-      ctx.fillRect(ox + 4, oy + 17, 6, 3)
+    // Dynamic chase camera with boost FOV kick & collision shake
+    const camWithFov = camera as unknown as { fov: number; updateProjectionMatrix(): void }
+    const targetFov = boostingNow ? 57 : 48
+    if (Math.abs(camWithFov.fov - targetFov) > 0.05) {
+      camWithFov.fov += (targetFov - camWithFov.fov) * Math.min(1, dt * 7)
+      camWithFov.updateProjectionMatrix()
     }
+    const shakeX = nowSec < shakeUntil ? (Math.random() - 0.5) * 0.35 : 0
+    const shakeY = nowSec < shakeUntil ? (Math.random() - 0.5) * 0.25 : 0
+    camera.position.x += (pxWorld * 0.78 + shakeX - camera.position.x) * Math.min(1, dt * 8)
+    camera.position.y += (4.4 + shakeY - camera.position.y) * Math.min(1, dt * 8)
+    camera.position.z = 9.6
+    camera.lookAt(pxWorld * 0.5, 1.85, -14)
 
-    // Hazards
-    for (const h of hazards) {
-      const hy = H * 0.74 - (h.dist - playerDist) * pxPerM
-      if (hy < -40 || hy > H + 40) continue
-      const hx = roadLeft + roadW * (0.5 + h.laneX * 0.38)
-      if (h.kind === "shell") {
-        ctx.fillStyle = "#ff453a"
-        ctx.beginPath()
-        ctx.arc(hx, hy, 10, 0, Math.PI * 2)
-        ctx.fill()
-      } else {
-        ctx.fillStyle = "rgba(200, 215, 235, 0.55)"
-        ctx.beginPath()
-        ctx.arc(hx, hy, 24, 0, Math.PI * 2)
-        ctx.fill()
-      }
-    }
-
-    // Rival buses (PvP or AI)
-    if (pvpMode) {
-      remoteRacers.forEach((r, idx) => {
-        const ry = H * 0.74 - (r.race.dist - playerDist) * pxPerM
-        if (ry < -80 || ry > H + 80) return
-        const pair = RIVAL_COLOURS[idx % RIVAL_COLOURS.length]
-        drawBus(roadLeft + roadW * (0.5 + r.race.laneX * 0.38), ry, pair[0], pair[1], r.name, false, false)
-      })
-    } else {
-      for (const ai of aiRacers) {
-        const ry = H * 0.74 - (ai.dist - playerDist) * pxPerM
-        if (ry < -80 || ry > H + 80) continue
-        drawBus(roadLeft + roadW * (0.5 + ai.laneX * 0.38), ry, ai.colourTop, ai.colourSide, ai.name, false, nowSec < ai.spinUntil)
-      }
-    }
-
-    // Player bus
-    drawBus(
-      roadLeft + roadW * (0.5 + playerX * 0.38),
-      H * 0.74,
-      "#f0d78a",
-      "#2c6f91",
-      "YOU",
-      nowSec < shieldUntil,
-      nowSec < spinUntil,
-    )
-
-    // Rain streaks
-    ctx.strokeStyle = "rgba(200, 225, 255, 0.22)"
-    ctx.lineWidth = 1
-    for (let i = 0; i < 28; i++) {
-      const rx = (i * 97 + now * 0.25) % W
-      const ry = (i * 53 + now * 0.85) % H
-      ctx.beginPath()
-      ctx.moveTo(rx, ry)
-      ctx.lineTo(rx - 3, ry + 14)
-      ctx.stroke()
-    }
+    // Landmark & HUD updates
+    const currentLm = [...LANDMARKS].reverse().find((l) => playerDist >= l.dist - 60)
+    landmarkEl.textContent = currentLm ? `Douglas St · ${currentLm.label}` : "Douglas St · Chinatown"
 
     if (countdown > 0) {
-      ctx.fillStyle = "rgba(12,15,22,0.65)"
-      ctx.fillRect(0, H * 0.4, W, 64)
-      ctx.fillStyle = "#f0d78a"
-      ctx.font = "700 30px system-ui, sans-serif"
-      ctx.textAlign = "center"
-      ctx.fillText(countdown > 0.6 ? `${Math.ceil(countdown - 0.4)}` : "GO!", W / 2, H * 0.4 + 42)
+      countdownEl.style.display = "flex"
+      countdownEl.textContent = countdown > 0.6 ? `${Math.ceil(countdown - 0.4)}` : "GO!"
+    } else {
+      countdownEl.style.display = "none"
     }
 
     if (!finished) {
@@ -695,15 +1169,18 @@ export function openBusRaceOverlay(
       )}% · ${pct}% · ${elapsed.toFixed(1)}s${bestText}`
     }
 
+    renderer.render(scene, camera)
     raf = requestAnimationFrame(frame)
   }
 
   function cleanup(): void {
     cancelAnimationFrame(raf)
+    resizeObs.disconnect()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
+    disposeThreeScene(scene, renderer)
     overlay.remove()
   }
 

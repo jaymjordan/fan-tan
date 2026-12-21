@@ -1,3 +1,5 @@
+import * as THREE from "three"
+
 export interface PinballTableSpec {
   id: string
   name: string
@@ -89,6 +91,17 @@ export const PINBALL_TABLES: PinballTableSpec[] = [
 ]
 
 const SCORE_KEY = "lantern-days-pinball-v1"
+const W = 380
+const H = 540
+const S = 0.025
+
+function to3DX(x: number): number {
+  return (x - W / 2) * S
+}
+
+function to3DZ(y: number): number {
+  return (y - H / 2) * S
+}
 
 export function loadPinballBest(tableId: string): number {
   try {
@@ -129,8 +142,83 @@ function distToSegment(
   return { dist: Math.hypot(px - cx, py - cy), cx, cy, t }
 }
 
+function makePlayfieldTexture(spec: PinballTableSpec): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 512
+  c.height = 728
+  const g = c.getContext("2d")!
+  g.fillStyle = spec.bg
+  g.fillRect(0, 0, 512, 728)
+
+  // Warm lacquered wood grain lines
+  for (let i = 0; i < 64; i++) {
+    g.fillStyle = i % 2 === 0 ? "rgba(255,220,160,0.025)" : "rgba(0,0,0,0.08)"
+    g.fillRect(i * 8, 0, 4, 728)
+  }
+
+  // Brass inlay arcs & lane guides
+  g.strokeStyle = "rgba(212, 168, 86, 0.35)"
+  g.lineWidth = 4
+  g.beginPath()
+  g.arc(256, 230, 145, Math.PI, 0)
+  g.stroke()
+  g.beginPath()
+  g.arc(256, 230, 96, 0, Math.PI * 2)
+  g.stroke()
+
+  // Painted accent chevrons
+  g.strokeStyle = spec.accent
+  g.globalAlpha = 0.32
+  g.lineWidth = 6
+  for (const cy of [350, 385, 420]) {
+    g.beginPath()
+    g.moveTo(210, cy + 16)
+    g.lineTo(256, cy - 8)
+    g.lineTo(302, cy + 16)
+    g.stroke()
+  }
+  g.globalAlpha = 1
+
+  // Title emblem on deck
+  g.fillStyle = "rgba(247, 238, 219, 0.16)"
+  g.font = "bold 26px Georgia, serif"
+  g.textAlign = "center"
+  g.fillText(spec.name.toUpperCase(), 242, 468)
+
+  g.strokeStyle = "rgba(240, 215, 138, 0.28)"
+  g.lineWidth = 3
+  g.strokeRect(18, 18, 476, 692)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function disposeThreeScene(scene: THREE.Scene, renderer: THREE.WebGLRenderer): void {
+  scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+      const meshObj = obj as unknown as {
+        geometry?: { dispose?: () => void }
+        material?: THREE.Material | THREE.Material[]
+      }
+      meshObj.geometry?.dispose?.()
+      const mats = Array.isArray(meshObj.material) ? meshObj.material : [meshObj.material]
+      for (const m of mats) {
+        if (!m) continue
+        for (const val of Object.values(m)) {
+          if (val && typeof val === "object" && "isTexture" in val) {
+            ;(val as { dispose?: () => void }).dispose?.()
+          }
+        }
+        ;(m as unknown as { dispose?: () => void }).dispose?.()
+      }
+    }
+  })
+  ;(renderer as unknown as { dispose?: () => void }).dispose?.()
+}
+
 /**
- * Opens the 516 Fisgard St Pinball Arcade overlay with 4 playable tables.
+ * Opens the 516 Fisgard St 3D Pinball Arcade overlay with 4 playable tables.
  */
 export function openPinballArcadeOverlay(
   host: HTMLElement,
@@ -144,7 +232,7 @@ export function openPinballArcadeOverlay(
 
   const card = document.createElement("div")
   card.style.cssText =
-    "width:min(740px,100%);background:#181b24;border:1px solid #3a4458;border-radius:14px;padding:12px 14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.65);display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start;"
+    "width:min(880px,100%);background:#161922;border:1px solid #4d3a2c;border-radius:14px;padding:12px 14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);display:grid;grid-template-columns:240px 1fr;gap:14px;align-items:stretch;"
 
   card.innerHTML = `
     <div style="grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;">
@@ -154,25 +242,240 @@ export function openPinballArcadeOverlay(
       </div>
       <button type="button" class="mini" data-pb-close>Leave arcade</button>
     </div>
-    <div style="display:flex;flex-direction:column;gap:8px;min-width:210px;">
+    <div style="display:flex;flex-direction:column;gap:8px;">
       <div style="font-size:0.78rem;color:#d9c4a4;text-transform:uppercase;letter-spacing:0.06em;">Select Machine</div>
       <div style="display:flex;flex-direction:column;gap:6px;" data-pb-tables></div>
-      <div style="margin-top:6px;padding:10px;border-radius:10px;background:#11141c;font-size:0.84rem;" data-pb-hud></div>
-      <div style="display:flex;gap:6px;">
-        <button type="button" class="mini" style="flex:1;" data-pb-left>Left Flipper</button>
+      <div style="margin-top:4px;padding:10px;border-radius:10px;background:#11141c;font-size:0.84rem;" data-pb-hud></div>
+      <div style="display:flex;gap:6px;margin-top:auto;">
+        <button type="button" class="mini" style="flex:1;" data-pb-left>Left</button>
         <button type="button" class="mini" style="flex:1;" data-pb-launch>Launch</button>
-        <button type="button" class="mini" style="flex:1;" data-pb-right>Right Flipper</button>
+        <button type="button" class="mini" style="flex:1;" data-pb-right>Right</button>
       </div>
     </div>
-    <canvas width="380" height="540" style="width:min(360px,100%);height:auto;border-radius:12px;background:#101218;display:block;border:2px solid #2e3545;"></canvas>
+    <div style="position:relative;width:100%;aspect-ratio:4/5;max-height:580px;background:#0b0d12;border-radius:12px;overflow:hidden;border:2px solid #4a3525;">
+      <canvas style="width:100%;height:100%;display:block;"></canvas>
+      <div data-pb-gameover style="position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,12,18,0.82);text-align:center;padding:16px;"></div>
+    </div>
   `
   overlay.appendChild(card)
   host.appendChild(overlay)
 
   const tablesEl = card.querySelector<HTMLElement>("[data-pb-tables]")!
   const hudEl = card.querySelector<HTMLElement>("[data-pb-hud]")!
+  const gameOverEl = card.querySelector<HTMLElement>("[data-pb-gameover]")!
   const canvas = card.querySelector("canvas")!
-  const ctx = canvas.getContext("2d")!
+
+  // Three.js scene
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.12
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color("#0d0f15")
+
+  const camera = new THREE.PerspectiveCamera(42, 4 / 5, 0.2, 60)
+  camera.position.set(0, 12.6, 10.6)
+  camera.lookAt(0, 0, 0.5)
+
+  const hemi = new THREE.HemisphereLight("#ffeacc", "#242836", 0.85)
+  scene.add(hemi)
+  const overhead = new THREE.DirectionalLight("#fff2d6", 1.25)
+  overhead.position.set(4, 15, 7)
+  overhead.castShadow = true
+  overhead.shadow.mapSize.set(1024, 1024)
+  overhead.shadow.camera.near = 2
+  overhead.shadow.camera.far = 34
+  overhead.shadow.camera.left = -8
+  overhead.shadow.camera.right = 8
+  overhead.shadow.camera.top = 10
+  overhead.shadow.camera.bottom = -10
+  scene.add(overhead)
+
+  // Walnut & brass cabinet
+  const cabinetGroup = new THREE.Group()
+  const walnutMat = new THREE.MeshStandardMaterial({ color: "#3d2417", roughness: 0.6, metalness: 0.08 })
+  const brassMat = new THREE.MeshStandardMaterial({ color: "#d4a856", roughness: 0.28, metalness: 0.85 })
+  const steelMat = new THREE.MeshStandardMaterial({ color: "#9ba6b5", roughness: 0.25, metalness: 0.88 })
+
+  const deckW = W * S
+  const deckH = H * S
+  const sideWallL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.35, deckH + 0.9), walnutMat)
+  sideWallL.position.set(-deckW / 2 - 0.22, 0.45, 0)
+  const sideWallR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.35, deckH + 0.9), walnutMat)
+  sideWallR.position.set(deckW / 2 + 0.22, 0.45, 0)
+  const topWall = new THREE.Mesh(new THREE.BoxGeometry(deckW + 0.9, 1.35, 0.45), walnutMat)
+  topWall.position.set(0, 0.45, -deckH / 2 - 0.22)
+  const bottomWall = new THREE.Mesh(new THREE.BoxGeometry(deckW + 0.9, 1.15, 0.45), walnutMat)
+  bottomWall.position.set(0, 0.35, deckH / 2 + 0.22)
+  cabinetGroup.add(sideWallL, sideWallR, topWall, bottomWall)
+
+  // Brushed steel side rails & brass corner caps
+  for (const sx of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, deckH + 0.6), steelMat)
+    rail.position.set(sx * (deckW / 2 + 0.22), 1.14, 0)
+    cabinetGroup.add(rail)
+    for (const sz of [-1, 1]) {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.2, 0.52), brassMat)
+      cap.position.set(sx * (deckW / 2 + 0.22), 1.12, sz * (deckH / 2 + 0.22))
+      cabinetGroup.add(cap)
+    }
+  }
+
+  // Subtle glossy cabinet glass reflection plane
+  const glassMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(deckW, deckH),
+    new THREE.MeshPhysicalMaterial({
+      color: "#ffffff",
+      transparent: true,
+      opacity: 0.05,
+      roughness: 0.06,
+      metalness: 0.1,
+      depthWrite: false,
+    }),
+  )
+  glassMesh.rotation.x = -Math.PI / 2
+  glassMesh.position.y = 0.95
+  cabinetGroup.add(glassMesh)
+  scene.add(cabinetGroup)
+
+  // Playfield deck
+  const deckMat = new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.06 })
+  const deckMesh = new THREE.Mesh(new THREE.PlaneGeometry(deckW, deckH), deckMat)
+  deckMesh.rotation.x = -Math.PI / 2
+  deckMesh.receiveShadow = true
+  scene.add(deckMesh)
+
+  // Static walls & slingshots
+  const walls: Array<[number, number, number, number, number]> = [
+    [24, 140, 24, 430, 0.72],
+    [24, 140, 62, 64, 0.72],
+    [62, 64, 140, 26, 0.72],
+    [140, 26, 250, 26, 0.72],
+    [250, 26, 330, 64, 0.72],
+    [330, 64, 368, 128, 0.72],
+    [368, 128, 368, 515, 0.7],
+    [336, 515, 368, 515, 0.4],
+    [330, 132, 330, 515, 0.72],
+    [24, 430, 118, 468, 0.78],
+    [330, 430, 246, 468, 0.78],
+    [56, 360, 108, 428, 1.35],
+    [298, 360, 256, 428, 1.35],
+  ]
+
+  const slingMat = new THREE.MeshStandardMaterial({ color: "#e55b48", emissive: "#541911", roughness: 0.35 })
+  const wireRailMat = new THREE.MeshStandardMaterial({ color: "#aab5c4", roughness: 0.22, metalness: 0.88 })
+  for (const [ax, ay, cx, cy, bounce] of walls) {
+    const p1 = new THREE.Vector3(to3DX(ax), 0.16, to3DZ(ay))
+    const p2 = new THREE.Vector3(to3DX(cx), 0.16, to3DZ(cy))
+    const len = p1.distanceTo(p2)
+    const rail = new THREE.Mesh(
+      new THREE.CylinderGeometry(bounce > 1.0 ? 0.1 : 0.065, bounce > 1.0 ? 0.1 : 0.065, len, 8),
+      bounce > 1.0 ? slingMat : wireRailMat,
+    )
+    rail.position.copy(p1).add(p2).multiplyScalar(0.5)
+    ;(rail as unknown as { quaternion: { setFromUnitVectors(a: THREE.Vector3, b: THREE.Vector3): void } }).quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      p2.clone().sub(p1).normalize(),
+    )
+    rail.castShadow = true
+    scene.add(rail)
+  }
+
+  // Flippers
+  function createFlipperMesh(accentCol: string): THREE.Group {
+    const g = new THREE.Group()
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(52 * S, 0.28, 0.34),
+      new THREE.MeshStandardMaterial({ color: "#f7eedb", roughness: 0.3 }),
+    )
+    body.position.x = (52 * S) / 2
+    body.castShadow = true
+    const sleeve = new THREE.Mesh(
+      new THREE.BoxGeometry(46 * S, 0.2, 0.38),
+      new THREE.MeshStandardMaterial({ color: accentCol, roughness: 0.5 }),
+    )
+    sleeve.position.x = (52 * S) / 2
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.3, 12), brassMat)
+    g.add(body, sleeve, cap)
+    g.position.y = 0.16
+    return g
+  }
+  const leftFlipperMesh = createFlipperMesh("#e55b48")
+  leftFlipperMesh.position.set(to3DX(118), 0.16, to3DZ(468))
+  const rightFlipperMesh = createFlipperMesh("#e55b48")
+  rightFlipperMesh.position.set(to3DX(246), 0.16, to3DZ(468))
+  scene.add(leftFlipperMesh, rightFlipperMesh)
+
+  // Sculpted 3D spring plunger
+  const plungerGroup = new THREE.Group()
+  const plungerRod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.85, 10), steelMat)
+  plungerRod.rotation.x = Math.PI / 2
+  const plungerTip = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.22, 12), brassMat)
+  plungerTip.rotation.x = Math.PI / 2
+  plungerTip.position.z = -0.35
+  plungerGroup.add(plungerRod, plungerTip)
+  plungerGroup.position.set(to3DX(352), 0.18, to3DZ(498))
+  scene.add(plungerGroup)
+
+  // Chrome steel pinball + contact shadow + speed trail + sparks
+  const ballR = 8.5
+  const ballMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(ballR * S, 20, 16),
+    new THREE.MeshStandardMaterial({ color: "#eef4fb", metalness: 0.94, roughness: 0.08 }),
+  )
+  ballMesh.castShadow = true
+  ballMesh.position.y = ballR * S
+  scene.add(ballMesh)
+
+  const ballShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(ballR * S * 1.15, 16),
+    new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.4, depthWrite: false }),
+  )
+  ballShadow.rotation.x = -Math.PI / 2
+  ballShadow.position.y = 0.015
+  scene.add(ballShadow)
+
+  const trailCount = 8
+  const trailMeshes = Array.from({ length: trailCount }, (_, i) => {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(ballR * S * (1 - i * 0.09), 10, 8),
+      new THREE.MeshBasicMaterial({ color: "#ffe7a8", transparent: true, opacity: 0, depthWrite: false }),
+    )
+    scene.add(m)
+    return m
+  })
+  const ballHistory: Array<{ x: number; z: number }> = []
+
+  // Spark burst particles
+  const sparkCount = 18
+  const sparkPos = new Float32Array(sparkCount * 3)
+  const sparkVel: Array<{ vx: number; vy: number; vz: number; life: number }> = Array.from({ length: sparkCount }, () => ({
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    life: 0,
+  }))
+  const sparkGeo = new THREE.BufferGeometry()
+  sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPos, 3))
+  const sparkPoints = new THREE.Points(
+    sparkGeo,
+    new THREE.PointsMaterial({ color: "#fff09c", size: 0.16, transparent: true, opacity: 0.9 }),
+  )
+  scene.add(sparkPoints)
+
+  function emitSparks(wx: number, wz: number): void {
+    for (let i = 0; i < sparkCount; i++) {
+      const ang = (i / sparkCount) * Math.PI * 2 + Math.random() * 0.4
+      const spd = 2 + Math.random() * 4.5
+      sparkPos[i * 3] = wx
+      sparkPos[i * 3 + 1] = 0.25
+      sparkPos[i * 3 + 2] = wz
+      sparkVel[i] = { vx: Math.cos(ang) * spd, vy: 2.5 + Math.random() * 2.5, vz: Math.sin(ang) * spd, life: 0.28 }
+    }
+  }
 
   let table = PINBALL_TABLES[0]
   let score = 0
@@ -181,9 +484,6 @@ export function openPinballArcadeOverlay(
   let gameOver = false
   let best = loadPinballBest(table.id)
 
-  // Ball & shooter state
-  const W = 380
-  const H = 540
   const SHOOTER_X = 352
   const PLAYFIELD_RIGHT = 330
   let bx = SHOOTER_X
@@ -199,10 +499,73 @@ export function openPinballArcadeOverlay(
   let leftAngle = 0.42
   let rightAngle = Math.PI - 0.42
   let bumperFlash = new Array<number>(8).fill(0)
-  let targetsHit = new Set<number>()
+  const targetsHit = new Set<number>()
   let nudgeCooldown = 0
   let raf = 0
   let lastT = performance.now()
+
+  const dynamicTableGroup = new THREE.Group()
+  scene.add(dynamicTableGroup)
+  const bumperMeshes: Array<{ dome: THREE.Mesh; mat: THREE.MeshStandardMaterial; light: THREE.PointLight }> = []
+  const targetMeshes: Array<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }> = []
+  let activeDeckTex: THREE.CanvasTexture | null = null
+
+  function rebuildTable3D(spec: PinballTableSpec): void {
+    while (dynamicTableGroup.children.length) {
+      ;(dynamicTableGroup as unknown as { remove(o: THREE.Object3D): void }).remove(dynamicTableGroup.children[0])
+    }
+    bumperMeshes.length = 0
+    targetMeshes.length = 0
+    if (activeDeckTex) (activeDeckTex as unknown as { dispose?: () => void }).dispose?.()
+    activeDeckTex = makePlayfieldTexture(spec)
+    deckMat.map = activeDeckTex
+    deckMat.needsUpdate = true
+    slingMat.color.set(spec.accent)
+
+    for (const b of spec.bumpers) {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(b.r * S * 0.85, b.r * S, 0.22, 16),
+        brassMat,
+      )
+      base.position.set(to3DX(b.x), 0.11, to3DZ(b.y))
+      base.castShadow = true
+      const dMat = new THREE.MeshStandardMaterial({
+        color: spec.bumperColour,
+        emissive: spec.bumperColour,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.9,
+        roughness: 0.18,
+      })
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(b.r * S * 0.9, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), dMat)
+      dome.position.set(to3DX(b.x), 0.22, to3DZ(b.y))
+      const light = new THREE.PointLight(spec.bumperColour, 0, 3.8, 1.8)
+      light.position.set(to3DX(b.x), 0.65, to3DZ(b.y))
+      dynamicTableGroup.add(base, dome, light)
+      bumperMeshes.push({ dome, mat: dMat, light })
+    }
+
+    for (const tg of spec.targets) {
+      const tMat = new THREE.MeshStandardMaterial({ color: spec.accent, emissive: spec.accent, emissiveIntensity: 0.4, roughness: 0.3 })
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(tg.w * S, 0.36, tg.h * S), tMat)
+      mesh.position.set(to3DX(tg.x + tg.w / 2), 0.18, to3DZ(tg.y + tg.h / 2))
+      mesh.castShadow = true
+      dynamicTableGroup.add(mesh)
+      targetMeshes.push({ mesh, mat: tMat })
+    }
+  }
+
+  function resize(): void {
+    const rect = canvas.getBoundingClientRect()
+    const w = Math.max(1, Math.floor(rect.width))
+    const h = Math.max(1, Math.floor(rect.height))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }
+  const resizeObs = new ResizeObserver(resize)
+  resizeObs.observe(canvas)
+  resize()
 
   function resetBall(): void {
     bx = SHOOTER_X
@@ -212,6 +575,7 @@ export function openPinballArcadeOverlay(
     inShooter = true
     plungerPull = 0
     pulling = false
+    ballHistory.length = 0
   }
 
   function startTable(next: PinballTableSpec): void {
@@ -220,9 +584,11 @@ export function openPinballArcadeOverlay(
     mult = 1
     ballsLeft = 3
     gameOver = false
+    gameOverEl.style.display = "none"
     best = loadPinballBest(table.id)
     targetsHit.clear()
     bumperFlash = new Array<number>(table.bumpers.length).fill(0)
+    rebuildTable3D(table)
     resetBall()
     renderTableButtons()
   }
@@ -244,7 +610,7 @@ export function openPinballArcadeOverlay(
       })
     }
   }
-  renderTableButtons()
+  startTable(PINBALL_TABLES[0])
 
   function launchBall(): void {
     if (gameOver) {
@@ -310,28 +676,6 @@ export function openPinballArcadeOverlay(
     onClose()
   })
 
-  // Static segments for playfield walls, slingshots, and top arch
-  const walls: Array<[number, number, number, number, number]> = [
-    // Left wall & top curve
-    [24, 140, 24, 430, 0.72],
-    [24, 140, 62, 64, 0.72],
-    [62, 64, 140, 26, 0.72],
-    [140, 26, 250, 26, 0.72],
-    [250, 26, 330, 64, 0.72],
-    [330, 64, 368, 128, 0.72],
-    // Right outer shooter wall
-    [368, 128, 368, 515, 0.7],
-    [336, 515, 368, 515, 0.4],
-    // Shooter lane divider (stops below top arch so ball exits cleanly)
-    [PLAYFIELD_RIGHT, 132, PLAYFIELD_RIGHT, 515, 0.72],
-    // Lower funnel to flippers
-    [24, 430, 118, 468, 0.78],
-    [PLAYFIELD_RIGHT, 430, 246, 468, 0.78],
-    // Slingshots
-    [56, 360, 108, 428, 1.35],
-    [298, 360, 256, 428, 1.35],
-  ]
-
   function stepPhysics(dt: number): void {
     if (gameOver) return
     nudgeCooldown = Math.max(0, nudgeCooldown - dt)
@@ -348,7 +692,6 @@ export function openPinballArcadeOverlay(
 
     const substeps = 4
     const subDt = dt / substeps
-    const ballR = 8.5
 
     for (let s = 0; s < substeps; s++) {
       if (!inShooter || Math.abs(vy) > 5 || by < 476) {
@@ -357,24 +700,17 @@ export function openPinballArcadeOverlay(
       bx += vx * subDt
       by += vy * subDt
 
-      // Check exit from shooter lane
-      if (inShooter && bx < PLAYFIELD_RIGHT - ballR) {
-        inShooter = false
-      }
-      // One-way gate keeping ball out of shooter lane once in playfield
+      if (inShooter && bx < PLAYFIELD_RIGHT - ballR) inShooter = false
       if (!inShooter && bx > PLAYFIELD_RIGHT - ballR && by < 140) {
         bx = PLAYFIELD_RIGHT - ballR
         vx = -Math.abs(vx) * 0.75
       }
-
-      // Shooter floor rest
       if (inShooter && by > 480) {
         by = 480
         vy = 0
         vx = 0
       }
 
-      // Wall & slingshot collisions
       for (const [ax, ay, cx, cy, bounce] of walls) {
         const hit = distToSegment(bx, by, ax, ay, cx, cy)
         if (hit.dist < ballR && hit.dist > 0.001) {
@@ -386,12 +722,14 @@ export function openPinballArcadeOverlay(
           if (vn < 0) {
             vx -= (1 + bounce) * vn * nx
             vy -= (1 + bounce) * vn * ny
-            if (bounce > 1.0) score += 25 * mult
+            if (bounce > 1.0) {
+              score += 25 * mult
+              emitSparks(to3DX(bx), to3DZ(by))
+            }
           }
         }
       }
 
-      // Pop bumpers
       table.bumpers.forEach((b, idx) => {
         const dx = bx - b.x
         const dy = by - b.y
@@ -406,10 +744,10 @@ export function openPinballArcadeOverlay(
           vy = ny * speed
           bumperFlash[idx] = 1
           score += b.pts * mult
+          emitSparks(to3DX(bx), to3DZ(by))
         }
       })
 
-      // Drop targets
       table.targets.forEach((tg, idx) => {
         const cx = Math.max(tg.x, Math.min(bx, tg.x + tg.w))
         const cy = Math.max(tg.y, Math.min(by, tg.y + tg.h))
@@ -429,6 +767,7 @@ export function openPinballArcadeOverlay(
           if (!targetsHit.has(idx)) {
             targetsHit.add(idx)
             score += 200 * mult
+            emitSparks(to3DX(bx), to3DZ(by))
             if (targetsHit.size === table.targets.length) {
               mult = Math.min(5, mult + 1)
               score += 500 * mult
@@ -438,7 +777,6 @@ export function openPinballArcadeOverlay(
         }
       })
 
-      // Flippers
       const flippers: Array<{ px: number; py: number; len: number; ang: number; omega: number }> = [
         { px: 118, py: 468, len: 52, ang: leftAngle, omega: omegaL },
         { px: 246, py: 468, len: 52, ang: rightAngle, omega: omegaR },
@@ -466,14 +804,12 @@ export function openPinballArcadeOverlay(
         }
       }
 
-      // Clamp max ball speed
       const spd = Math.hypot(vx, vy)
       if (spd > 1150) {
         vx = (vx / spd) * 1150
         vy = (vy / spd) * 1150
       }
 
-      // Drain check
       if (by > H + 14) {
         ballsLeft--
         if (ballsLeft <= 0) {
@@ -481,6 +817,11 @@ export function openPinballArcadeOverlay(
           best = savePinballBest(table.id, score)
           renderTableButtons()
           onGameEnd(table.id, score)
+          gameOverEl.style.display = "flex"
+          gameOverEl.innerHTML = `
+            <div style="font-size:1.5rem;font-weight:700;color:#f0d78a;margin-bottom:6px;">Game Over · ${score.toLocaleString()}</div>
+            <div style="font-size:0.9rem;color:#d9c4a4;">Press Space or Launch to play again</div>
+          `
         } else {
           resetBall()
         }
@@ -496,80 +837,63 @@ export function openPinballArcadeOverlay(
 
     stepPhysics(dt)
 
-    // Render playfield
-    ctx.fillStyle = table.bg
-    ctx.fillRect(0, 0, W, H)
+    // Sync 3D meshes with 2D physics
+    const wx = to3DX(bx)
+    const wz = to3DZ(by)
+    ballMesh.position.set(wx, ballR * S, wz)
+    ballShadow.position.set(wx, 0.015, wz)
 
-    // Table title watermark
-    ctx.fillStyle = "rgba(255,255,255,0.08)"
-    ctx.font = "700 20px Georgia, serif"
-    ctx.textAlign = "center"
-    ctx.fillText(table.name.toUpperCase(), 180, 325)
+    leftFlipperMesh.rotation.y = -leftAngle
+    rightFlipperMesh.rotation.y = -rightAngle
+    plungerGroup.position.z = to3DZ(498 + plungerPull * 22)
 
-    // Walls & slingshots
-    ctx.lineCap = "round"
-    for (const [ax, ay, cx, cy, bounce] of walls) {
-      ctx.strokeStyle = bounce > 1.0 ? table.accent : "#6d788c"
-      ctx.lineWidth = bounce > 1.0 ? 5 : 4
-      ctx.beginPath()
-      ctx.moveTo(ax, ay)
-      ctx.lineTo(cx, cy)
-      ctx.stroke()
-    }
-
-    // Drop targets
-    table.targets.forEach((tg, idx) => {
-      const lit = targetsHit.has(idx)
-      ctx.fillStyle = lit ? "#2b3242" : table.accent
-      ctx.fillRect(tg.x, tg.y, tg.w, tg.h)
-    })
-
-    // Pop bumpers
-    table.bumpers.forEach((b, idx) => {
+    bumperMeshes.forEach((bm, idx) => {
       const flash = bumperFlash[idx] ?? 0
-      ctx.fillStyle = flash > 0.1 ? "#ffffff" : table.bumperColour
-      ctx.beginPath()
-      ctx.arc(b.x, b.y, b.r + flash * 3, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = table.accent
-      ctx.lineWidth = 3
-      ctx.stroke()
+      const s = 1 + flash * 0.16
+      bm.dome.scale.set(s, s, s)
+      bm.mat.emissiveIntensity = 0.45 + flash * 2.4
+      bm.light.intensity = flash * 6.5
     })
 
-    // Flippers
-    ctx.strokeStyle = "#f7eedb"
-    ctx.lineWidth = 11
-    for (const [px, py, ang] of [
-      [118, 468, leftAngle],
-      [246, 468, rightAngle],
-    ]) {
-      ctx.beginPath()
-      ctx.moveTo(px, py)
-      ctx.lineTo(px + Math.cos(ang) * 52, py + Math.sin(ang) * 52)
-      ctx.stroke()
+    targetMeshes.forEach((tm, idx) => {
+      const lit = targetsHit.has(idx)
+      tm.mesh.position.y = lit ? 0.05 : 0.18
+      tm.mat.emissiveIntensity = lit ? 0.05 : 0.55
+    })
+
+    // Speed trail on fast shots
+    const spd = Math.hypot(vx, vy)
+    ballHistory.unshift({ x: wx, z: wz })
+    if (ballHistory.length > trailCount) ballHistory.pop()
+    for (let i = 0; i < trailCount; i++) {
+      const pt = ballHistory[i]
+      const tm = trailMeshes[i]
+      const tMat = tm.material as THREE.MeshBasicMaterial
+      if (!pt || spd < 380) {
+        tMat.opacity = 0
+      } else {
+        tm.position.set(pt.x, ballR * S, pt.z)
+        tMat.opacity = (1 - i / trailCount) * 0.32
+      }
     }
 
-    // Plunger spring
-    ctx.fillStyle = table.accent
-    ctx.fillRect(SHOOTER_X - 8, 490 + plungerPull * 20, 16, 22 - plungerPull * 16)
-
-    // Ball
-    ctx.fillStyle = "#e8eef5"
-    ctx.beginPath()
-    ctx.arc(bx, by, 8.5, 0, Math.PI * 2)
-    ctx.fill()
-
-    if (gameOver) {
-      ctx.fillStyle = "rgba(10,12,18,0.75)"
-      ctx.fillRect(0, 210, W, 92)
-      ctx.fillStyle = "#f0d78a"
-      ctx.font = "700 22px system-ui, sans-serif"
-      ctx.textAlign = "center"
-      ctx.fillText(`Game Over · ${score.toLocaleString()}`, 182, 248)
-      ctx.fillStyle = "#d9c4a4"
-      ctx.font = "14px system-ui, sans-serif"
-      ctx.fillText("Press Space or Launch to play again", 182, 276)
+    // Sparks update
+    let anySpark = false
+    for (let i = 0; i < sparkCount; i++) {
+      const sv = sparkVel[i]
+      if (sv.life > 0) {
+        anySpark = true
+        sv.life -= dt
+        sv.vy -= 14 * dt
+        sparkPos[i * 3] += sv.vx * dt
+        sparkPos[i * 3 + 1] = Math.max(0.02, sparkPos[i * 3 + 1] + sv.vy * dt)
+        sparkPos[i * 3 + 2] += sv.vz * dt
+      } else {
+        sparkPos[i * 3 + 1] = -10
+      }
     }
+    sparkPoints.visible = anySpark
+    if (anySpark) sparkGeo.attributes.position.needsUpdate = true
 
     hudEl.innerHTML = `
       <div><strong>${table.name}</strong></div>
@@ -579,13 +903,16 @@ export function openPinballArcadeOverlay(
       <div>Best: <strong>${Math.max(best, score).toLocaleString()}</strong></div>
     `
 
+    renderer.render(scene, camera)
     raf = requestAnimationFrame(frame)
   }
 
   function cleanup(): void {
     cancelAnimationFrame(raf)
+    resizeObs.disconnect()
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
+    disposeThreeScene(scene, renderer)
     overlay.remove()
   }
 
