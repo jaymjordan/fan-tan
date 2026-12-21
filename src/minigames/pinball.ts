@@ -140,7 +140,7 @@ export function openPinballArcadeOverlay(
   const overlay = document.createElement("div")
   overlay.className = "minigame-overlay"
   overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(10,12,18,0.94);display:flex;align-items:center;justify-content:center;padding:10px;"
+    "position:absolute;inset:0;z-index:20;background:rgba(10,12,18,1);display:flex;align-items:center;justify-content:center;padding:10px;"
 
   const card = document.createElement("div")
   card.style.cssText =

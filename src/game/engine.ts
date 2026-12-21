@@ -458,10 +458,12 @@ export function boot(root: HTMLElement): void {
   const stageEl = root.querySelector<HTMLElement>(".stage")!
   let minigameLaunchSeq = 0
   let loadingMinigame = false
+  let worldPausedForMinigame = false
 
   function prepMinigameLaunch(): number {
     const seq = ++minigameLaunchSeq
     loadingMinigame = true
+    worldPausedForMinigame = true
     if (closeMinigame) {
       closeMinigame()
       closeMinigame = null
@@ -470,15 +472,24 @@ export function boot(root: HTMLElement): void {
     coopOpen = false
     bubble = null
     freezeInput()
+    setMuted(true)
     sync()
     return seq
   }
 
-  function handleMinigameLoadError(seq: number): void {
-    if (seq !== minigameLaunchSeq) return
+  function resumeFromMinigame(): void {
+    closeMinigame = null
     loadingMinigame = false
+    worldPausedForMinigame = false
+    last = performance.now()
+    setMuted(muted)
     canvas.focus()
     sync()
+  }
+
+  function handleMinigameLoadError(seq: number): void {
+    if (seq !== minigameLaunchSeq) return
+    resumeFromMinigame()
     pushToast("Could not load minigame. Please try again.")
   }
 
@@ -501,9 +512,7 @@ export function boot(root: HTMLElement): void {
             pushToast(res.won ? "Beat Denise up Douglas! +$5, +Mood" : `Finished Douglas Run in ${res.timeSec.toFixed(1)}s (+Mood)`)
           },
           () => {
-            closeMinigame = null
-            canvas.focus()
-            sync()
+            resumeFromMinigame()
           },
           multiplayer.getSession(),
         )
@@ -529,9 +538,7 @@ export function boot(root: HTMLElement): void {
             pushToast(`Pinball score: ${score.toLocaleString()} (+Mood)`)
           },
           () => {
-            closeMinigame = null
-            canvas.focus()
-            sync()
+            resumeFromMinigame()
           },
         )
       })
@@ -560,9 +567,7 @@ export function boot(root: HTMLElement): void {
             )
           },
           () => {
-            closeMinigame = null
-            canvas.focus()
-            sync()
+            resumeFromMinigame()
           },
           multiplayer.getSession(),
         )
@@ -588,9 +593,7 @@ export function boot(root: HTMLElement): void {
             pushToast(`Stacked ${res.pieces} pieces (${res.heightM.toFixed(2)} m)`)
           },
           () => {
-            closeMinigame = null
-            canvas.focus()
-            sync()
+            resumeFromMinigame()
           },
           multiplayer.getSession(),
         )
@@ -616,9 +619,7 @@ export function boot(root: HTMLElement): void {
             pushToast(`${res.title}! Score: ${res.score}`)
           },
           () => {
-            closeMinigame = null
-            canvas.focus()
-            sync()
+            resumeFromMinigame()
           },
           multiplayer.getSession(),
         )
@@ -644,9 +645,7 @@ export function boot(root: HTMLElement): void {
             pushToast(res.playerWon ? `Mystery solved! Streak: ${res.streak}` : "Caught in the alley! Try again.")
           },
           onClose: () => {
-            closeMinigame = null
-            canvas.focus()
-            sync()
+            resumeFromMinigame()
           },
         })
       })
@@ -2874,17 +2873,6 @@ export function boot(root: HTMLElement): void {
       bestDist = npcHit.distance
     }
 
-    const dogDist = Math.hypot(dogX - px, dogZ - pz)
-    if (dogDist < 2.0 && (!best || dogDist + 1.5 < bestDist)) {
-      const ahead = Math.cos(yaw) * (dogZ - pz) + Math.sin(yaw) * (dogX - px)
-      if (ahead > -0.25) {
-        best = { kind: "dog", dist: dogDist }
-        bestDist = dogDist
-      }
-    }
-
-    if (best) return best
-
     let bestSpot: Spot | null = null
     let bestScore = 99
     for (const spot of SPOTS) {
@@ -2901,7 +2889,19 @@ export function boot(root: HTMLElement): void {
         bestScore = score
       }
     }
-    return bestSpot ? { kind: "spot", spot: bestSpot } : null
+    if (bestSpot && (!best || bestScore < bestDist)) {
+      return { kind: "spot", spot: bestSpot }
+    }
+    if (best) return best
+
+    const dogDist = Math.hypot(dogX - px, dogZ - pz)
+    if (dogDist < 1.6) {
+      const ahead = Math.cos(yaw) * (dogZ - pz) + Math.sin(yaw) * (dogX - px)
+      if (ahead > 0.3) {
+        return { kind: "dog", dist: dogDist }
+      }
+    }
+    return null
   }
 
   function startRainWatch(): void {
@@ -2926,7 +2926,7 @@ export function boot(root: HTMLElement): void {
   }
 
   function interact(): void {
-    if (!save || screen !== "play") return
+    if (!save || screen !== "play" || worldPausedForMinigame) return
     unlockAudio()
     if (watchingRain) {
       endRainWatch()
@@ -3226,7 +3226,7 @@ export function boot(root: HTMLElement): void {
         prompt: "Hold E to watch the rain · Move to stand",
       }
     }
-    const hit = bubble ? null : target()
+    const hit = bubble || worldPausedForMinigame ? null : target()
     const prompt = hit
       ? hit.kind === "plugin"
         ? hit.item.label
@@ -3500,6 +3500,10 @@ export function boot(root: HTMLElement): void {
   let lastShadowAt = 0
   let lastAppliedWetness = -1
   function frame(now: number): void {
+    if (worldPausedForMinigame) {
+      requestAnimationFrame(frame)
+      return
+    }
     const frameSeconds = (now - last) / 1000
     const dt = Math.min(0.05, frameSeconds)
     last = now
@@ -4052,6 +4056,7 @@ export function boot(root: HTMLElement): void {
   look?.addEventListener("pointercancel", clearHold)
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (worldPausedForMinigame) return
     if (event.key === "F3") {
       event.preventDefault()
       fpsOverlay.hidden = !fpsOverlay.hidden
@@ -4148,6 +4153,7 @@ export function boot(root: HTMLElement): void {
     }
   }
   const onKeyUp = (event: KeyboardEvent) => {
+    if (worldPausedForMinigame) return
     if (event.key === "Shift") shiftHeld = false
     const control = controlFrom(event.code, event.key)
     for (const hook of keyHooks) {

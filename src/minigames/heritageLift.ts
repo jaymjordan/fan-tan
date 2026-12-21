@@ -131,7 +131,7 @@ export function openHeritageLiftOverlay(
   const overlay = document.createElement("div")
   overlay.className = "minigame-overlay"
   overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,11,10,0.93);display:flex;align-items:center;justify-content:center;padding:10px;"
+    "position:absolute;inset:0;z-index:20;background:rgba(12,11,10,1);display:flex;align-items:center;justify-content:center;padding:10px;"
 
   const card = document.createElement("div")
   card.style.cssText =

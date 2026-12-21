@@ -377,7 +377,7 @@ export function openTriviaShowOverlay(
   const overlay = document.createElement("div")
   overlay.className = "minigame-overlay"
   overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,10,16,0.94);display:flex;align-items:center;justify-content:center;padding:12px;"
+    "position:absolute;inset:0;z-index:20;background:rgba(12,10,16,1);display:flex;align-items:center;justify-content:center;padding:12px;"
 
   const card = document.createElement("div")
   card.style.cssText =

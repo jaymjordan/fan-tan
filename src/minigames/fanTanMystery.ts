@@ -224,7 +224,7 @@ export function launchFanTanMystery(opts: {
     "display:flex",
     "align-items:center",
     "justify-content:center",
-    "background:rgba(12,9,10,0.88)",
+    "background:rgba(12,9,10,1)",
     "backdrop-filter:blur(6px)",
     "padding:14px",
     "font-family:system-ui,-apple-system,sans-serif",

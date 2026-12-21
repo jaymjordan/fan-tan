@@ -116,7 +116,7 @@ export function openBusRaceOverlay(
   const overlay = document.createElement("div")
   overlay.className = "minigame-overlay"
   overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,15,22,0.92);display:flex;align-items:center;justify-content:center;padding:12px;"
+    "position:absolute;inset:0;z-index:20;background:rgba(12,15,22,1);display:flex;align-items:center;justify-content:center;padding:12px;"
 
   const card = document.createElement("div")
   card.style.cssText =
