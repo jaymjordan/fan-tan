@@ -1,3 +1,4 @@
+import * as THREE from "three"
 import {
   fetchPartyButter,
   openPartyStream,
@@ -121,8 +122,8 @@ const FOOD_SPECS: Record<FoodKind, FoodSpec> = {
 
 interface StackedPiece {
   spec: FoodSpec
-  localX: number // offset relative to plate centre
-  y: number // world-space y above plate
+  localX: number
+  y: number
   slideVx: number
   sticky: boolean
   bounceOffset: number
@@ -147,8 +148,130 @@ const HAZARD_LABELS: Record<HazardKind, string> = {
 
 const BAR_COLOURS = ["#7dcea0", "#64b5f6", "#ffb74d", "#e57373", "#ba68c8", "#4dd0e1"]
 
+const W = 560
+const PLATE_BASE_Y = 382
+const PX_PER_METRE = 68
+const SCALE = 1 / PX_PER_METRE
+
+function makeCheckerTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 256
+  c.height = 256
+  const g = c.getContext("2d")!
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) {
+      g.fillStyle = (x + y) % 2 === 0 ? "#f7eedb" : "#b8352a"
+      g.fillRect(x * 32, y * 32, 32, 32)
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  ;(tex as unknown as { repeat: { set(x: number, y: number): void } }).repeat.set(4, 2)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function makeWaffleTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 128
+  c.height = 128
+  const g = c.getContext("2d")!
+  g.fillStyle = "#e2ab5c"
+  g.fillRect(0, 0, 128, 128)
+  g.fillStyle = "#a66f2b"
+  for (let y = 8; y < 128; y += 20) {
+    for (let x = 8; x < 128; x += 20) {
+      g.fillRect(x, y, 12, 12)
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function disposeThreeScene(scene: THREE.Scene, renderer: THREE.WebGLRenderer): void {
+  scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+      const meshObj = obj as unknown as {
+        geometry?: { dispose?: () => void }
+        material?: THREE.Material | THREE.Material[]
+      }
+      meshObj.geometry?.dispose?.()
+      const mats = Array.isArray(meshObj.material) ? meshObj.material : [meshObj.material]
+      for (const m of mats) {
+        if (!m) continue
+        for (const val of Object.values(m)) {
+          if (val && typeof val === "object" && "isTexture" in val) {
+            ;(val as { dispose?: () => void }).dispose?.()
+          }
+        }
+        ;(m as unknown as { dispose?: () => void }).dispose?.()
+      }
+    }
+  })
+  ;(renderer as unknown as { dispose?: () => void }).dispose?.()
+}
+
+function createFoodMesh(
+  spec: FoodSpec,
+  sticky: boolean,
+  waffleTex: THREE.CanvasTexture,
+): THREE.Group {
+  const g = new THREE.Group()
+  const w = spec.w * SCALE
+  const h = spec.h * SCALE
+
+  if (spec.kind === "butter") {
+    const mat = new THREE.MeshStandardMaterial({ color: spec.colour, roughness: 0.16, metalness: 0.05 })
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.7), mat)
+    m.position.y = h / 2
+    m.castShadow = true
+    m.receiveShadow = true
+    g.add(m)
+  } else if (spec.kind === "hotcake") {
+    const mat = new THREE.MeshStandardMaterial({ color: spec.colour, roughness: 0.65 })
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.5, w * 0.48, h, 18), mat)
+    m.position.y = h / 2
+    m.castShadow = true
+    m.receiveShadow = true
+    g.add(m)
+  } else if (spec.kind === "waffle") {
+    const mat = new THREE.MeshStandardMaterial({ map: waffleTex, roughness: 0.55 })
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.85), mat)
+    m.position.y = h / 2
+    m.castShadow = true
+    m.receiveShadow = true
+    g.add(m)
+  } else if (spec.kind === "syrup") {
+    const mat = new THREE.MeshStandardMaterial({ color: spec.colour, roughness: 0.12, metalness: 0.08 })
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.42, w * 0.52, h, 14), mat)
+    m.position.y = h / 2
+    m.castShadow = true
+    g.add(m)
+  } else {
+    // Crab cake
+    const mat = new THREE.MeshStandardMaterial({ color: spec.colour, roughness: 0.75 })
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.46, w * 0.48, h, 14), mat)
+    m.position.y = h / 2
+    m.castShadow = true
+    m.receiveShadow = true
+    g.add(m)
+  }
+
+  if (sticky) {
+    const glaze = new THREE.Mesh(
+      new THREE.CylinderGeometry(w * 0.46, w * 0.46, 0.04, 14),
+      new THREE.MeshStandardMaterial({ color: "#8c3c14", roughness: 0.12 }),
+    )
+    glaze.position.y = h + 0.015
+    g.add(glaze)
+  }
+  return g
+}
+
 /**
- * Opens the Butter Stacker tactile physics minigame overlay in Market Square.
+ * Opens the Butter Stacker 3D tactile physics minigame overlay in Market Square.
  */
 export function openButterStackerOverlay(
   host: HTMLElement,
@@ -163,7 +286,7 @@ export function openButterStackerOverlay(
 
   const card = document.createElement("div")
   card.style.cssText =
-    "width:min(780px,100%);background:#1f1c18;border:2px solid #d49b3b;border-radius:14px;padding:14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.65);"
+    "width:min(880px,100%);background:#1f1c18;border:2px solid #d49b3b;border-radius:14px;padding:12px 14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);"
   card.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <div>
@@ -177,8 +300,13 @@ export function openButterStackerOverlay(
       </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start;">
-      <canvas width="560" height="450" style="width:100%;height:auto;border-radius:10px;background:#87bdd8;display:block;cursor:pointer;border:2px solid #59442a;"></canvas>
-      <div style="width:176px;display:flex;flex-direction:column;gap:8px;" data-bs-side></div>
+      <div style="position:relative;width:100%;aspect-ratio:5/4;background:#87bdd8;border-radius:10px;overflow:hidden;border:2px solid #59442a;">
+        <canvas style="width:100%;height:100%;display:block;cursor:pointer;"></canvas>
+        <div data-bs-banner style="position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font-weight:700;font-size:0.86rem;display:none;pointer-events:none;"></div>
+        <div data-bs-perfect style="position:absolute;top:52px;left:50%;transform:translateX(-50%);font-family:Georgia,serif;font-weight:700;font-size:1.15rem;color:#fff0a0;text-shadow:0 2px 10px rgba(0,0,0,0.6);display:none;pointer-events:none;">Perfect Centre!</div>
+        <div data-bs-gameover style="position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(14,16,22,0.82);text-align:center;padding:18px;"></div>
+      </div>
+      <div style="width:186px;display:flex;flex-direction:column;gap:8px;" data-bs-side></div>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:0.84rem;" data-bs-status></div>
   `
@@ -186,9 +314,11 @@ export function openButterStackerOverlay(
   host.appendChild(overlay)
 
   const canvas = card.querySelector("canvas")!
-  const ctx = canvas.getContext("2d")!
   const sideEl = card.querySelector<HTMLElement>("[data-bs-side]")!
   const statusEl = card.querySelector<HTMLElement>("[data-bs-status]")!
+  const bannerEl = card.querySelector<HTMLElement>("[data-bs-banner]")!
+  const perfectEl = card.querySelector<HTMLElement>("[data-bs-perfect]")!
+  const gameOverEl = card.querySelector<HTMLElement>("[data-bs-gameover]")!
   const muteBtn = card.querySelector<HTMLButtonElement>("[data-bs-mute]")!
   const partyBtn = card.querySelector<HTMLButtonElement>("[data-bs-party]")
 
@@ -218,10 +348,141 @@ export function openButterStackerOverlay(
     muteBtn.textContent = muted ? "Sound: Off" : "Sound: On"
   })
 
-  const W = 560
-  const H = 450
-  const PLATE_BASE_Y = 382
-  const PX_PER_METRE = 68
+  // Three.js scene
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.08
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color("#8ec3e2")
+  scene.fog = new THREE.FogExp2("#a7d1e8", 0.018)
+
+  const camera = new THREE.PerspectiveCamera(42, 5 / 4, 0.2, 100)
+  camera.position.set(0, 2.5, 9.8)
+  camera.lookAt(0, 2.0, 0)
+
+  const hemi = new THREE.HemisphereLight("#fff7e8", "#6b5544", 0.92)
+  scene.add(hemi)
+  const sun = new THREE.DirectionalLight("#fff1d4", 1.3)
+  sun.position.set(6, 14, 10)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(1024, 1024)
+  sun.shadow.camera.near = 2
+  sun.shadow.camera.far = 40
+  sun.shadow.camera.left = -8
+  sun.shadow.camera.right = 8
+  sun.shadow.camera.top = 14
+  sun.shadow.camera.bottom = -4
+  scene.add(sun)
+
+  // Checkered porcelain diner counter & Inner Harbour + brick Market Square backdrop
+  const checkerTex = makeCheckerTexture()
+  const counterMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(11, 1.2, 4.2),
+    new THREE.MeshStandardMaterial({ map: checkerTex, roughness: 0.22, metalness: 0.05 }),
+  )
+  counterMesh.position.set(0, -0.68, 0)
+  counterMesh.receiveShadow = true
+  scene.add(counterMesh)
+
+  const harbourWater = new THREE.Mesh(
+    new THREE.PlaneGeometry(46, 24),
+    new THREE.MeshStandardMaterial({ color: "#3d7a9e", roughness: 0.16, metalness: 0.2 }),
+  )
+  harbourWater.rotation.x = -Math.PI / 2
+  harbourWater.position.set(0, -0.4, -18)
+  scene.add(harbourWater)
+
+  const brickMat = new THREE.MeshStandardMaterial({ color: "#8a4236", roughness: 0.85 })
+  const awningMat = new THREE.MeshStandardMaterial({ color: "#2d5c46", roughness: 0.7 })
+  for (const sx of [-1, 1]) {
+    const brickWall = new THREE.Mesh(new THREE.BoxGeometry(4.5, 22, 4), brickMat)
+    brickWall.position.set(sx * 6.8, 10, -8)
+    scene.add(brickWall)
+    for (let y = 3.5; y <= 18; y += 5) {
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.35, 1.4), awningMat)
+      awning.position.set(sx * 5.0, y, -6.2)
+      awning.rotation.x = 0.25
+      scene.add(awning)
+    }
+  }
+
+  // Fluffy clouds
+  const cloudMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9 })
+  const clouds: THREE.Group[] = []
+  for (let i = 0; i < 6; i++) {
+    const cg = new THREE.Group()
+    for (const [cx, cy, r] of [
+      [0, 0, 0.9],
+      [-0.7, -0.15, 0.65],
+      [0.75, -0.1, 0.7],
+    ]) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), cloudMat)
+      puff.position.set(cx, cy, 0)
+      cg.add(puff)
+    }
+    cg.position.set(-7 + i * 2.9, 4.5 + (i % 3) * 3.8, -16)
+    scene.add(cg)
+    clouds.push(cg)
+  }
+
+  // Wobbling diner plate & tower pivot
+  const towerGroup = new THREE.Group()
+  scene.add(towerGroup)
+
+  const plateMat = new THREE.MeshStandardMaterial({ color: "#f6f4ee", roughness: 0.16, metalness: 0.06 })
+  const plateMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.05, 0.14, 24), plateMat)
+  plateMesh.position.y = -0.02
+  plateMesh.receiveShadow = true
+  plateMesh.castShadow = true
+  towerGroup.add(plateMesh)
+
+  const stackGroup = new THREE.Group()
+  towerGroup.add(stackGroup)
+
+  // Overhead swinging 3D cast-iron skillet
+  const skilletGroup = new THREE.Group()
+  const ironMat = new THREE.MeshStandardMaterial({ color: "#282c34", roughness: 0.45, metalness: 0.7 })
+  const brassMat = new THREE.MeshStandardMaterial({ color: "#cfa252", roughness: 0.28, metalness: 0.85 })
+  const skilletPan = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.75, 0.16, 18), ironMat)
+  skilletPan.castShadow = true
+  const skilletHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.95, 8), brassMat)
+  skilletHandle.rotation.z = Math.PI / 2
+  skilletHandle.position.set(1.15, 0.02, 0)
+  skilletGroup.add(skilletPan, skilletHandle)
+  scene.add(skilletGroup)
+
+  // 3D Seagull hazard
+  const gullGroup = new THREE.Group()
+  const gullBody = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 10, 8),
+    new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.4 }),
+  )
+  gullBody.scale.set(1.4, 0.8, 0.8)
+  const gullWingL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.22), new THREE.MeshStandardMaterial({ color: "#e8edf5" }))
+  gullWingL.position.set(0, 0.05, 0.28)
+  const gullWingR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.22), new THREE.MeshStandardMaterial({ color: "#e8edf5" }))
+  gullWingR.position.set(0, 0.05, -0.28)
+  gullGroup.add(gullBody, gullWingL, gullWingR)
+  gullGroup.visible = false
+  scene.add(gullGroup)
+
+  const waffleTex = makeWaffleTexture()
+
+  function resize(): void {
+    const rect = canvas.getBoundingClientRect()
+    const w = Math.max(1, Math.floor(rect.width))
+    const h = Math.max(1, Math.floor(rect.height))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }
+  const resizeObs = new ResizeObserver(resize)
+  resizeObs.observe(canvas)
+  resize()
 
   let saved = loadButterSave()
   let stack: StackedPiece[] = []
@@ -237,22 +498,38 @@ export function openButterStackerOverlay(
   let swayPct = 0
   let camY = 0
   let collapsed = false
-  let collapsePieces: Array<{ x: number; y: number; vx: number; vy: number; rot: number; vr: number; spec: FoodSpec }> = []
+  let collapsePieces: Array<{ x: number; y: number; vx: number; vy: number; rot: number; vr: number; spec: FoodSpec; mesh: THREE.Group }> = []
   let heightM = 0
   let perfectFlash = 0
 
-  // Hazards
   let hazardWarn: { kind: HazardKind; timer: number } | null = null
   let hazardActive: { kind: HazardKind; timer: number; dir: number; gullX: number } | null = null
   let nextHazardAt = 5
 
-  // Party 60s Stack-Off state
   let partyMode = false
   let partyStartAt = 0
   let partyEndAt = 0
   let selfId = ""
   let remotePlayers: ButterPayload["players"] = []
   let lastSyncMs = 0
+
+  let stackMeshes: THREE.Group[] = []
+  let fallingMesh: THREE.Group | null = null
+  let nextPreviewMesh: THREE.Group | null = null
+
+  function clearGroup(g: THREE.Group): void {
+    const rm = g as unknown as { remove(o: THREE.Object3D): void }
+    while (g.children.length) rm.remove(g.children[0])
+  }
+
+  function refreshNextPreview(): void {
+    if (nextPreviewMesh) {
+      ;(skilletGroup as unknown as { remove(o: THREE.Object3D): void }).remove(nextPreviewMesh)
+    }
+    nextPreviewMesh = createFoodMesh(nextSpec, false, waffleTex)
+    nextPreviewMesh.position.y = -nextSpec.h * SCALE - 0.1
+    skilletGroup.add(nextPreviewMesh)
+  }
 
   function pickNextFood(count: number): FoodSpec {
     if (count === 0) return FOOD_SPECS.hotcake
@@ -268,7 +545,18 @@ export function openButterStackerOverlay(
     partyMode = isParty
     stack = []
     falling = null
+    if (fallingMesh) {
+      ;(scene as unknown as { remove(o: THREE.Object3D): void }).remove(fallingMesh)
+      fallingMesh = null
+    }
+    clearGroup(stackGroup)
+    for (const cp of collapsePieces) {
+      ;(scene as unknown as { remove(o: THREE.Object3D): void }).remove(cp.mesh)
+    }
+    stackMeshes = []
+    collapsePieces = []
     nextSpec = pickNextFood(0)
+    refreshNextPreview()
     skilletX = W * 0.5
     skilletDir = 1
     skilletSpeed = 165
@@ -278,12 +566,12 @@ export function openButterStackerOverlay(
     swayPct = 0
     camY = 0
     collapsed = false
-    collapsePieces = []
     heightM = 0
     perfectFlash = 0
     hazardWarn = null
     hazardActive = null
     nextHazardAt = 5
+    gameOverEl.style.display = "none"
   }
 
   resetGame()
@@ -299,8 +587,11 @@ export function openButterStackerOverlay(
       vx: skilletDir * skilletSpeed * 0.14,
       vy: 40,
     }
+    fallingMesh = createFoodMesh(nextSpec, false, waffleTex)
+    scene.add(fallingMesh)
     sound(520, 0.08, "triangle", 0.03)
     nextSpec = pickNextFood(stack.length + 1)
+    refreshNextPreview()
   }
 
   function triggerCollapse(): void {
@@ -308,15 +599,28 @@ export function openButterStackerOverlay(
     collapsed = true
     sound(125, 0.38, "sawtooth", 0.05)
     saved = saveButterBest(heightM, stack.length)
-    collapsePieces = stack.map((p, idx) => ({
-      x: W * 0.5 + p.localX + Math.sin(towerAngle) * p.y,
-      y: PLATE_BASE_Y - p.y,
-      vx: (Math.sin(towerAngle) * 180 + (idx % 2 === 0 ? -1 : 1) * 45) * (0.6 + idx * 0.08),
-      vy: -80 - Math.random() * 110,
-      rot: towerAngle,
-      vr: (Math.random() - 0.5) * 6,
-      spec: p.spec,
-    }))
+    clearGroup(stackGroup)
+    stackMeshes = []
+    collapsePieces = stack.map((p, idx) => {
+      const m = createFoodMesh(p.spec, p.sticky, waffleTex)
+      scene.add(m)
+      return {
+        x: W * 0.5 + p.localX + Math.sin(towerAngle) * p.y,
+        y: PLATE_BASE_Y - p.y,
+        vx: (Math.sin(towerAngle) * 180 + (idx % 2 === 0 ? -1 : 1) * 45) * (0.6 + idx * 0.08),
+        vy: -80 - Math.random() * 110,
+        rot: towerAngle,
+        vr: (Math.random() - 0.5) * 6,
+        spec: p.spec,
+        mesh: m,
+      }
+    })
+    gameOverEl.style.display = "flex"
+    gameOverEl.innerHTML = `
+      <div style="font-size:1.5rem;font-family:Georgia,serif;font-weight:700;color:#f7d458;margin-bottom:6px;">Timber! Butter Down!</div>
+      <div style="font-size:0.95rem;color:#f7eedb;margin-bottom:6px;">Height: ${heightM.toFixed(2)} m · Pieces: ${stack.length} · Best: ${saved.bestHeightM.toFixed(2)} m</div>
+      <div style="font-size:0.84rem;color:#d9c4a4;">Press Space, tap, or click Stack Again</div>
+    `
     onFinish({ heightM, pieces: stack.length, bestHeightM: saved.bestHeightM, bestPieces: saved.bestPieces })
   }
 
@@ -389,7 +693,6 @@ export function openButterStackerOverlay(
     const partyTimeLeft = partyMode && partyEndAt > 0 ? Math.max(0, (partyEndAt - Date.now()) / 1000) : null
 
     if (!collapsed && (partyTimeLeft === null || partyTimeLeft > 0)) {
-      // Swing skillet overhead
       skilletSpeed = Math.min(310, 165 + stack.length * 7.5)
       skilletX += skilletDir * skilletSpeed * dt
       if (skilletX > W - 82) {
@@ -400,7 +703,6 @@ export function openButterStackerOverlay(
         skilletDir = 1
       }
 
-      // Hazard scheduling every 5 pieces
       if (stack.length >= nextHazardAt && !hazardWarn && !hazardActive) {
         nextHazardAt += 5
         const kinds: HazardKind[] = ["wind", "gull", "horn"]
@@ -432,7 +734,6 @@ export function openButterStackerOverlay(
         if (hazardActive.timer <= 0) hazardActive = null
       }
 
-      // Falling item physics
       if (falling) {
         if (hazardActive?.kind === "wind") falling.vx += hazardActive.dir * 110 * dt
         falling.vy += 980 * dt
@@ -450,8 +751,11 @@ export function openButterStackerOverlay(
           const overhang = Math.abs(relX - prevCenterLocalX)
 
           if (overhang > supportHalfW + falling.spec.w * 0.22) {
-            // Missed the tower completely
             falling = null
+            if (fallingMesh) {
+              ;(scene as unknown as { remove(o: THREE.Object3D): void }).remove(fallingMesh)
+              fallingMesh = null
+            }
             triggerCollapse()
           } else {
             if (falling.spec.kind === "syrup") {
@@ -472,7 +776,7 @@ export function openButterStackerOverlay(
               sound(880, 0.18, "sine", 0.045)
             }
 
-            stack.push({
+            const piece: StackedPiece = {
               spec: falling.spec,
               localX: relX,
               y: targetLocalY,
@@ -480,18 +784,30 @@ export function openButterStackerOverlay(
               sticky: isSticky,
               bounceOffset: falling.spec.bounce * 16,
               bounceVel: 0,
-            })
+            }
+            stack.push(piece)
+            const m = createFoodMesh(piece.spec, piece.sticky, waffleTex)
+            stackGroup.add(m)
+            stackMeshes.push(m)
+
             falling = null
-            heightM = Number(((targetLocalY + stack[stack.length - 1].spec.h) / PX_PER_METRE).toFixed(2))
+            if (fallingMesh) {
+              ;(scene as unknown as { remove(o: THREE.Object3D): void }).remove(fallingMesh)
+              fallingMesh = null
+            }
+            heightM = Number(((targetLocalY + piece.spec.h) / PX_PER_METRE).toFixed(2))
             saved = saveButterBest(heightM, stack.length)
           }
         } else if (falling.y > PLATE_BASE_Y + 90) {
           falling = null
+          if (fallingMesh) {
+            ;(scene as unknown as { remove(o: THREE.Object3D): void }).remove(fallingMesh)
+            fallingMesh = null
+          }
           triggerCollapse()
         }
       }
 
-      // Tower sway & balance physics
       let comTorque = 0
       for (let i = 0; i < stack.length; i++) {
         const p = stack[i]
@@ -515,7 +831,6 @@ export function openButterStackerOverlay(
         triggerCollapse()
       }
 
-      // Smooth upward camera pan as tower climbs
       const topLocalY = stack.length ? stack[stack.length - 1].y + stack[stack.length - 1].spec.h : 0
       const targetCamY = Math.max(0, topLocalY - 190)
       camY += (targetCamY - camY) * Math.min(1, dt * 4.5)
@@ -525,175 +840,68 @@ export function openButterStackerOverlay(
         cp.x += cp.vx * dt
         cp.y += cp.vy * dt
         cp.rot += cp.vr * dt
+        cp.mesh.position.set((cp.x - W * 0.5) * SCALE, (PLATE_BASE_Y - cp.y) * SCALE, 0)
+        cp.mesh.rotation.z = -cp.rot
       }
     }
 
-    // Party sync
     if (partyMode && coopSession && now - lastSyncMs >= 160) {
       lastSyncMs = now
       void sendPartyButter(coopSession, { heightM, pieces: stack.length, collapsed }).catch(() => {})
     }
 
-    // Render sunny Market Square diner window + harbour view
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, H)
-    skyGrad.addColorStop(0, "#6fa8cf")
-    skyGrad.addColorStop(1, "#cfe3f2")
-    ctx.fillStyle = skyGrad
-    ctx.fillRect(0, 0, W, H)
+    // Update 3D scene
+    const camM = camY * SCALE
+    const hornShake = hazardActive?.kind === "horn" ? Math.sin(now * 0.06) * 0.08 : 0
+    camera.position.set(hornShake, 2.5 + camM, 9.8)
+    camera.lookAt(0, 2.0 + camM, 0)
 
-    // Clouds & brick rooftops parallaxed by camY
-    ctx.fillStyle = "rgba(255,255,255,0.72)"
-    for (let i = 0; i < 4; i++) {
-      const cy = ((90 + i * 115 + camY * 0.25) % (H + 80)) - 40
-      const cx = 75 + i * 125
-      ctx.beginPath()
-      ctx.ellipse(cx, cy, 42, 16, 0, 0, Math.PI * 2)
-      ctx.fill()
+    towerGroup.position.x = hornShake
+    towerGroup.rotation.z = -towerAngle
+
+    for (let i = 0; i < stack.length; i++) {
+      const p = stack[i]
+      const m = stackMeshes[i]
+      if (!m) continue
+      m.position.set(p.localX * SCALE, (p.y - p.bounceOffset) * SCALE, 0)
     }
 
-    // Distant Inner Harbour water & Market Square brick edge
-    const horizonY = PLATE_BASE_Y + camY * 0.55 - 12
-    if (horizonY < H + 80) {
-      ctx.fillStyle = "#487c9e"
-      ctx.fillRect(0, horizonY - 30, W, 38)
-      ctx.fillStyle = "#8a4236"
-      ctx.fillRect(0, horizonY, 64, 90)
-      ctx.fillRect(W - 64, horizonY, 64, 90)
+    if (falling && fallingMesh) {
+      fallingMesh.position.set((falling.x - W * 0.5) * SCALE, (PLATE_BASE_Y - falling.y) * SCALE, 0)
     }
 
-    // Metre height markers
-    ctx.strokeStyle = "rgba(20, 24, 32, 0.18)"
-    ctx.fillStyle = "rgba(20, 24, 32, 0.55)"
-    ctx.font = "600 11px system-ui, sans-serif"
-    ctx.textAlign = "left"
-    for (let m = 1; m <= 15; m++) {
-      const my = PLATE_BASE_Y - m * PX_PER_METRE + camY
-      if (my > 20 && my < H - 40) {
-        ctx.beginPath()
-        ctx.moveTo(10, my)
-        ctx.lineTo(W - 10, my)
-        ctx.stroke()
-        ctx.fillText(`${m.toFixed(1)} m`, 12, my - 4)
-      }
+    skilletGroup.visible = !collapsed
+    skilletGroup.position.set((skilletX - W * 0.5) * SCALE, camM + 4.7, 0)
+
+    gullGroup.visible = hazardActive?.kind === "gull"
+    if (gullGroup.visible && hazardActive) {
+      gullGroup.position.set((hazardActive.gullX - W * 0.5) * SCALE, camM + 3.2, -1.2)
+      gullWingL.rotation.x = Math.sin(now * 0.024) * 0.5
+      gullWingR.rotation.x = -Math.sin(now * 0.024) * 0.5
     }
 
-    // Checkered diner counter at bottom
-    const counterY = PLATE_BASE_Y + 10 + camY
-    if (counterY < H + 40) {
-      for (let x = 0; x < W; x += 28) {
-        ctx.fillStyle = (x / 28) % 2 === 0 ? "#f7eedb" : "#b8352a"
-        ctx.fillRect(x, counterY, 28, H - counterY + 40)
-      }
+    for (let i = 0; i < clouds.length; i++) {
+      clouds[i].position.x = ((-7 + i * 2.9 + now * 0.0004) % 18) - 9
     }
 
-    // Diner plate + stacked tower
-    ctx.save()
-    const plateScreenY = PLATE_BASE_Y + camY
-    const hornShake = hazardActive?.kind === "horn" ? Math.sin(now * 0.06) * 4 : 0
-    ctx.translate(W * 0.5 + hornShake, plateScreenY)
-    ctx.rotate(towerAngle)
-
-    // White diner plate
-    ctx.fillStyle = "#f4f2ec"
-    ctx.beginPath()
-    ctx.ellipse(0, 4, 82, 10, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = "#b5b0a6"
-    ctx.lineWidth = 2
-    ctx.stroke()
-
-    if (!collapsed) {
-      for (const p of stack) {
-        const py = -p.y - p.spec.h + p.bounceOffset
-        ctx.fillStyle = p.spec.colour
-        ctx.fillRect(p.localX - p.spec.w * 0.5, py, p.spec.w, p.spec.h)
-        ctx.strokeStyle = p.spec.edge
-        ctx.lineWidth = 2
-        ctx.strokeRect(p.localX - p.spec.w * 0.5, py, p.spec.w, p.spec.h)
-        if (p.sticky) {
-          ctx.fillStyle = "rgba(156, 72, 28, 0.75)"
-          ctx.fillRect(p.localX - p.spec.w * 0.45, py, p.spec.w * 0.9, 5)
-        }
-      }
-    }
-    ctx.restore()
-
-    // Collapsed pieces
-    if (collapsed) {
-      for (const cp of collapsePieces) {
-        ctx.save()
-        ctx.translate(cp.x, cp.y + camY)
-        ctx.rotate(cp.rot)
-        ctx.fillStyle = cp.spec.colour
-        ctx.fillRect(-cp.spec.w * 0.5, -cp.spec.h * 0.5, cp.spec.w, cp.spec.h)
-        ctx.restore()
-      }
-    }
-
-    // Falling piece
-    if (falling) {
-      const fy = falling.y - camY
-      ctx.fillStyle = falling.spec.colour
-      ctx.fillRect(falling.x - falling.spec.w * 0.5, fy - falling.spec.h * 0.5, falling.spec.w, falling.spec.h)
-      ctx.strokeStyle = falling.spec.edge
-      ctx.lineWidth = 2
-      ctx.strokeRect(falling.x - falling.spec.w * 0.5, fy - falling.spec.h * 0.5, falling.spec.w, falling.spec.h)
-    }
-
-    // Overhead sizzling skillet carrying next piece
-    if (!collapsed) {
-      ctx.fillStyle = "#2b2f38"
-      ctx.fillRect(skilletX - 46, 36, 92, 10)
-      ctx.fillRect(skilletX + 46, 38, 28, 6)
-      ctx.fillStyle = nextSpec.colour
-      ctx.fillRect(skilletX - nextSpec.w * 0.5, 48, nextSpec.w, nextSpec.h)
-      ctx.strokeStyle = nextSpec.edge
-      ctx.lineWidth = 2
-      ctx.strokeRect(skilletX - nextSpec.w * 0.5, 48, nextSpec.w, nextSpec.h)
-    }
-
-    // Seagull visual
-    if (hazardActive?.kind === "gull") {
-      ctx.fillStyle = "#ffffff"
-      ctx.beginPath()
-      ctx.arc(hazardActive.gullX, 145, 14, 0, Math.PI * 2)
-      ctx.fill()
-    }
-
-    // Hazard warning / active banner
+    // Banners
     if (hazardWarn || hazardActive) {
       const label = HAZARD_LABELS[(hazardWarn ?? hazardActive)!.kind]
-      ctx.fillStyle = hazardWarn ? "rgba(240, 180, 60, 0.88)" : "rgba(215, 65, 50, 0.88)"
-      ctx.fillRect(W * 0.2, 86, W * 0.6, 30)
-      ctx.fillStyle = "#14161c"
-      ctx.font = "700 14px system-ui, sans-serif"
-      ctx.textAlign = "center"
-      ctx.fillText(hazardWarn ? `Heads up: ${label}` : label, W * 0.5, 106)
+      bannerEl.style.display = "block"
+      bannerEl.style.background = hazardWarn ? "#f0b43c" : "#d74132"
+      bannerEl.style.color = "#14161c"
+      bannerEl.textContent = hazardWarn ? `Heads up: ${label}` : label
+    } else {
+      bannerEl.style.display = "none"
     }
 
     if (perfectFlash > 0.05) {
-      ctx.fillStyle = `rgba(255, 240, 160, ${perfectFlash})`
-      ctx.font = "700 18px Georgia, serif"
-      ctx.textAlign = "center"
-      ctx.fillText("Perfect Centre!", W * 0.5, 140)
+      perfectEl.style.display = "block"
+      perfectEl.style.opacity = String(perfectFlash)
+    } else {
+      perfectEl.style.display = "none"
     }
 
-    if (collapsed) {
-      ctx.fillStyle = "rgba(14, 16, 22, 0.78)"
-      ctx.fillRect(40, 145, W - 80, 128)
-      ctx.fillStyle = "#f7d458"
-      ctx.font = "700 24px Georgia, serif"
-      ctx.textAlign = "center"
-      ctx.fillText("Timber! Butter Down!", W * 0.5, 190)
-      ctx.fillStyle = "#f7eedb"
-      ctx.font = "15px system-ui, sans-serif"
-      ctx.fillText(`Height: ${heightM.toFixed(2)} m · Pieces: ${stack.length} · Best: ${saved.bestHeightM.toFixed(2)} m`, W * 0.5, 224)
-      ctx.fillStyle = "#d9c4a4"
-      ctx.font = "13px system-ui, sans-serif"
-      ctx.fillText("Press Space, tap, or click Stack Again", W * 0.5, 250)
-    }
-
-    // Side HUD (Tower Sway, Next Piece, Party Stack-Off bars)
     const swayCol = swayPct > 70 ? "#e57373" : swayPct > 40 ? "#ffb74d" : "#7dcea0"
     let partyHtml = ""
     if (partyMode && remotePlayers.length) {
@@ -734,15 +942,18 @@ export function openButterStackerOverlay(
     sideEl.querySelector("[data-bs-again]")?.addEventListener("click", () => resetGame(partyMode))
 
     statusEl.textContent = `Pieces: ${stack.length} · Height: ${heightM.toFixed(2)} m · Best: ${saved.bestHeightM.toFixed(2)} m`
+    renderer.render(scene, camera)
     raf = requestAnimationFrame(frame)
   }
 
   function cleanup(): void {
     cancelAnimationFrame(raf)
+    resizeObs.disconnect()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
     window.removeEventListener("keydown", onKeyDown)
     if (audioCtx) void audioCtx.close().catch(() => {})
+    disposeThreeScene(scene, renderer)
     overlay.remove()
   }
 

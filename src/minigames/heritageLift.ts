@@ -1,3 +1,4 @@
+import * as THREE from "three"
 import {
   fetchPartyLift,
   openPartyStream,
@@ -119,8 +120,123 @@ interface HazardObj {
   timer: number
 }
 
+const W = 720
+const LIFT_LEFT = 80
+const LIFT_RIGHT = 640
+const LIFT_FLOOR = 372
+const LIFT_TOP = 62
+const SCALE = 0.02
+
+function to3DX(x: number): number {
+  return (x - W * 0.5) * SCALE
+}
+
+function to3DY(y: number): number {
+  return (LIFT_FLOOR - y) * SCALE
+}
+
+function makeMahoganyTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 256
+  c.height = 256
+  const g = c.getContext("2d")!
+  g.fillStyle = "#3a2115"
+  g.fillRect(0, 0, 256, 256)
+  for (let x = 0; x < 256; x += 32) {
+    g.fillStyle = x % 64 === 0 ? "rgba(255,210,160,0.06)" : "rgba(0,0,0,0.14)"
+    g.fillRect(x, 0, 16, 256)
+    g.strokeStyle = "#22120a"
+    g.lineWidth = 2
+    g.strokeRect(x + 3, 8, 26, 240)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function makeFloorboardTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 256
+  c.height = 256
+  const g = c.getContext("2d")!
+  g.fillStyle = "#4d3524"
+  g.fillRect(0, 0, 256, 256)
+  for (let y = 0; y < 256; y += 24) {
+    g.fillStyle = y % 48 === 0 ? "rgba(255,220,170,0.07)" : "rgba(0,0,0,0.12)"
+    g.fillRect(0, y, 256, 22)
+    g.fillStyle = "#23170f"
+    g.fillRect(0, y + 22, 256, 2)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function disposeThreeScene(scene: THREE.Scene, renderer: THREE.WebGLRenderer): void {
+  scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+      const meshObj = obj as unknown as {
+        geometry?: { dispose?: () => void }
+        material?: THREE.Material | THREE.Material[]
+      }
+      meshObj.geometry?.dispose?.()
+      const mats = Array.isArray(meshObj.material) ? meshObj.material : [meshObj.material]
+      for (const m of mats) {
+        if (!m) continue
+        for (const val of Object.values(m)) {
+          if (val && typeof val === "object" && "isTexture" in val) {
+            ;(val as { dispose?: () => void }).dispose?.()
+          }
+        }
+        ;(m as unknown as { dispose?: () => void }).dispose?.()
+      }
+    }
+  })
+  ;(renderer as unknown as { dispose?: () => void }).dispose?.()
+}
+
+interface CharacterRig {
+  group: THREE.Group
+  body: THREE.Mesh
+  legL: THREE.Mesh
+  legR: THREE.Mesh
+  shadow: THREE.Mesh
+}
+
+function createCharacterRig(coatColour: string): CharacterRig {
+  const group = new THREE.Group()
+  const coatMat = new THREE.MeshStandardMaterial({ color: coatColour, roughness: 0.55 })
+  const skinMat = new THREE.MeshStandardMaterial({ color: "#e0b39c", roughness: 0.65 })
+  const pantsMat = new THREE.MeshStandardMaterial({ color: "#262c38", roughness: 0.8 })
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.22), coatMat)
+  body.position.y = 0.44
+  body.castShadow = true
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), skinMat)
+  head.position.y = 0.8
+  head.castShadow = true
+
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.24, 0.14), pantsMat)
+  legL.position.set(-0.1, 0.12, 0)
+  legL.castShadow = true
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.24, 0.14), pantsMat)
+  legR.position.set(0.1, 0.12, 0)
+  legR.castShadow = true
+
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.24, 14),
+    new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.38, depthWrite: false }),
+  )
+  shadow.rotation.x = -Math.PI / 2
+  shadow.position.y = 0.02
+
+  group.add(body, head, legL, legR, shadow)
+  return { group, body, legL, legR, shadow }
+}
+
 /**
- * Opens The Heritage Lift survival minigame overlay inside Market Square.
+ * Opens The Heritage Lift 3D survival minigame overlay inside Market Square.
  */
 export function openHeritageLiftOverlay(
   host: HTMLElement,
@@ -135,9 +251,9 @@ export function openHeritageLiftOverlay(
 
   const card = document.createElement("div")
   card.style.cssText =
-    "width:min(760px,100%);background:#1c1713;border:2px solid #8a6a38;border-radius:14px;padding:14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.7);"
+    "width:min(880px,100%);background:#1c1713;border:2px solid #8a6a38;border-radius:14px;padding:12px 14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:8px;"
   card.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
       <div>
         <strong style="font-size:1.05rem;color:#f0d78a;">The Heritage Lift · Market Square</strong>
         <div style="font-size:0.76rem;color:#d9c4a4;">WASD / Arrows move · Space jump & dash · Survive 5 floors</div>
@@ -148,8 +264,11 @@ export function openHeritageLiftOverlay(
         <button type="button" class="mini" data-lift-close>Leave lift</button>
       </div>
     </div>
-    <canvas width="720" height="420" style="width:100%;height:auto;border-radius:10px;background:#120f0c;display:block;border:2px solid #5c4625;"></canvas>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;">
+    <div style="position:relative;width:100%;aspect-ratio:16/9;background:#100d0a;border-radius:10px;overflow:hidden;border:2px solid #5c4625;">
+      <canvas style="width:100%;height:100%;display:block;"></canvas>
+      <div data-lift-banner style="position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(14,11,9,0.74);text-align:center;padding:18px;pointer-events:none;"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
       <div style="font-size:0.84rem;" data-lift-status></div>
       <div style="display:flex;gap:6px;">
         <button type="button" class="mini" data-lift-left>Left</button>
@@ -162,7 +281,7 @@ export function openHeritageLiftOverlay(
   host.appendChild(overlay)
 
   const canvas = card.querySelector("canvas")!
-  const ctx = canvas.getContext("2d")!
+  const bannerEl = card.querySelector<HTMLElement>("[data-lift-banner]")!
   const statusEl = card.querySelector<HTMLElement>("[data-lift-status]")!
   const muteBtn = card.querySelector<HTMLButtonElement>("[data-lift-mute]")!
   const partyBtn = card.querySelector<HTMLButtonElement>("[data-lift-party]")
@@ -193,26 +312,194 @@ export function openHeritageLiftOverlay(
     muteBtn.textContent = muted ? "Sound: Off" : "Sound: On"
   })
 
-  // Elevator arena bounds (720 x 420 canvas)
-  const W = 720
-  const H = 420
-  const LIFT_LEFT = 80
-  const LIFT_RIGHT = 640
-  const LIFT_FLOOR = 372
-  const LIFT_TOP = 62
+  // Three.js scene setup
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.08
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color("#14100d")
+
+  const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.2, 80)
+  camera.position.set(0, 3.6, 11.4)
+  camera.lookAt(0, 2.9, 0)
+
+  const hemi = new THREE.HemisphereLight("#ffe4b8", "#2b2018", 0.72)
+  scene.add(hemi)
+  const cabLight = new THREE.PointLight("#ffd699", 22, 18, 1.4)
+  cabLight.position.set(0, 5.7, 1.2)
+  cabLight.castShadow = true
+  cabLight.shadow.mapSize.set(1024, 1024)
+  scene.add(cabLight)
+
+  const backdropLight = new THREE.DirectionalLight("#c8dcf0", 0.65)
+  backdropLight.position.set(-4, 8, -8)
+  scene.add(backdropLight)
+
+  // Elevator cab cutaway group (tilts on Floor 3)
+  const cabGroup = new THREE.Group()
+  scene.add(cabGroup)
+
+  const cabW = (LIFT_RIGHT - LIFT_LEFT) * SCALE
+  const cabH = (LIFT_FLOOR - LIFT_TOP) * SCALE
+  const cabD = 3.2
+
+  const mahogMat = new THREE.MeshStandardMaterial({ map: makeMahoganyTexture(), roughness: 0.52, metalness: 0.08 })
+  const brassMat = new THREE.MeshStandardMaterial({ color: "#cfa252", roughness: 0.28, metalness: 0.85 })
+  const floorMat = new THREE.MeshStandardMaterial({ map: makeFloorboardTexture(), roughness: 0.65 })
+
+  const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(cabW + 0.4, 0.24, cabD + 0.4), floorMat)
+  floorMesh.position.set(0, -0.12, 0)
+  floorMesh.receiveShadow = true
+  cabGroup.add(floorMesh)
+
+  const ceilingMesh = new THREE.Mesh(new THREE.BoxGeometry(cabW + 0.4, 0.2, cabD + 0.4), mahogMat)
+  ceilingMesh.position.set(0, cabH + 0.1, 0)
+  cabGroup.add(ceilingMesh)
+
+  // Overhead brass dome lamp
+  const domeLamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 14, 10),
+    new THREE.MeshStandardMaterial({ color: "#fff0c2", emissive: "#ffcf70", emissiveIntensity: 1.5 }),
+  )
+  domeLamp.position.set(0, cabH - 0.08, 0)
+  cabGroup.add(domeLamp)
+
+  // Side walls & open back doorway frame
+  for (const sx of [-1, 1]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.22, cabH, cabD), mahogMat)
+    wall.position.set(sx * (cabW / 2 + 0.11), cabH / 2, 0)
+    wall.receiveShadow = true
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.26, cabH + 0.2, 0.26), brassMat)
+    pillar.position.set(sx * (cabW / 2 + 0.11), cabH / 2, cabD / 2)
+    cabGroup.add(wall, pillar)
+  }
+  const backHeader = new THREE.Mesh(new THREE.BoxGeometry(cabW, 0.55, 0.25), mahogMat)
+  backHeader.position.set(0, cabH - 0.27, -cabD / 2)
+  cabGroup.add(backHeader)
+
+  // Brass semicircular floor-dial needle above doorway
+  const dialGroup = new THREE.Group()
+  dialGroup.position.set(0, cabH + 0.45, cabD / 2)
+  const dialPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.1, 18), brassMat)
+  dialPlate.rotation.x = Math.PI / 2
+  const dialFace = new THREE.Mesh(
+    new THREE.CircleGeometry(0.48, 18),
+    new THREE.MeshStandardMaterial({ color: "#231a12", roughness: 0.7 }),
+  )
+  dialFace.position.z = 0.06
+  const dialNeedle = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.4, 0.04),
+    new THREE.MeshStandardMaterial({ color: "#e55b48", emissive: "#781f16" }),
+  )
+  dialNeedle.position.set(0, 0.16, 0.08)
+  const needlePivot = new THREE.Group()
+  needlePivot.add(dialNeedle)
+  dialGroup.add(dialPlate, dialFace, needlePivot)
+  scene.add(dialGroup)
+
+  // Sliding 3D brass scissor-lattice gate
+  const gateLeft = new THREE.Group()
+  const gateRight = new THREE.Group()
+  for (let i = 0; i < 6; i++) {
+    const slatL = new THREE.Mesh(new THREE.BoxGeometry(0.06, cabH - 0.2, 0.06), brassMat)
+    slatL.position.set(i * 0.45, cabH / 2, 0)
+    gateLeft.add(slatL)
+    const slatR = new THREE.Mesh(new THREE.BoxGeometry(0.06, cabH - 0.2, 0.06), brassMat)
+    slatR.position.set(-i * 0.45, cabH / 2, 0)
+    gateRight.add(slatR)
+  }
+  gateLeft.position.set(-cabW / 2 + 0.2, 0, cabD / 2 - 0.15)
+  gateRight.position.set(cabW / 2 - 0.2, 0, cabD / 2 - 0.15)
+  cabGroup.add(gateLeft, gateRight)
+
+  // Floor set-piece backdrops (beyond -cabD/2)
+  const outsideGroup = new THREE.Group()
+  outsideGroup.position.set(0, 0, -cabD / 2 - 2.2)
+  scene.add(outsideGroup)
+  const outsideSkyMat = new THREE.MeshBasicMaterial({ color: "#2b425c" })
+  const outsideBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(24, 14), outsideSkyMat)
+  outsideBackdrop.position.set(0, 3.5, -4)
+  outsideGroup.add(outsideBackdrop)
+
+  // Water mesh (Floor 0)
+  const waterMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(cabW, 1, cabD - 0.2),
+    new THREE.MeshStandardMaterial({
+      color: "#388ec2",
+      emissive: "#123854",
+      transparent: true,
+      opacity: 0.68,
+      roughness: 0.15,
+    }),
+  )
+  waterMesh.visible = false
+  cabGroup.add(waterMesh)
+
+  // Pendulum rigs (Floor 5)
+  const pendulumGroup = new THREE.Group()
+  const pendRigs: Array<{ pivot: THREE.Group }> = []
+  for (const pxNorm of [0.34, 0.66]) {
+    const pivot = new THREE.Group()
+    pivot.position.set(to3DX(W * pxNorm), to3DY(LIFT_TOP), 0)
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 245 * SCALE, 8), brassMat)
+    rod.position.y = -(245 * SCALE) / 2
+    const bob = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.44, 0.44, 0.2, 16),
+      new THREE.MeshStandardMaterial({ color: "#e6b84d", roughness: 0.22, metalness: 0.88 }),
+    )
+    bob.rotation.x = Math.PI / 2
+    bob.position.y = -245 * SCALE
+    bob.castShadow = true
+    pivot.add(rod, bob)
+    pendulumGroup.add(pivot)
+    pendRigs.push({ pivot })
+  }
+  pendulumGroup.visible = false
+  cabGroup.add(pendulumGroup)
+
+  // Dynamic platforms, hot tiles, and hazard pools
+  const floorContentGroup = new THREE.Group()
+  cabGroup.add(floorContentGroup)
+  const hotTileMeshes: Array<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial }> = []
+  const hazardMeshes: THREE.Mesh[] = []
+
+  // Player & crew rigs
+  const playerRig = createCharacterRig("#f0d78a")
+  cabGroup.add(playerRig.group)
+  const crewRigs = CREW_COLOURS.map((col) => {
+    const r = createCharacterRig(col)
+    r.group.visible = false
+    cabGroup.add(r.group)
+    return r
+  })
+
+  function resize(): void {
+    const rect = canvas.getBoundingClientRect()
+    const w = Math.max(1, Math.floor(rect.width))
+    const h = Math.max(1, Math.floor(rect.height))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }
+  const resizeObs = new ResizeObserver(resize)
+  resizeObs.observe(canvas)
+  resize()
 
   let floorOrder: number[] = []
   let floorIdx = 0
   let phase: "transition" | "playing" | "ended" = "transition"
   let phaseTimer = 2.6
-  let floorDuration = 20
+  const floorDuration = 20
   let score = 0
   let alive = true
   let survivedAll = false
   let epitaph = ""
   let saved = loadHeritageLiftSave()
 
-  // Player state
   let px = W * 0.5
   let py = LIFT_FLOOR
   let vx = 0
@@ -222,7 +509,6 @@ export function openHeritageLiftOverlay(
   let invulnTimer = 0
   let styleCooldown = 0
 
-  // Floor-specific state
   let waterY = LIFT_FLOOR + 24
   let deckTilt = 0
   let platforms: Platform[] = []
@@ -230,7 +516,6 @@ export function openHeritageLiftOverlay(
   let hotTiles: Array<{ x: number; w: number; warn: number; active: number }> = []
   let spawnTimer = 0
 
-  // Party state
   let partyMode = false
   let partyStartAt = 0
   let selfId = ""
@@ -246,7 +531,17 @@ export function openHeritageLiftOverlay(
     return pool.slice(0, 5)
   }
 
+  function clearFloor3D(): void {
+    const g = floorContentGroup as unknown as { remove(o: THREE.Object3D): void }
+    while (floorContentGroup.children.length) {
+      g.remove(floorContentGroup.children[0])
+    }
+    hotTileMeshes.length = 0
+    hazardMeshes.length = 0
+  }
+
   function setupFloor(floorId: number): void {
+    clearFloor3D()
     hazards = []
     hotTiles = []
     platforms = []
@@ -260,8 +555,12 @@ export function openHeritageLiftOverlay(
     vy = 0
     grounded = true
 
+    const skyCols = ["#142838", "#6b9ed1", "#2b223d", "#2c4c63", "#381a12", "#3a2d20"]
+    outsideSkyMat.color.set(skyCols[floorId] ?? "#242424")
+    waterMesh.visible = floorId === 0
+    pendulumGroup.visible = floorId === 5
+
     if (floorId === 0) {
-      // Inner Harbour Basement crates & pipes
       platforms = [
         { x: 130, y: 312, w: 110 },
         { x: 310, y: 274, w: 115 },
@@ -270,25 +569,41 @@ export function openHeritageLiftOverlay(
         { x: 415, y: 218, w: 105 },
       ]
     } else if (floorId === 1) {
-      // Seagull Rooftop safe awnings
       platforms = [
         { x: 135, y: 292, w: 120 },
         { x: 465, y: 292, w: 120 },
       ]
     } else if (floorId === 2) {
-      // Zero-G Museum pedestals
       platforms = [
         { x: 150, y: 305, w: 96 },
         { x: 315, y: 250, w: 96 },
         { x: 480, y: 305, w: 96 },
       ]
     } else if (floorId === 4) {
-      // Bakery Oven tiles across 6 lanes
       const tileW = (LIFT_RIGHT - LIFT_LEFT) / 6
       for (let i = 0; i < 6; i++) {
-        hotTiles.push({ x: LIFT_LEFT + i * tileW, w: tileW - 4, warn: 0, active: 0 })
+        const t = { x: LIFT_LEFT + i * tileW, w: tileW - 4, warn: 0, active: 0 }
+        hotTiles.push(t)
+        const tMat = new THREE.MeshStandardMaterial({ color: "#3b2e2a", emissive: "#000000", roughness: 0.6 })
+        const tileMesh = new THREE.Mesh(new THREE.BoxGeometry(t.w * SCALE, 0.08, cabD - 0.5), tMat)
+        tileMesh.position.set(to3DX(t.x + t.w / 2), 0.04, 0)
+        floorContentGroup.add(tileMesh)
+        hotTileMeshes.push({ mesh: tileMesh, mat: tMat })
       }
     }
+
+    const platMat = new THREE.MeshStandardMaterial({
+      color: floorId === 1 ? "#8d3c32" : floorId === 2 ? "#7a7382" : "#7c5b34",
+      roughness: 0.72,
+    })
+    for (const p of platforms) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(p.w * SCALE, 0.24, 1.5), platMat)
+      mesh.position.set(to3DX(p.x + p.w / 2), to3DY(p.y) - 0.12, 0)
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      floorContentGroup.add(mesh)
+    }
+
     tone(587.33, 0.22, "sine", 0.05)
     setTimeout(() => tone(880, 0.28, "sine", 0.045), 110)
   }
@@ -303,6 +618,9 @@ export function openHeritageLiftOverlay(
     epitaph = ""
     phase = "transition"
     phaseTimer = 2.8
+    clearFloor3D()
+    waterMesh.visible = false
+    pendulumGroup.visible = false
     tone(220, 0.16, "triangle", 0.03)
   }
 
@@ -355,7 +673,6 @@ export function openHeritageLiftOverlay(
       grounded = false
       tone(330, 0.1, "sine", 0.03)
     } else if (dashCooldown <= 0) {
-      // Mid-air dash in facing/input direction
       const dir = keys.has("KeyA") || keys.has("ArrowLeft") || touchLeft ? -1 : keys.has("KeyD") || keys.has("ArrowRight") || touchRight ? 1 : 0
       if (dir !== 0) vx = dir * 420
       vy = Math.min(vy, -180)
@@ -415,7 +732,6 @@ export function openHeritageLiftOverlay(
     styleCooldown = Math.max(0, styleCooldown - dt)
 
     if (floorId === 0) {
-      // Flooding Inner Harbour Basement
       waterY = LIFT_FLOOR + 20 - Math.min(130, floorElapsed * 7.2) + Math.sin(floorElapsed * 2.5) * 6
       if (spawnTimer <= 0) {
         spawnTimer = 1.6
@@ -435,7 +751,6 @@ export function openHeritageLiftOverlay(
         knockOut(HERITAGE_FLOORS[0].epitaph)
       }
     } else if (floorId === 1) {
-      // Seagull Rooftop
       if (spawnTimer <= 0) {
         spawnTimer = 0.85
         const targetX = LIFT_LEFT + 40 + Math.random() * (LIFT_RIGHT - LIFT_LEFT - 80)
@@ -453,7 +768,6 @@ export function openHeritageLiftOverlay(
           }
         } else if (h.kind === "gull") {
           h.y += h.vy * dt
-          // Safe if under awning platform
           const underAwning = platforms.some((p) => px >= p.x && px <= p.x + p.w && py > p.y)
           if (!underAwning && invulnTimer <= 0 && Math.hypot(h.x - px, h.y - (py - 14)) < h.r + 10) {
             knockOut(HERITAGE_FLOORS[1].epitaph)
@@ -462,7 +776,6 @@ export function openHeritageLiftOverlay(
         }
       }
     } else if (floorId === 2) {
-      // Zero-G Museum Mammoth Hall
       if (spawnTimer <= 0) {
         spawnTimer = 1.05
         const fromLeft = Math.random() < 0.5
@@ -477,7 +790,6 @@ export function openHeritageLiftOverlay(
         })
       }
     } else if (floorId === 3) {
-      // Tilting Ferry Car Deck
       deckTilt = Math.sin(floorElapsed * 1.15) * 0.24
       vx += Math.sin(deckTilt) * 440 * dt
       if (spawnTimer <= 0) {
@@ -494,7 +806,6 @@ export function openHeritageLiftOverlay(
         })
       }
     } else if (floorId === 4) {
-      // Runaway Bakery Oven
       if (spawnTimer <= 0) {
         spawnTimer = 1.35
         const idx = Math.floor(Math.random() * hotTiles.length)
@@ -525,9 +836,7 @@ export function openHeritageLiftOverlay(
         }
       }
     } else if (floorId === 5) {
-      // Parliament Bell Tower pendulums
-      const pendCount = 2
-      for (let i = 0; i < pendCount; i++) {
+      for (let i = 0; i < 2; i++) {
         const pivotX = i === 0 ? W * 0.34 : W * 0.66
         const ang = Math.sin(floorElapsed * 2.3 + i * Math.PI) * 0.85
         const bobX = pivotX + Math.sin(ang) * 245
@@ -543,7 +852,6 @@ export function openHeritageLiftOverlay(
       }
     }
 
-    // Generic moving hazard collision
     for (let i = hazards.length - 1; i >= 0; i--) {
       const h = hazards[i]
       if (h.kind === "shadow" || h.kind === "gull") continue
@@ -560,6 +868,29 @@ export function openHeritageLiftOverlay(
       }
       if (h.x < LIFT_LEFT - 45 || h.x > LIFT_RIGHT + 45) hazards.splice(i, 1)
     }
+  }
+
+  const hazardGeos = {
+    shadow: new THREE.CircleGeometry(0.42, 14),
+    gull: new THREE.SphereGeometry(0.28, 10, 8),
+    amber: new THREE.SphereGeometry(0.34, 14, 12),
+    cart: new THREE.BoxGeometry(0.65, 0.48, 0.55),
+    steam: new THREE.SphereGeometry(0.3, 10, 8),
+    driftwood: new THREE.CylinderGeometry(0.14, 0.14, 0.72, 8),
+  }
+  const hazardMats = {
+    shadow: new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.55, depthWrite: false }),
+    gull: new THREE.MeshStandardMaterial({ color: "#f4f6f9", roughness: 0.4 }),
+    amber: new THREE.MeshStandardMaterial({
+      color: "#f2a230",
+      emissive: "#a85c08",
+      transparent: true,
+      opacity: 0.88,
+      roughness: 0.18,
+    }),
+    cart: new THREE.MeshStandardMaterial({ color: "#c29b61", roughness: 0.6 }),
+    steam: new THREE.MeshStandardMaterial({ color: "#f5e8d2", transparent: true, opacity: 0.72, roughness: 0.9 }),
+    driftwood: new THREE.MeshStandardMaterial({ color: "#8c6239", roughness: 0.85 }),
   }
 
   function frame(now: number): void {
@@ -635,7 +966,6 @@ export function openHeritageLiftOverlay(
       }
     }
 
-    // Sync party state
     if (partyMode && coopSession && now - lastSyncMs >= 90) {
       lastSyncMs = now
       void sendPartyLift(coopSession, {
@@ -647,181 +977,119 @@ export function openHeritageLiftOverlay(
       }).catch(() => {})
     }
 
-    // Render elevator shaft & interior
-    ctx.fillStyle = "#120f0c"
-    ctx.fillRect(0, 0, W, H)
-
+    // Update 3D elevator scene
     const floorId = floorOrder[Math.min(floorIdx, floorOrder.length - 1)]
     const floorDef = HERITAGE_FLOORS[floorId]
 
-    ctx.save()
-    if (phase === "playing" && floorId === 3) {
-      ctx.translate(W * 0.5, LIFT_FLOOR)
-      ctx.rotate(deckTilt)
-      ctx.translate(-W * 0.5, -LIFT_FLOOR)
-    }
+    // Scissor-lattice gate slides shut during transitions
+    const gateOpen = phase === "playing" ? 1 : 0.15
+    gateLeft.scale.x += (gateOpen - gateLeft.scale.x) * Math.min(1, dt * 8)
+    gateRight.scale.x = gateLeft.scale.x
 
-    // Mahogany cab walls & brass framing
-    ctx.fillStyle = "#2b1f17"
-    ctx.fillRect(LIFT_LEFT, LIFT_TOP, LIFT_RIGHT - LIFT_LEFT, LIFT_FLOOR - LIFT_TOP)
-    ctx.strokeStyle = "#a37e42"
-    ctx.lineWidth = 4
-    ctx.strokeRect(LIFT_LEFT, LIFT_TOP, LIFT_RIGHT - LIFT_LEFT, LIFT_FLOOR - LIFT_TOP)
+    // Brass floor-dial needle
+    needlePivot.rotation.z = Math.PI * 0.45 - (floorIdx / 4) * Math.PI * 0.9
 
-    // Brass lattice gate bars in background
-    ctx.strokeStyle = "rgba(180, 140, 72, 0.2)"
-    ctx.lineWidth = 2
-    for (let x = LIFT_LEFT + 32; x < LIFT_RIGHT; x += 36) {
-      ctx.beginPath()
-      ctx.moveTo(x, LIFT_TOP)
-      ctx.lineTo(x, LIFT_FLOOR)
-      ctx.stroke()
-    }
+    // Cab tilt on Ferry Car Deck
+    cabGroup.rotation.z = phase === "playing" && floorId === 3 ? -deckTilt : 0
 
-    // Steel floor deck
-    ctx.fillStyle = "#3a3530"
-    ctx.fillRect(LIFT_LEFT, LIFT_FLOOR, LIFT_RIGHT - LIFT_LEFT, 16)
-
-    // Platforms
-    for (const p of platforms) {
-      ctx.fillStyle = floorId === 1 ? "#8d3c32" : "#7c5b34"
-      ctx.fillRect(p.x, p.y, p.w, 10)
-      ctx.strokeStyle = "#c9a56b"
-      ctx.lineWidth = 2
-      ctx.strokeRect(p.x, p.y, p.w, 10)
-    }
-
-    // Floor-specific visuals
+    // Floor-specific 3D updates
     if (phase === "playing" && floorId === 0) {
-      ctx.fillStyle = "rgba(56, 142, 194, 0.62)"
-      ctx.fillRect(LIFT_LEFT, waterY, LIFT_RIGHT - LIFT_LEFT, Math.max(0, LIFT_FLOOR + 16 - waterY))
+      const h = Math.max(0.05, to3DY(waterY) + 0.15)
+      waterMesh.scale.y = h
+      waterMesh.position.y = h / 2 - 0.1
     } else if (phase === "playing" && floorId === 4) {
-      for (const tile of hotTiles) {
-        if (tile.warn > 0) {
-          ctx.fillStyle = "rgba(240, 185, 70, 0.48)"
-          ctx.fillRect(tile.x, LIFT_FLOOR - 6, tile.w, 8)
-        } else if (tile.active > 0) {
-          ctx.fillStyle = "rgba(255, 75, 45, 0.9)"
-          ctx.fillRect(tile.x, LIFT_FLOOR - 8, tile.w, 10)
+      hotTiles.forEach((tile, i) => {
+        const tm = hotTileMeshes[i]
+        if (!tm) return
+        if (tile.active > 0) {
+          tm.mat.color.set("#ff4b2d")
+          tm.mat.emissive.set("#ff3b1f")
+          tm.mat.emissiveIntensity = 1.6
+        } else if (tile.warn > 0) {
+          tm.mat.color.set("#f0b946")
+          tm.mat.emissive.set("#d98b1e")
+          tm.mat.emissiveIntensity = 0.7 + Math.sin(now * 0.02) * 0.3
+        } else {
+          tm.mat.color.set("#3b2e2a")
+          tm.mat.emissive.set("#000000")
+          tm.mat.emissiveIntensity = 0
         }
-      }
+      })
     } else if (phase === "playing" && floorId === 5) {
       const floorElapsed = floorDuration - phaseTimer
-      for (let i = 0; i < 2; i++) {
-        const pivotX = i === 0 ? W * 0.34 : W * 0.66
+      pendRigs.forEach((pr, i) => {
         const ang = Math.sin(floorElapsed * 2.3 + i * Math.PI) * 0.85
-        const bobX = pivotX + Math.sin(ang) * 245
-        const bobY = LIFT_TOP + Math.cos(ang) * 245
-        ctx.strokeStyle = "#c9922a"
-        ctx.lineWidth = 4
-        ctx.beginPath()
-        ctx.moveTo(pivotX, LIFT_TOP)
-        ctx.lineTo(bobX, bobY)
-        ctx.stroke()
-        ctx.fillStyle = "#e6b84d"
-        ctx.beginPath()
-        ctx.arc(bobX, bobY, 22, 0, Math.PI * 2)
-        ctx.fill()
-      }
-    }
-
-    // Hazards
-    for (const h of hazards) {
-      if (h.kind === "shadow") {
-        ctx.fillStyle = "rgba(0,0,0,0.55)"
-        ctx.beginPath()
-        ctx.ellipse(h.x, LIFT_FLOOR - 2, h.r, 6, 0, 0, Math.PI * 2)
-        ctx.fill()
-      } else if (h.kind === "gull") {
-        ctx.fillStyle = "#f2f4f7"
-        ctx.beginPath()
-        ctx.arc(h.x, h.y, 13, 0, Math.PI * 2)
-        ctx.fill()
-      } else if (h.kind === "amber") {
-        ctx.fillStyle = "#e69a2e"
-        ctx.beginPath()
-        ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2)
-        ctx.fill()
-      } else if (h.kind === "cart") {
-        ctx.fillStyle = "#c29b61"
-        ctx.fillRect(h.x - 16, h.y - 12, 32, 24)
-      } else if (h.kind === "steam") {
-        ctx.fillStyle = "rgba(245, 232, 210, 0.72)"
-        ctx.beginPath()
-        ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2)
-        ctx.fill()
-      } else {
-        ctx.fillStyle = "#8c6239"
-        ctx.fillRect(h.x - 18, h.y - 6, 36, 12)
-      }
-    }
-
-    // Remote party riders
-    if (partyMode) {
-      remotePlayers.forEach((rp, idx) => {
-        if (!rp.lift.alive) return
-        const rx = W * 0.5 + rp.lift.x * ((LIFT_RIGHT - LIFT_LEFT) * 0.5)
-        const ry = LIFT_FLOOR - rp.lift.y * (LIFT_FLOOR - LIFT_TOP)
-        ctx.fillStyle = CREW_COLOURS[idx % CREW_COLOURS.length]
-        ctx.beginPath()
-        ctx.arc(rx, ry - 14, 11, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.fillStyle = "#f7eedb"
-        ctx.font = "11px system-ui, sans-serif"
-        ctx.textAlign = "center"
-        ctx.fillText(rp.name.slice(0, 10), rx, ry - 30)
+        pr.pivot.rotation.z = ang
       })
     }
 
-    // Local player
-    if (alive) {
-      ctx.fillStyle = invulnTimer > 0 && Math.floor(now / 80) % 2 === 0 ? "#ffffff" : "#f0d78a"
-      ctx.fillRect(px - 10, py - 26, 20, 26)
-      ctx.fillStyle = "#d7a394"
-      ctx.beginPath()
-      ctx.arc(px, py - 32, 8, 0, Math.PI * 2)
-      ctx.fill()
+    // Sync 3D hazards
+    while (hazardMeshes.length < hazards.length) {
+      const m = new THREE.Mesh(hazardGeos.amber, hazardMats.amber)
+      m.castShadow = true
+      floorContentGroup.add(m)
+      hazardMeshes.push(m)
     }
-    ctx.restore()
+    for (let i = 0; i < hazardMeshes.length; i++) {
+      const m = hazardMeshes[i]
+      const h = hazards[i]
+      if (!h) {
+        m.visible = false
+        continue
+      }
+      m.visible = true
+      m.geometry = hazardGeos[h.kind]
+      m.material = hazardMats[h.kind]
+      m.rotation.set(h.kind === "shadow" ? -Math.PI / 2 : 0, 0, h.kind === "driftwood" ? Math.PI / 2 : 0)
+      m.position.set(to3DX(h.x), h.kind === "shadow" ? 0.04 : to3DY(h.y), 0)
+    }
 
-    // Brass Floor Indicator Needle at top centre
-    ctx.fillStyle = "#261d15"
-    ctx.beginPath()
-    ctx.arc(W * 0.5, 36, 28, Math.PI, 0)
-    ctx.fill()
-    ctx.strokeStyle = "#c9a56b"
-    ctx.lineWidth = 3
-    ctx.stroke()
-    const needleAng = Math.PI + (floorIdx / 4) * Math.PI
-    ctx.strokeStyle = "#e55b48"
-    ctx.lineWidth = 2.5
-    ctx.beginPath()
-    ctx.moveTo(W * 0.5, 36)
-    ctx.lineTo(W * 0.5 + Math.cos(needleAng) * 22, 36 + Math.sin(needleAng) * 22)
-    ctx.stroke()
+    // Sync remote party riders
+    crewRigs.forEach((rig, idx) => {
+      const rp = partyMode ? remotePlayers[idx] : undefined
+      if (!rp || !rp.lift.alive) {
+        rig.group.visible = false
+        return
+      }
+      rig.group.visible = true
+      const rx = W * 0.5 + rp.lift.x * ((LIFT_RIGHT - LIFT_LEFT) * 0.5)
+      const ry = LIFT_FLOOR - rp.lift.y * (LIFT_FLOOR - LIFT_TOP)
+      rig.group.position.set(to3DX(rx), to3DY(ry), -0.45)
+    })
 
+    // Sync local player character
+    playerRig.group.visible = alive && !(invulnTimer > 0 && Math.floor(now / 80) % 2 === 0)
+    if (alive) {
+      playerRig.group.position.set(to3DX(px), to3DY(py), 0.15)
+      const speedRatio = Math.min(1, Math.abs(vx) / 220)
+      playerRig.group.rotation.z = -vx * 0.0005
+      playerRig.legL.rotation.x = grounded ? Math.sin(now * 0.018) * speedRatio * 0.65 : 0.35
+      playerRig.legR.rotation.x = grounded ? -Math.sin(now * 0.018) * speedRatio * 0.65 : -0.35
+      const stretch = grounded ? 1 : 1.12
+      playerRig.body.scale.set(grounded ? 1 : 0.92, stretch, 1)
+      playerRig.shadow.position.y = -to3DY(py) + 0.02
+    }
+
+    // Banner overlay for transition & game over
     if (phase === "transition") {
-      ctx.fillStyle = "rgba(18, 14, 10, 0.78)"
-      ctx.fillRect(LIFT_LEFT, 140, LIFT_RIGHT - LIFT_LEFT, 120)
-      ctx.fillStyle = floorDef.accent
-      ctx.font = "700 22px Georgia, serif"
-      ctx.textAlign = "center"
-      ctx.fillText(`Floor ${floorIdx + 1} of 5 · ${floorDef.name}`, W * 0.5, 190)
-      ctx.fillStyle = "#d9c4a4"
-      ctx.font = "14px system-ui, sans-serif"
-      ctx.fillText(floorDef.subtitle, W * 0.5, 222)
+      bannerEl.style.display = "flex"
+      bannerEl.innerHTML = `
+        <div style="color:${floorDef.accent};font-family:Georgia,serif;font-size:1.35rem;font-weight:700;margin-bottom:6px;">
+          Floor ${floorIdx + 1} of 5 · ${floorDef.name}
+        </div>
+        <div style="color:#d9c4a4;font-size:0.9rem;">${floorDef.subtitle}</div>
+      `
     } else if (phase === "ended") {
-      ctx.fillStyle = "rgba(14, 12, 10, 0.84)"
-      ctx.fillRect(LIFT_LEFT, 125, LIFT_RIGHT - LIFT_LEFT, 155)
-      ctx.fillStyle = survivedAll ? "#7dcea0" : "#e57373"
-      ctx.font = "700 24px Georgia, serif"
-      ctx.textAlign = "center"
-      ctx.fillText(survivedAll ? "All 5 Floors Survived! Lift Stamp Earned" : "Knocked Out!", W * 0.5, 172)
-      ctx.fillStyle = "#f7eedb"
-      ctx.font = "14px system-ui, sans-serif"
-      ctx.fillText(survivedAll ? `Final Score: ${score} · Best: ${saved.bestScore}` : epitaph, W * 0.5, 206)
-      ctx.fillStyle = "#f0d78a"
-      ctx.fillText(`Score: ${score} · Best: ${saved.bestScore}`, W * 0.5, 232)
+      bannerEl.style.display = "flex"
+      bannerEl.innerHTML = `
+        <div style="color:${survivedAll ? "#7dcea0" : "#e57373"};font-family:Georgia,serif;font-size:1.45rem;font-weight:700;margin-bottom:6px;">
+          ${survivedAll ? "All 5 Floors Survived! Lift Stamp Earned" : "Knocked Out!"}
+        </div>
+        <div style="color:#f7eedb;font-size:0.92rem;margin-bottom:4px;">${survivedAll ? `Final Score: ${score}` : epitaph}</div>
+        <div style="color:#f0d78a;font-size:0.88rem;">Score: ${score} · Best: ${saved.bestScore}</div>
+      `
+    } else {
+      bannerEl.style.display = "none"
     }
 
     const aliveCrew = partyMode ? 1 + remotePlayers.filter((p) => p.lift.alive).length : 1
@@ -838,16 +1106,19 @@ export function openHeritageLiftOverlay(
       statusEl.querySelector("[data-lift-again]")?.addEventListener("click", () => startNewRun(undefined, false))
     }
 
+    renderer.render(scene, camera)
     raf = requestAnimationFrame(frame)
   }
 
   function cleanup(): void {
     cancelAnimationFrame(raf)
+    resizeObs.disconnect()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
     if (audioCtx) void audioCtx.close().catch(() => {})
+    disposeThreeScene(scene, renderer)
     overlay.remove()
   }
 
