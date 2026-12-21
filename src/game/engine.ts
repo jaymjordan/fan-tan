@@ -43,6 +43,8 @@ import {
 import { createDog, createGhost, createHero, smoothMotion } from "../world/hero"
 import { AdaptivePixelRatio, loadQuality, nextQuality, storeQuality, type Quality } from "../world/quality"
 import { paintPoster, createScenery } from "../world/scenery"
+import { createStreetLife } from "../world/streetLife"
+import { outdoorStreetLifeActive } from "../world/streetPaths"
 import { createStreetTraffic } from "../world/traffic"
 import { makeEnvironmentTexture } from "../world/textures"
 import { insideBusPack } from "../world/busPackGeometry"
@@ -312,6 +314,8 @@ export function boot(root: HTMLElement): void {
       adaptivePixels.reset()
       storeQuality(quality)
       applyGraphics()
+      streetTraffic.setQuality(quality)
+      streetLife.setQuality(quality)
       pushToast(quality === "low" ? "Graphics: Low" : quality === "medium" ? "Graphics: Medium" : "Graphics: High")
       sync()
     },
@@ -806,8 +810,10 @@ export function boot(root: HTMLElement): void {
   } else {
     void multiplayer.restoreSavedSession()
   }
-  const streetTraffic = createStreetTraffic()
+  const streetTraffic = createStreetTraffic(quality)
+  const streetLife = createStreetLife(quality)
   scenery.group.add(streetTraffic.group)
+  scenery.group.add(streetLife.group)
   const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === "high" ? 4 : 0 })
   const composer = new EffectComposer(renderer, composerTarget)
   composer.addPass(new RenderPass(scene, camera))
@@ -1011,6 +1017,54 @@ export function boot(root: HTMLElement): void {
         dogX = -258.8
         dogZ = 800.5
         dogYaw = 0.88
+        return
+      }
+      if (shotParam === "street_fisgard") {
+        px = 8.4
+        py = 0
+        pz = -8.4
+        yaw = -Math.PI / 2
+        cameraYaw = yaw
+        camDist = 8.2
+        dogX = 9.5
+        dogZ = -8.1
+        dogYaw = yaw
+        return
+      }
+      if (shotParam === "street_store") {
+        px = -163.6
+        py = 0
+        pz = -18
+        yaw = Math.PI
+        cameraYaw = yaw
+        camDist = 8.4
+        dogX = -162.5
+        dogZ = -17.6
+        dogYaw = yaw
+        return
+      }
+      if (shotParam === "street_gov") {
+        px = 27.8
+        py = 0
+        pz = 6
+        yaw = Math.PI
+        cameraYaw = yaw
+        camDist = 8.4
+        dogX = 28.9
+        dogZ = 6.4
+        dogYaw = yaw
+        return
+      }
+      if (shotParam === "street_harbour") {
+        px = -118.6
+        py = 0
+        pz = 848
+        yaw = 0
+        cameraYaw = yaw
+        camDist = 8.6
+        dogX = -117.5
+        dogZ = 848.3
+        dogYaw = yaw
         return
       }
       if (shotParam === "bus") {
@@ -1859,6 +1913,41 @@ export function boot(root: HTMLElement): void {
       cameraLook.set(px + Math.sin(yaw) * 16.0, py + 7.5, pz + Math.cos(yaw) * 16.0)
       return
     }
+    if (shotParam === "street_fisgard" || shotParam === "street_store" || shotParam === "street_gov" || shotParam === "street_harbour") {
+      if (shotParam === "street_fisgard") {
+        px = 8.4
+        pz = -8.4
+        yaw = -Math.PI / 2
+        camDist = 8.2
+      } else if (shotParam === "street_store") {
+        px = -163.6
+        pz = -18
+        yaw = Math.PI
+        camDist = 8.4
+      } else if (shotParam === "street_gov") {
+        px = 27.8
+        pz = 6
+        yaw = Math.PI
+        camDist = 8.4
+      } else {
+        px = -118.6
+        pz = 848
+        yaw = 0
+        camDist = 8.6
+      }
+      py = 0
+      cameraYaw = yaw
+      camExtra = 0
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      dogX = px + 1.15
+      dogZ = pz + 0.3
+      dogYaw = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * camDist, py + 3.4, pz + Math.cos(behind) * camDist)
+      cameraLook.set(px + Math.sin(yaw) * 10.0, py + 1.4, pz + Math.cos(yaw) * 10.0)
+      return
+    }
     if (shotParam === "bus") {
       worldAssets.snapBusToStart()
       px = 224.2
@@ -2237,11 +2326,12 @@ export function boot(root: HTMLElement): void {
     const behind = yaw + Math.PI
     const cameraObstructed = (x: number, z: number, r: number, y: number) =>
       worldAssets.victoriaWorld.blocked(x, z, r, y)
-    const initialCameraLimit = spawnPos.map === "studio" ? Math.min(camDist, 1.45) : Math.min(camDist, 4.2)
+    const streetShot = !!shotParam && shotParam.startsWith("street_")
+    const initialCameraLimit = spawnPos.map === "studio" ? Math.min(camDist, 1.45) : streetShot ? camDist : Math.min(camDist, 4.2)
     const safe = probeCameraDistance(px, py, pz, behind, initialCameraLimit, cameraObstructed)
     currentCamDist = safe
     smoothTightness = computeCameraTightness(px, py, pz, yaw, safe, cameraObstructed)
-    const pose = computeFollowCameraPose(py, safe, smoothTightness, shotParam === "harbour")
+    const pose = computeFollowCameraPose(py, safe, smoothTightness, shotParam === "harbour" || streetShot)
     camera.position.set(px + Math.sin(behind) * safe, pose.cameraHeight, pz + Math.cos(behind) * safe)
     cameraLook.set(
       px + Math.sin(yaw) * pose.lookDistance,
@@ -3698,7 +3788,19 @@ export function boot(root: HTMLElement): void {
       }
       if (locked || ridingBus || seatedAt || watchingRain || pluginLocked || !!closeMinigame || loadingMinigame) { walkX = 0; walkZ = 0 }
       worldAssets.updateBus(dt)
-      streetTraffic.update(dt, px, pz, nightW, duskW)
+      const streetLifeOn = outdoorStreetLifeActive({
+        inHomeInterior: worldAssets.victoriaWorld.isInHomeInterior(),
+        inActiveRoom: !!worldAssets.victoriaWorld.getActiveRoom(),
+        indoors: isPlayerIndoors(px, pz),
+        ridingBus: !!ridingBus,
+        insideBus: insideBusPack(px, pz),
+      })
+      streetTraffic.setHidden(!streetLifeOn)
+      streetLife.setHidden(!streetLifeOn)
+      if (streetLifeOn) {
+        streetTraffic.update(dt, px, pz, nightW, duskW)
+        streetLife.update(dt, px, pz, nightW, duskW, rainBlend)
+      }
       worldAssets.getStreetProps()?.update(now, camera.position.x, camera.position.y, camera.position.z, px, pz, yaw, quality, nightW, duskW)
       worldAssets.getDragonAlley()?.update(now * 0.001, px, pz, nightW, save.flags, () => {
         lastClockApplied = Number.NaN
@@ -3968,7 +4070,7 @@ export function boot(root: HTMLElement): void {
         }
         const distEase = safe < currentCamDist ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 4.5)
         currentCamDist = lerp(currentCamDist, safe, distEase)
-        const pose = computeFollowCameraPose(py, currentCamDist, smoothTightness, shotParam === "harbour")
+        const pose = computeFollowCameraPose(py, currentCamDist, smoothTightness, shotParam === "harbour" || (!!shotParam && shotParam.startsWith("street_")))
         const dest = new THREE.Vector3(
           px + Math.sin(camA) * currentCamDist,
           pose.cameraHeight,
