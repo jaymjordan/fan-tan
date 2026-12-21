@@ -1,10 +1,17 @@
 # Rigged NPCs: loading note for the coding agent
 
-There are 13 supporting cast GLBs, all on the hero's skeleton: 65 Mixamo bones with the same names and order as `hero_animated.glb`. Each file has one SkinnedMesh named after the character (30,000 triangles), and the root node is `Armature`.
+There are 20 rigged GLBs on the hero's skeleton: 65 Mixamo bones with the same names and order as `hero_animated.glb`. Each file has one SkinnedMesh named after the character (about 30,000 triangles), and the root node is `Armature`. The story bus driver reuses `denise_okada.glb`.
 
 | NPC | File | Size | Height | Hips | Clips |
 |---|---|---|---|---|---|
 | Amy, voice teacher | `amy.glb` | 4.85 MB | 1.66 m | 0.859 m | `idle`, `walk`, `wave` |
+| Jules, Claremont | `jules.glb` | 6.04 MB | 1.62 m | 0.839 m | `idle`, `walk`, `wave` |
+| Mr. Alvarez, Claremont | `alvarez.glb` | 4.71 MB | 1.78 m | 0.922 m | `idle`, `walk`, `read` |
+| Ren, PACE | `ren.glb` | 4.07 MB | 1.72 m | 0.890 m | `idle`, `walk`, `wave` |
+| Sam, PACE | `sam.glb` | 5.73 MB | 1.68 m | 0.870 m | `idle`, `walk`, `wave` |
+| Rowan, Inner Harbour | `rowan.glb` | 5.11 MB | 1.70 m | 0.880 m | `idle`, `walk`, `wave` |
+| Ms. Pell, ballet | `pell.glb` | 4.77 MB | 1.66 m | 0.859 m | `idle`, `walk`, `wave` |
+| Clerk, Store St. Thrift | `clerk.glb` | 5.63 MB | 1.60 m | 0.828 m | `idle`, `walk`, `idle_counter` |
 | Denise Okada, bus driver | `denise_okada.glb` | 8.0 MB | 1.65 m | 0.854 m | `idle` 2 s, `walk` 1.03 s, `sit_drive` 2 s |
 | Arjun Gill, food court | `arjun_gill.glb` | 8.1 MB | 1.75 m | 0.906 m | `idle`, `walk`, `idle_counter` 3 s |
 | Owen Blake, security | `owen_blake.glb` | 7.6 MB | 1.80 m | 0.932 m | `idle`, `walk`, `idle_patrol` 4 s |
@@ -77,7 +84,9 @@ Checked in Node across the hero walk on all 12 NPCs, plus Denise's idle on the o
 - **Walter `tai_chi`:** a 6 s loop of the opening form. The hands rise to shoulder height and sink while the stance lowers, and the feet stay planted.
 - **Noor `busk_play` and Leo `play_guitar`:** strumming hand over the sound hole, fretting hand out to the character's left. Noor's is bouncy with a head bob; Leo's is slow, head down.
 - **Ruth `read`:** a book held in both hands at chest height, head down. The right hand turns a page at about 55 to 80% of the loop.
-- **Amy, Sofia and Keira `wave`:** right hand raised above the head, three waves in 2 s, left arm relaxed.
+- **Amy, Jules, Ren, Sam, Rowan, Ms. Pell, Sofia and Keira `wave`:** right hand raised above the head, three waves in 2 s, left arm relaxed.
+- **Mr. Alvarez `read`:** book held at chest height, same family of pose as Ruth.
+- **Clerk `idle_counter`:** worktop reach, same family of pose as Arjun, June and Hana.
 - **Jamal `idle_leash`:** right hand low and forward holding leashes, two small tugs per loop, head turned down toward the dogs.
 
 ## Props to add as separate objects

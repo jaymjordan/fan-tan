@@ -40,7 +40,7 @@ import {
   spendCash,
   tickEveningStats,
 } from "./eveningLoop"
-import { createDog, createGhost, createHero, createNpc, smoothMotion } from "../world/hero"
+import { createDog, createGhost, createHero, smoothMotion } from "../world/hero"
 import { AdaptivePixelRatio, loadQuality, nextQuality, storeQuality, type Quality } from "../world/quality"
 import { paintPoster, createScenery } from "../world/scenery"
 import { createStreetTraffic } from "../world/traffic"
@@ -1352,6 +1352,26 @@ export function boot(root: HTMLElement): void {
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
       return
     }
+    if (shotParam === "bus_cab") {
+      px = -27.85
+      py = 0.1
+      pz = -193.42
+      yaw = -1.15
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 2.4
+      hero.group.visible = false
+      dog.group.visible = false
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      cameraOverride = () => {
+        camera.position.set(-29.48, 1.68, -193.18)
+        cameraLook.set(-28.654, 1.18, -192.346)
+      }
+      camera.position.set(-29.48, 1.68, -193.18)
+      cameraLook.set(-28.654, 1.18, -192.346)
+      return
+    }
     if (shotParam === "mayfair") {
       syncActiveBatchARoom("mayfair")
       px = ROOMS.mayfair.x
@@ -1602,18 +1622,6 @@ export function boot(root: HTMLElement): void {
       obj.receiveShadow = true
     }
   })
-  const npcs = new Map<string, THREE.Group>()
-  for (const spot of SPOTS) {
-    if (!spot.who) continue
-    const npc = createNpc(spot.who)
-    npc.traverse((obj) => {
-      obj.castShadow = true
-      obj.receiveShadow = true
-    })
-    npc.position.set(spot.x, spot.id === "bus_driver" ? 0.32 : 0, spot.z)
-    scene.add(npc)
-    npcs.set(spot.id, npc)
-  }
   const marker = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.22, 0),
     new THREE.MeshBasicMaterial({ color: "#f0d78a" }),
@@ -2078,6 +2086,26 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 4.6, py + 2.35, pz + Math.cos(behind) * 4.6)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.55, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "bus_cab") {
+      px = -27.85
+      py = 0.1
+      pz = -193.42
+      yaw = -1.15
+      cameraYaw = yaw
+      camExtra = 0
+      camDist = 2.4
+      hero.group.visible = false
+      dog.group.visible = false
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      cameraOverride = () => {
+        camera.position.set(-29.48, 1.68, -193.18)
+        cameraLook.set(-28.654, 1.18, -192.346)
+      }
+      camera.position.set(-29.48, 1.68, -193.18)
+      cameraLook.set(-28.654, 1.18, -192.346)
       return
     }
     if (shotParam === "mayfair") {
@@ -2776,7 +2804,7 @@ export function boot(root: HTMLElement): void {
       worldAssets.victoriaWorld.setInHomeInterior(true)
       worldAssets.getStreetProps()?.setHidden(true)
       worldAssets.getStreetProps()?.setOverrideLampPoints(interior.lightCandidates)
-      for (const npc of npcs.values()) npc.visible = false
+      npcsManager.syncStoryPresence(save?.activeDay ?? 0, save?.flags ?? {}, { inHome: true })
       const sp = interior.meta.spawnPoints[spawnId]
       if (sp) {
         px = sp.pos[0]
@@ -3690,6 +3718,11 @@ export function boot(root: HTMLElement): void {
         activeBatchBRoom.applyStory({ activeDay: save.activeDay ?? null, flags: save.flags, outfits: save.outfits })
         activeBatchBRoom.setDaylight(0.12 + (1.0 - 0.12) * Math.max(0, Math.min(1, 1 - Math.max(nightW, duskW * 0.72))))
       }
+      const activeRoom = worldAssets.victoriaWorld.getActiveRoom() as { map?: string } | null
+      npcsManager.syncStoryPresence(save.activeDay ?? 0, save.flags, {
+        inHome: worldAssets.victoriaWorld.isInHomeInterior(),
+        activeRoom: activeRoom?.map ?? (zoneAt(px, pz).id === "bus" ? "bus" : null),
+      })
       npcsManager.update(dt, px, py, pz, camera.position.x, camera.position.z)
       for (const hook of frameHooks) hook(dt, now)
       let moved = 0
@@ -3763,6 +3796,10 @@ export function boot(root: HTMLElement): void {
         }
         hero.group.position.set(px, py, pz)
         hero.group.rotation.y = yaw
+        if (shotParam === "bus_cab") {
+          hero.group.visible = false
+          dog.group.visible = false
+        }
         if (debug) {
           canvas.dataset.pos = `${px.toFixed(2)},${pz.toFixed(2)}`
           canvas.dataset.py = py.toFixed(2)
@@ -3872,17 +3909,9 @@ export function boot(root: HTMLElement): void {
         const mesh = obj as THREE.Mesh
         if (mesh.material && "opacity" in mesh.material) mesh.material.opacity = ghostFade * 0.6
       })
-      let npcIndex = 0
       const inHome = worldAssets.victoriaWorld.isInHomeInterior()
       if (inHome) {
         worldAssets.getHomeInterior()?.updateDoors(dt, now)
-      }
-      for (const [id, npc] of npcs) {
-        const spot = SPOTS.find((item) => item.id === id)
-        npc.visible = !inHome && !!spot && spotVisible(spot, save.activeDay ?? 0, save.flags)
-        const baseY = id === "bus_driver" ? 0.32 : 0
-        npc.position.y = baseY + Math.sin(now / 700 + npcIndex++) * 0.014
-        npc.lookAt(px, npc.position.y, pz)
       }
       const guides = guideMarkers(save)
       const active = activeGuides(save)[0]

@@ -1,7 +1,15 @@
 import * as THREE from "three"
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js"
-import { NPC_CAST, resolveNpcPosition, type LandmarkLike, type NpcConfig } from "./cast"
+import {
+  NPC_CAST,
+  npcStorySpotIds,
+  resolveNpcPosition,
+  storyNpcVisible,
+  type LandmarkLike,
+  type NpcConfig,
+  type StoryNpcPresence,
+} from "./cast"
 import { createBookProp, createCounterProp, createGuitarProp, createLeashProp } from "./props"
 import { hipsHeight, retargetClip } from "./retarget"
 
@@ -34,6 +42,7 @@ type NpcInstance = {
   worldPos: THREE.Vector3
   facingYaw: number
   dialogueCursor: number
+  wantedVisible: boolean
 }
 
 export type NpcTalkHit = {
@@ -79,6 +88,7 @@ export class NpcManager {
         worldPos: basePos.clone(),
         facingYaw: cfg.yaw,
         dialogueCursor: 0,
+        wantedVisible: true,
       }
     })
   }
@@ -110,6 +120,22 @@ export class NpcManager {
     }
   }
 
+  /** Shows or hides story GLBs from day, flags, home, and the active interior room. */
+  syncStoryPresence(
+    day: number,
+    flags: Record<string, boolean>,
+    opts: StoryNpcPresence = {},
+  ): void {
+    for (const entry of this.entries) {
+      if (!npcStorySpotIds(entry.cfg).length) {
+        entry.wantedVisible = true
+      } else {
+        entry.wantedVisible = storyNpcVisible(entry.cfg, day, flags, opts)
+      }
+      if (entry.root) entry.root.visible = entry.wantedVisible
+    }
+  }
+
   /** Loads nearby NPCs, updates mixers within 40 m, runs patrol loops, and turns heads toward the hero. */
   update(dt: number, heroX: number, heroY: number, heroZ: number, camX: number, camZ: number): void {
     for (const entry of this.entries) {
@@ -127,6 +153,8 @@ export class NpcManager {
         }
       }
 
+      if (entry.root) entry.root.visible = entry.wantedVisible
+      if (!entry.wantedVisible) continue
       if (!entry.loaded || !entry.root || !entry.mixer) continue
 
       // Patrol loop for walking NPCs (Jamal, Owen)
@@ -147,7 +175,8 @@ export class NpcManager {
     let best: NpcTalkHit | null = null
     let bestScore = Number.POSITIVE_INFINITY
     for (const entry of this.entries) {
-      if (entry.cfg.attachToBus || entry.cfg.storySpot) continue
+      if (entry.cfg.attachToBus || npcStorySpotIds(entry.cfg).length) continue
+      if (!entry.wantedVisible) continue
       const dx = entry.worldPos.x - heroX
       const dz = entry.worldPos.z - heroZ
       const dist = Math.hypot(dx, dz)
@@ -262,6 +291,7 @@ export class NpcManager {
       entry.currentClipName = startClipName ?? "idle"
       entry.headBone = model.getObjectByName("mixamorigHead") ?? null
       entry.loaded = true
+      model.visible = entry.wantedVisible
     } catch (err) {
       console.warn(`Failed to load NPC ${entry.cfg.id}:`, err)
     } finally {
@@ -357,7 +387,7 @@ export class NpcManager {
     heroZ: number,
     distHero: number,
   ): void {
-    if (!entry.headBone || entry.cfg.attachToBus) return
+    if (!entry.headBone || entry.cfg.attachToBus || entry.cfg.seated) return
     let targetYaw = 0
     if (distHero <= HEAD_LOOK_DISTANCE && distHero > 0.2) {
       const worldAngle = Math.atan2(heroX - entry.worldPos.x, heroZ - entry.worldPos.z)
