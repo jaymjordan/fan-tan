@@ -46,6 +46,7 @@ import { paintPoster, createScenery } from "../world/scenery"
 import { createStreetTraffic } from "../world/traffic"
 import { makeEnvironmentTexture } from "../world/textures"
 import { insideBusPack } from "../world/busPackGeometry"
+import { THRIFT_STREET_SHOT } from "../world/thriftShop"
 import {
   busFloorY,
   freeSpot,
@@ -1136,6 +1137,18 @@ export function boot(root: HTMLElement): void {
         dogYaw = 0
         return
       }
+      if (shotParam === "thrift" || shotParam === "thrift_dusk") {
+        px = THRIFT_STREET_SHOT.x
+        py = 0
+        pz = THRIFT_STREET_SHOT.z
+        yaw = THRIFT_STREET_SHOT.yaw
+        cameraYaw = THRIFT_STREET_SHOT.yaw
+        camDist = THRIFT_STREET_SHOT.camDist
+        dogX = THRIFT_STREET_SHOT.x + 1.1
+        dogZ = THRIFT_STREET_SHOT.z + 0.4
+        dogYaw = THRIFT_STREET_SHOT.yaw
+        return
+      }
       if (shotParam === "home_east_gate") {
         px = -18.18
         py = 0
@@ -1248,6 +1261,21 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "thrift" || shotParam === "thrift_dusk") {
+      px = THRIFT_STREET_SHOT.x
+      py = 0
+      pz = THRIFT_STREET_SHOT.z
+      yaw = THRIFT_STREET_SHOT.yaw
+      cameraYaw = THRIFT_STREET_SHOT.yaw
+      camExtra = 0
+      camDist = THRIFT_STREET_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * THRIFT_STREET_SHOT.camDist, py + 2.55, pz + Math.cos(behind) * THRIFT_STREET_SHOT.camDist)
+      cameraLook.set(px + Math.sin(yaw) * 8.5, py + 2.15, pz + Math.cos(yaw) * 8.5)
       return
     }
     if (shotParam === "home_east_gate") {
@@ -1945,6 +1973,21 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * 5.5, py + 2.35, pz + Math.cos(behind) * 5.5)
       cameraLook.set(px + Math.sin(yaw) * 1.4, py + 1.65, pz + Math.cos(yaw) * 1.4)
+      return
+    }
+    if (shotParam === "thrift" || shotParam === "thrift_dusk") {
+      px = THRIFT_STREET_SHOT.x
+      py = 0
+      pz = THRIFT_STREET_SHOT.z
+      yaw = THRIFT_STREET_SHOT.yaw
+      cameraYaw = THRIFT_STREET_SHOT.yaw
+      camExtra = 0
+      camDist = THRIFT_STREET_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * THRIFT_STREET_SHOT.camDist, py + 2.55, pz + Math.cos(behind) * THRIFT_STREET_SHOT.camDist)
+      cameraLook.set(px + Math.sin(yaw) * 8.5, py + 2.15, pz + Math.cos(yaw) * 8.5)
       return
     }
     if (shotParam === "home_east_gate") {
