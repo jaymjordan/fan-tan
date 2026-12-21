@@ -8,7 +8,64 @@ const STOPS = ["gate", "fantan", "parliament", "causeway"]
 const ROOM_AGE_MS = 12 * 60 * 60 * 1000
 const MAX_MEMBERS = 10
 const POSE_TTL_MS = 20 * 1000
+const MAX_BODY_BYTES = 32768
+const MAX_CHAT_HISTORY = 80
+const MAX_DM_HISTORY = 200
+const CHAT_RATE_LIMIT_MS = 5000
+const CHAT_RATE_LIMIT_COUNT = 5
+const SIGNAL_KINDS = new Set(["offer", "answer", "ice", "voice_state"])
 const rooms = new Map()
+
+function allowedOriginsList() {
+  const raw = process.env.ALLOWED_ORIGINS
+  if (!raw || !raw.trim()) return null
+  const list = raw.split(",").map((item) => item.trim()).filter(Boolean)
+  return list.length ? list : null
+}
+
+function isLoopbackHost(hostname) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1"
+}
+
+function applyCors(req, res) {
+  const origin = req.headers.origin
+  const allowed = allowedOriginsList()
+  if (!allowed) {
+    if (origin) {
+      try {
+        const originUrl = new URL(origin)
+        const reqHost = (req.headers.host ?? "").split(":")[0]
+        if (originUrl.host !== req.headers.host && !(isLoopbackHost(originUrl.hostname) && isLoopbackHost(reqHost))) {
+          return false
+        }
+      } catch {
+        return false
+      }
+    }
+    return true
+  }
+  if (!origin) return true
+  const normalizedOrigin = origin.replace(/\/$/, "")
+  let sameHost = false
+  try {
+    sameHost = new URL(origin).host === req.headers.host
+  } catch {
+    return false
+  }
+  const wildcard = allowed.includes("*")
+  if (!wildcard && !sameHost && !allowed.some((item) => item.replace(/\/$/, "") === normalizedOrigin)) return false
+  res.setHeader("Access-Control-Allow-Origin", wildcard ? "*" : normalizedOrigin)
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type")
+  res.setHeader("Vary", "Origin")
+  return true
+}
+
+function sanitizeText(value, maxLen) {
+  if (typeof value !== "string") return null
+  const cleaned = value.replace(/[\x00-\x1f\x7f]/g, " ").trim().replace(/\s+/g, " ").slice(0, maxLen)
+  return cleaned || null
+}
 
 function code() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -35,7 +92,7 @@ async function bodyOf(req) {
   let text = ""
   for await (const chunk of req) {
     text += chunk
-    if (text.length > 2048) throw new Error("Request too large")
+    if (text.length > MAX_BODY_BYTES) throw new Error("Request too large")
   }
   return JSON.parse(text)
 }
@@ -275,11 +332,50 @@ function makeMember(name) {
   return { id: randomUUID(), token: randomBytes(24).toString("base64url"), name, visits: [], pose: null, poseAt: 0 }
 }
 
+function membersPayload(room, selfId) {
+  return {
+    code: room.code,
+    selfId,
+    members: room.members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      voice: m.voice ?? { speaking: false, muted: false, enabled: false },
+    })),
+  }
+}
+
+function broadcastMembers(room) {
+  if (!room.streams?.size) return
+  for (const client of room.streams) {
+    if (client.res.writableEnded) {
+      room.streams.delete(client)
+      continue
+    }
+    client.res.write(`event: members\ndata: ${JSON.stringify(membersPayload(room, client.memberId))}\n\n`)
+  }
+}
+
+function broadcastEvent(room, eventName, payload, filterFn) {
+  if (!room.streams?.size) return
+  const line = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`
+  for (const client of room.streams) {
+    if (client.res.writableEnded) {
+      room.streams.delete(client)
+      continue
+    }
+    if (filterFn && !filterFn(client)) continue
+    client.res.write(line)
+  }
+}
+
 export function createPartyServer() {
   return http.createServer(async (req, res) => {
     try {
-      const origin = req.headers.origin
-      if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: "This room only accepts its own page." })
+      if (!applyCors(req, res)) return send(res, 403, { error: "This room only accepts its own page." })
+      if (req.method === "OPTIONS") {
+        res.writeHead(204)
+        return res.end()
+      }
       const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`)
       cleanRooms()
       if (req.method === "GET" && url.pathname === "/api/party/health") return send(res, 200, { ok: true })
@@ -323,6 +419,10 @@ export function createPartyServer() {
         const client = { res, memberId: found.member.id }
         found.room.streams.add(client)
         res.write(`event: poses\ndata: ${JSON.stringify(posesPayload(found.room, found.member.id))}\n\n`)
+        res.write(`event: members\ndata: ${JSON.stringify(membersPayload(found.room, found.member.id))}\n\n`)
+        res.write(`event: chat\ndata: ${JSON.stringify({ code: found.room.code, history: found.room.chat ?? [] })}\n\n`)
+        const myDms = (found.room.dms ?? []).filter((d) => d.fromId === found.member.id || d.toId === found.member.id)
+        res.write(`event: dm\ndata: ${JSON.stringify({ code: found.room.code, history: myDms })}\n\n`)
         res.write(`event: race\ndata: ${JSON.stringify(racePayload(found.room, found.member.id))}\n\n`)
         res.write(`event: lift\ndata: ${JSON.stringify(liftPayload(found.room, found.member.id))}\n\n`)
         res.write(`event: butter\ndata: ${JSON.stringify(butterPayload(found.room, found.member.id))}\n\n`)
@@ -360,6 +460,7 @@ export function createPartyServer() {
           const member = makeMember(name)
           room.members.push(member)
           room.touched = Date.now()
+          broadcastMembers(room)
           return send(res, 201, { token: member.token, state: state(room) })
         }
         const found = access(input.code, input.token)
@@ -367,7 +468,100 @@ export function createPartyServer() {
         if (url.pathname === "/api/party/leave") {
           found.room.members = found.room.members.filter((item) => item !== found.member)
           broadcastPoses(found.room)
+          broadcastMembers(found.room)
           if (!found.room.members.length) rooms.delete(found.room.code)
+          return send(res, 200, { ok: true })
+        }
+        if (url.pathname === "/api/party/chat") {
+          const text = sanitizeText(input.text, 180)
+          if (!text) return send(res, 400, { error: "Enter a message to send." })
+          const now = Date.now()
+          found.member.chatTimes = (found.member.chatTimes ?? []).filter((t) => now - t < CHAT_RATE_LIMIT_MS)
+          if (found.member.chatTimes.length >= CHAT_RATE_LIMIT_COUNT) {
+            return send(res, 429, { error: "Slow down a moment before sending another message." })
+          }
+          found.member.chatTimes.push(now)
+          const msg = {
+            id: randomUUID(),
+            fromId: found.member.id,
+            fromName: found.member.name,
+            text,
+            at: now,
+          }
+          if (!found.room.chat) found.room.chat = []
+          found.room.chat.push(msg)
+          if (found.room.chat.length > MAX_CHAT_HISTORY) {
+            found.room.chat.splice(0, found.room.chat.length - MAX_CHAT_HISTORY)
+          }
+          found.room.touched = now
+          broadcastEvent(found.room, "chat", { code: found.room.code, message: msg })
+          return send(res, 200, { ok: true, message: msg })
+        }
+        if (url.pathname === "/api/party/dm") {
+          const toId = typeof input.toId === "string" ? input.toId.trim() : ""
+          const target = found.room.members.find((m) => m.id === toId)
+          if (!target) return send(res, 404, { error: "Recipient not found in room." })
+          const text = sanitizeText(input.text, 240)
+          if (!text) return send(res, 400, { error: "Enter a direct message to send." })
+          const now = Date.now()
+          const dm = {
+            id: randomUUID(),
+            fromId: found.member.id,
+            fromName: found.member.name,
+            toId: target.id,
+            toName: target.name,
+            text,
+            at: now,
+          }
+          if (!found.room.dms) found.room.dms = []
+          found.room.dms.push(dm)
+          if (found.room.dms.length > MAX_DM_HISTORY) {
+            found.room.dms.splice(0, found.room.dms.length - MAX_DM_HISTORY)
+          }
+          found.room.touched = now
+          broadcastEvent(
+            found.room,
+            "dm",
+            { code: found.room.code, message: dm },
+            (client) => client.memberId === found.member.id || client.memberId === target.id,
+          )
+          return send(res, 200, { ok: true, message: dm })
+        }
+        if (url.pathname === "/api/party/signal") {
+          const kind = typeof input.kind === "string" ? input.kind : ""
+          if (!SIGNAL_KINDS.has(kind)) return send(res, 400, { error: "Invalid voice signal kind." })
+          const now = Date.now()
+          found.room.touched = now
+          if (kind === "voice_state") {
+            const voice = {
+              speaking: Boolean(input.payload?.speaking),
+              muted: Boolean(input.payload?.muted),
+              enabled: Boolean(input.payload?.enabled),
+            }
+            found.member.voice = voice
+            broadcastEvent(found.room, "signal", {
+              code: found.room.code,
+              kind: "voice_state",
+              fromId: found.member.id,
+              ...voice,
+            })
+            return send(res, 200, { ok: true })
+          }
+          const toId = typeof input.toId === "string" ? input.toId.trim() : ""
+          const target = found.room.members.find((m) => m.id === toId)
+          if (!target) return send(res, 404, { error: "Voice peer not found in room." })
+          broadcastEvent(
+            found.room,
+            "signal",
+            {
+              code: found.room.code,
+              kind,
+              fromId: found.member.id,
+              toId: target.id,
+              payload: input.payload ?? null,
+            },
+            (client) => client.memberId === target.id,
+          )
           return send(res, 200, { ok: true })
         }
         if (url.pathname === "/api/party/pose") {

@@ -73,8 +73,14 @@ export function storeParty(session: PartySession | null): void {
   } catch { /* private browsing */ }
 }
 
+const PARTY_ORIGIN = ((import.meta as { env?: { VITE_PARTY_ORIGIN?: string } }).env?.VITE_PARTY_ORIGIN ?? "").replace(/\/$/, "")
+
+export function partyApiUrl(path: string): string {
+  return `${PARTY_ORIGIN}/api/party/${path}`
+}
+
 async function request(path: string, body?: object): Promise<unknown> {
-  const response = await fetch(`/api/party/${path}`, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined)
+  const response = await fetch(partyApiUrl(path), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined)
   const data = await response.json() as { error?: string }
   if (!response.ok) throw new Error(data.error || "The family room is unavailable.")
   return data
@@ -318,6 +324,92 @@ export async function fetchPartyMystery(session: PartySession): Promise<MysteryP
   )) as MysteryPayload
 }
 
+export type PartyChatMessage = {
+  id: string
+  fromId: string
+  fromName: string
+  text: string
+  at: number
+}
+
+export type PartyChatPayload = {
+  code: string
+  message?: PartyChatMessage
+  history?: PartyChatMessage[]
+}
+
+export type PartyDmMessage = {
+  id: string
+  fromId: string
+  fromName: string
+  toId: string
+  toName: string
+  text: string
+  at: number
+}
+
+export type PartyDmPayload = {
+  code: string
+  message?: PartyDmMessage
+  history?: PartyDmMessage[]
+}
+
+export type PartyVoiceState = {
+  speaking: boolean
+  muted: boolean
+  enabled: boolean
+}
+
+export type PartyMemberSummary = {
+  id: string
+  name: string
+  voice: PartyVoiceState
+}
+
+export type PartyMembersPayload = {
+  code: string
+  selfId: string
+  members: PartyMemberSummary[]
+}
+
+export type PartySignalKind = "offer" | "answer" | "ice" | "voice_state"
+
+export type PartySignalPayload = {
+  code: string
+  kind: PartySignalKind
+  fromId: string
+  toId?: string
+  payload?: unknown
+  speaking?: boolean
+  muted?: boolean
+  enabled?: boolean
+}
+
+export type PartyStreamExtras = {
+  onChat?: (payload: PartyChatPayload) => void
+  onDm?: (payload: PartyDmPayload) => void
+  onSignal?: (payload: PartySignalPayload) => void
+  onMembers?: (payload: PartyMembersPayload) => void
+}
+
+export async function sendPartyChat(session: PartySession, text: string): Promise<PartyChatMessage> {
+  const res = (await request("chat", { ...session, text })) as { message: PartyChatMessage }
+  return res.message
+}
+
+export async function sendPartyDm(session: PartySession, toId: string, text: string): Promise<PartyDmMessage> {
+  const res = (await request("dm", { ...session, toId, text })) as { message: PartyDmMessage }
+  return res.message
+}
+
+export async function sendPartySignal(
+  session: PartySession,
+  kind: PartySignalKind,
+  options: { toId?: string; payload?: unknown } = {},
+): Promise<void> {
+  await request("signal", { ...session, kind, ...options })
+}
+
 export function openPartyStream(
   session: PartySession,
   onPoses: (payload: PartyPosesPayload) => void,
@@ -327,65 +419,130 @@ export function openPartyStream(
   onButter?: (payload: ButterPayload) => void,
   onTrivia?: (payload: TriviaPayload) => void,
   onMystery?: (payload: MysteryPayload) => void,
+  extras?: PartyStreamExtras,
 ): () => void {
   if (typeof EventSource === "undefined") return () => {}
-  const url = `/api/party/stream?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`
-  const es = new EventSource(url)
-  es.addEventListener("poses", (ev) => {
-    try {
-      const data = JSON.parse((ev as MessageEvent<string>).data) as PartyPosesPayload
-      if (data && Array.isArray(data.members)) onPoses(data)
-    } catch {
-      /* ignore malformed frame */
+  const url = partyApiUrl(`stream?code=${encodeURIComponent(session.code)}&token=${encodeURIComponent(session.token)}`)
+  let closed = false
+  let es: EventSource | null = null
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  let backoffMs = 1000
+
+  const connect = () => {
+    if (closed) return
+    es = new EventSource(url)
+    es.onopen = () => {
+      backoffMs = 1000
     }
-  })
-  es.addEventListener("race", (ev) => {
-    if (!onRace) return
-    try {
-      const data = JSON.parse((ev as MessageEvent<string>).data) as RacePayload
-      if (data && Array.isArray(data.racers)) onRace(data)
-    } catch {
-      /* ignore malformed frame */
+    es.addEventListener("poses", (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as PartyPosesPayload
+        if (data && Array.isArray(data.members)) onPoses(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("members", (ev) => {
+      if (!extras?.onMembers) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as PartyMembersPayload
+        if (data && Array.isArray(data.members)) extras.onMembers(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("chat", (ev) => {
+      if (!extras?.onChat) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as PartyChatPayload
+        if (data && (data.message || Array.isArray(data.history))) extras.onChat(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("dm", (ev) => {
+      if (!extras?.onDm) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as PartyDmPayload
+        if (data && (data.message || Array.isArray(data.history))) extras.onDm(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("signal", (ev) => {
+      if (!extras?.onSignal) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as PartySignalPayload
+        if (data && data.kind) extras.onSignal(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("race", (ev) => {
+      if (!onRace) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as RacePayload
+        if (data && Array.isArray(data.racers)) onRace(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("lift", (ev) => {
+      if (!onLift) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as LiftPayload
+        if (data && Array.isArray(data.players)) onLift(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("butter", (ev) => {
+      if (!onButter) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as ButterPayload
+        if (data && Array.isArray(data.players)) onButter(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("trivia", (ev) => {
+      if (!onTrivia) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as TriviaPayload
+        if (data && Array.isArray(data.players)) onTrivia(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.addEventListener("mystery", (ev) => {
+      if (!onMystery) return
+      try {
+        const data = JSON.parse((ev as MessageEvent<string>).data) as MysteryPayload
+        if (data && Array.isArray(data.players)) onMystery(data)
+      } catch {
+        /* ignore malformed frame */
+      }
+    })
+    es.onerror = () => {
+      onError?.()
+      if (closed) return
+      es?.close()
+      es = null
+      if (retryTimer) clearTimeout(retryTimer)
+      const wait = backoffMs
+      backoffMs = Math.min(15000, backoffMs * 2)
+      retryTimer = setTimeout(connect, wait)
     }
-  })
-  es.addEventListener("lift", (ev) => {
-    if (!onLift) return
-    try {
-      const data = JSON.parse((ev as MessageEvent<string>).data) as LiftPayload
-      if (data && Array.isArray(data.players)) onLift(data)
-    } catch {
-      /* ignore malformed frame */
-    }
-  })
-  es.addEventListener("butter", (ev) => {
-    if (!onButter) return
-    try {
-      const data = JSON.parse((ev as MessageEvent<string>).data) as ButterPayload
-      if (data && Array.isArray(data.players)) onButter(data)
-    } catch {
-      /* ignore malformed frame */
-    }
-  })
-  es.addEventListener("trivia", (ev) => {
-    if (!onTrivia) return
-    try {
-      const data = JSON.parse((ev as MessageEvent<string>).data) as TriviaPayload
-      if (data && Array.isArray(data.players)) onTrivia(data)
-    } catch {
-      /* ignore malformed frame */
-    }
-  })
-  es.addEventListener("mystery", (ev) => {
-    if (!onMystery) return
-    try {
-      const data = JSON.parse((ev as MessageEvent<string>).data) as MysteryPayload
-      if (data && Array.isArray(data.players)) onMystery(data)
-    } catch {
-      /* ignore malformed frame */
-    }
-  })
-  es.onerror = () => {
-    onError?.()
   }
-  return () => es.close()
+
+  connect()
+  return () => {
+    closed = true
+    if (retryTimer) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+    es?.close()
+    es = null
+  }
 }
