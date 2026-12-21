@@ -1,3 +1,4 @@
+import * as THREE from "three"
 import {
   fetchPartyTrivia,
   openPartyStream,
@@ -377,11 +378,15 @@ export function openTriviaShowOverlay(
   const overlay = document.createElement("div")
   overlay.className = "minigame-overlay"
   overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,10,16,1);display:flex;align-items:center;justify-content:center;padding:12px;"
+    "position:absolute;inset:0;z-index:20;background:rgba(12,10,16,1);display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden;"
+
+  const stageCanvas = document.createElement("canvas")
+  stageCanvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none;"
+  overlay.appendChild(stageCanvas)
 
   const card = document.createElement("div")
   card.style.cssText =
-    "width:min(760px,100%);background:linear-gradient(160deg,#1d1729 0%,#12101a 100%);border:2px solid #d49b3b;border-radius:16px;padding:16px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,0.75);"
+    "position:relative;z-index:2;width:min(760px,100%);background:linear-gradient(160deg,rgba(24,18,34,0.84) 0%,rgba(14,11,22,0.88) 100%);backdrop-filter:blur(8px);border:2px solid #d49b3b;border-radius:16px;padding:16px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,0.78);"
 
   card.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
@@ -438,12 +443,161 @@ export function openTriviaShowOverlay(
     }, ms)
     pendingTimeouts.add(id)
   }
+  // Three.js 3D Market Square Courtyard Stage backdrop
+  const renderer = new THREE.WebGLRenderer({ canvas: stageCanvas, antialias: true, powerPreference: "high-performance" })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.05
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color("#0d0a14")
+  scene.fog = new THREE.FogExp2("#0f0b18", 0.025)
+
+  const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.2, 80)
+  camera.position.set(0, 3.8, 12.2)
+  camera.lookAt(0, 2.2, 0)
+
+  const stageHemi = new THREE.HemisphereLight("#ffdfa8", "#1e162a", 0.55)
+  scene.add(stageHemi)
+  const stageWash = new THREE.PointLight("#ffd68a", 22, 26, 1.4)
+  stageWash.position.set(0, 6.8, 2.8)
+  stageWash.castShadow = true
+  scene.add(stageWash)
+
+  // Timber deck
+  const deckTexCanvas = document.createElement("canvas")
+  deckTexCanvas.width = 256
+  deckTexCanvas.height = 256
+  const dg = deckTexCanvas.getContext("2d")!
+  dg.fillStyle = "#5c3b24"
+  dg.fillRect(0, 0, 256, 256)
+  for (let y = 0; y < 256; y += 24) {
+    dg.fillStyle = y % 48 === 0 ? "rgba(255,220,170,0.06)" : "rgba(0,0,0,0.12)"
+    dg.fillRect(0, y, 256, 22)
+  }
+  const deckTex = new THREE.CanvasTexture(deckTexCanvas)
+  deckTex.colorSpace = THREE.SRGBColorSpace
+  const stageDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(12.5, 0.5, 6.8),
+    new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.72 }),
+  )
+  stageDeck.position.set(0, -0.25, 0)
+  stageDeck.receiveShadow = true
+  scene.add(stageDeck)
+
+  // Brick heritage arches & dark velvet side curtains
+  const brickMat = new THREE.MeshStandardMaterial({ color: "#5e302a", roughness: 0.85 })
+  const curtainMat = new THREE.MeshStandardMaterial({ color: "#401420", roughness: 0.88 })
+  for (const sx of [-1, 1]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 7.5, 1.4), brickMat)
+    pillar.position.set(sx * 5.6, 3.6, -2.5)
+    const curtain = new THREE.Mesh(new THREE.BoxGeometry(1.8, 7.2, 0.45), curtainMat)
+    curtain.position.set(sx * 4.4, 3.5, -1.2)
+    scene.add(pillar, curtain)
+  }
+  const archBeam = new THREE.Mesh(new THREE.BoxGeometry(12.6, 1.1, 1.4), brickMat)
+  archBeam.position.set(0, 6.8, -2.5)
+  scene.add(archBeam)
+
+  // Festival string lights
+  const bulbMat = new THREE.MeshStandardMaterial({ color: "#fff0b8", emissive: "#ffd266", emissiveIntensity: 1.8 })
+  for (let i = -5; i <= 5; i++) {
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), bulbMat)
+    bulb.position.set(i * 0.95, 5.7 - Math.abs(i) * 0.08, -1.0)
+    scene.add(bulb)
+  }
+
+  // Vintage brass microphone & glowing trivia podium
+  const brassMat = new THREE.MeshStandardMaterial({ color: "#d4a856", roughness: 0.25, metalness: 0.85 })
+  const micStand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 1.8, 8), brassMat)
+  micStand.position.set(-1.9, 0.9, 0.6)
+  const micHead = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), brassMat)
+  micHead.position.set(-1.9, 1.85, 0.6)
+  const podium = new THREE.Mesh(
+    new THREE.BoxGeometry(1.2, 1.35, 0.8),
+    new THREE.MeshStandardMaterial({ color: "#2c2240", emissive: "#4b3478", emissiveIntensity: 0.35, roughness: 0.4 }),
+  )
+  podium.position.set(2.1, 0.68, 0.4)
+  podium.castShadow = true
+  scene.add(micStand, micHead, podium)
+
+  // Volumetric sweeping spotlight cones
+  const spotCones: THREE.Mesh[] = []
+  const spotConeMats: THREE.MeshBasicMaterial[] = []
+  for (const sx of [-3.6, 3.6]) {
+    const cMat = new THREE.MeshBasicMaterial({
+      color: "#ffe4a0",
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 9.5, 20), cMat)
+    cone.position.set(sx, 3.8, 0.2)
+    scene.add(cone)
+    spotCones.push(cone)
+    spotConeMats.push(cMat)
+  }
+
+  // Celebratory golden confetti burst
+  const confettiCount = 90
+  const confettiPos = new Float32Array(confettiCount * 3)
+  const confettiVel: Array<{ vx: number; vy: number; vz: number; life: number }> = Array.from({ length: confettiCount }, () => ({
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    life: 0,
+  }))
+  const confettiGeo = new THREE.BufferGeometry()
+  confettiGeo.setAttribute("position", new THREE.BufferAttribute(confettiPos, 3))
+  const confettiPoints = new THREE.Points(
+    confettiGeo,
+    new THREE.PointsMaterial({ color: "#f7d458", size: 0.2, transparent: true, opacity: 0.95 }),
+  )
+  scene.add(confettiPoints)
+
+  let stageFlashKind: "none" | "right" | "wrong" = "none"
+  let stageFlashTimer = 0
+
+  function triggerConfetti(): void {
+    for (let i = 0; i < confettiCount; i++) {
+      confettiPos[i * 3] = (Math.random() - 0.5) * 8
+      confettiPos[i * 3 + 1] = 5.5 + Math.random() * 2.2
+      confettiPos[i * 3 + 2] = (Math.random() - 0.5) * 3
+      confettiVel[i] = {
+        vx: (Math.random() - 0.5) * 2.4,
+        vy: -1.5 - Math.random() * 2.5,
+        vz: (Math.random() - 0.5) * 1.6,
+        life: 2.2 + Math.random() * 0.8,
+      }
+    }
+  }
+
+  function resizeStage(): void {
+    const rect = stageCanvas.getBoundingClientRect()
+    const w = Math.max(1, Math.floor(rect.width))
+    const h = Math.max(1, Math.floor(rect.height))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }
+  const resizeObs = new ResizeObserver(resizeStage)
+  resizeObs.observe(stageCanvas)
+  resizeStage()
+
   function stingRight(): void {
+    stageFlashKind = "right"
+    stageFlashTimer = 1.2
+    triggerConfetti()
     sound(523.25, 0.12, "triangle", 0.045)
     later(() => sound(659.25, 0.14, "triangle", 0.045), 75)
     later(() => sound(783.99, 0.22, "triangle", 0.05), 150)
   }
   function stingWrong(): void {
+    stageFlashKind = "wrong"
+    stageFlashTimer = 1.0
     sound(220, 0.18, "sawtooth", 0.04)
     later(() => sound(164.81, 0.28, "sawtooth", 0.04), 140)
   }
@@ -823,6 +977,9 @@ export function openTriviaShowOverlay(
   function finishShow(): void {
     showEnded = true
     barEl.style.width = "0%"
+    stageFlashKind = "right"
+    stageFlashTimer = 3.0
+    triggerConfetti()
     bestScore = saveTriviaBest(score)
     const title = pickShowTitle(score, fooledCount)
     sound(523.25, 0.2, "sine", 0.05)
@@ -969,18 +1126,96 @@ export function openTriviaShowOverlay(
         : ""
     footEl.textContent = `Score: ${score} · Best: ${Math.max(bestScore, score)} · Round ${Math.min(6, round)}/6${partyText}`
 
+    // Animate 3D courtyard stage, reactive lighting, and confetti
+    const nowSec = now * 0.001
+    stageFlashTimer = Math.max(0, stageFlashTimer - dt)
+    if (stageFlashTimer <= 0) stageFlashKind = "none"
+
+    const tension = (!showEnded && !locked && timerLeft <= 3.0) || activeScrewTarget === selfId
+    spotCones.forEach((cone, idx) => {
+      cone.rotation.z = Math.sin(nowSec * (tension ? 3.2 : 0.9) + idx * Math.PI) * 0.35
+    })
+    if (stageFlashKind === "wrong") {
+      stageWash.color.set("#ff4838")
+      stageWash.intensity = 10
+      spotConeMats.forEach((m) => {
+        m.color.set("#ff4838")
+        m.opacity = 0.2
+      })
+    } else if (stageFlashKind === "right") {
+      stageWash.color.set("#ffe68a")
+      stageWash.intensity = 30
+      spotConeMats.forEach((m) => {
+        m.color.set("#ffe68a")
+        m.opacity = 0.24
+      })
+    } else if (tension) {
+      const pulse = 0.5 + 0.5 * Math.sin(nowSec * 10)
+      stageWash.color.set("#ff7744")
+      stageWash.intensity = 14 + pulse * 12
+      spotConeMats.forEach((m) => {
+        m.color.set("#ff8844")
+        m.opacity = 0.14 + pulse * 0.1
+      })
+    } else {
+      stageWash.color.set("#ffd68a")
+      stageWash.intensity = 22
+      spotConeMats.forEach((m) => {
+        m.color.set("#ffe4a0")
+        m.opacity = 0.14
+      })
+    }
+
+    let anyConfetti = false
+    for (let i = 0; i < confettiCount; i++) {
+      const cv = confettiVel[i]
+      if (cv.life > 0) {
+        anyConfetti = true
+        cv.life -= dt
+        confettiPos[i * 3] += cv.vx * dt
+        confettiPos[i * 3 + 1] += cv.vy * dt
+        confettiPos[i * 3 + 2] += cv.vz * dt
+      } else {
+        confettiPos[i * 3 + 1] = -20
+      }
+    }
+    confettiPoints.visible = anyConfetti
+    if (anyConfetti) confettiGeo.attributes.position.needsUpdate = true
+
+    renderer.render(scene, camera)
     raf = requestAnimationFrame(frame)
   }
 
   function cleanup(): void {
     showEnded = true
     cancelAnimationFrame(raf)
+    resizeObs.disconnect()
     for (const id of pendingTimeouts) window.clearTimeout(id)
     pendingTimeouts.clear()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
     window.removeEventListener("keydown", onKeyDown, true)
     if (audioCtx) void audioCtx.close().catch(() => {})
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+        const meshObj = obj as unknown as {
+          geometry?: { dispose?: () => void }
+          material?: THREE.Material | THREE.Material[]
+        }
+        meshObj.geometry?.dispose?.()
+        const mats = Array.isArray(meshObj.material) ? meshObj.material : [meshObj.material]
+        for (const m of mats) {
+          if (!m) continue
+          for (const val of Object.values(m)) {
+            if (val && typeof val === "object" && "isTexture" in val) {
+              ;(val as { dispose?: () => void }).dispose?.()
+            }
+          }
+          ;(m as unknown as { dispose?: () => void }).dispose?.()
+        }
+      }
+    })
+    ;(renderer as unknown as { dispose?: () => void }).dispose?.()
     overlay.remove()
   }
 

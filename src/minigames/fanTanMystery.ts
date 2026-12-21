@@ -1,3 +1,4 @@
+import * as THREE from "three"
 import {
   fetchPartyMystery,
   openPartyStream,
@@ -24,25 +25,30 @@ const STREAK_KEY = "lantern-days-mystery-streak"
 const ROUND_SECONDS = 150
 const MAP_W = 920
 const MAP_H = 620
+const SCALE = 0.04
+
+function to3DX(x: number): number {
+  return (x - MAP_W * 0.5) * SCALE
+}
+
+function to3DZ(y: number): number {
+  return (y - MAP_H * 0.5) * SCALE
+}
 
 type Wall = { x: number; y: number; w: number; h: number; label?: string }
 
 const WALLS: Wall[] = [
-  // Outer Chinatown & Market Square perimeter
   { x: 0, y: 0, w: MAP_W, h: 24 },
   { x: 0, y: MAP_H - 24, w: MAP_W, h: 24 },
   { x: 0, y: 24, w: 24, h: MAP_H - 48 },
   { x: MAP_W - 24, y: 24, w: 24, h: MAP_H - 48 },
-  // West Tea House & Alcove walls
   { x: 120, y: 100, w: 120, h: 36, label: "Tea House" },
   { x: 120, y: 210, w: 36, h: 160 },
   { x: 120, y: 450, w: 140, h: 36 },
-  // Fan Tan Alley narrow twin-brick blocks (north & south)
   { x: 340, y: 90, w: 96, h: 165, label: "Brick Shop" },
   { x: 340, y: 345, w: 96, h: 185, label: "Silk Store" },
   { x: 500, y: 90, w: 96, h: 185, label: "Apothecary" },
   { x: 500, y: 365, w: 96, h: 165, label: "Curio Hall" },
-  // Market Square courtyard pillars & east arch alcoves
   { x: 690, y: 115, w: 110, h: 38, label: "Archway" },
   { x: 710, y: 265, w: 72, h: 72, label: "Fountain" },
   { x: 690, y: 460, w: 110, h: 38 },
@@ -71,27 +77,8 @@ const SPAWNS: Array<{ x: number; y: number }> = [
   { x: 842, y: 310 },
 ]
 
-const SUSPECT_NAMES = [
-  "You",
-  "Lin",
-  "Mae",
-  "Arthur",
-  "Nadia",
-  "Theo",
-  "Sora",
-  "Jasper",
-]
-
-const SUSPECT_COLOURS = [
-  "#f4d06f",
-  "#7ec8e3",
-  "#e8998d",
-  "#9ad1a6",
-  "#c6a8e8",
-  "#f2a65a",
-  "#a3c4bc",
-  "#d982b5",
-]
+const SUSPECT_NAMES = ["You", "Lin", "Mae", "Arthur", "Nadia", "Theo", "Sora", "Jasper"]
+const SUSPECT_COLOURS = ["#f4d06f", "#7ec8e3", "#e8998d", "#9ad1a6", "#c6a8e8", "#f2a65a", "#a3c4bc", "#d982b5"]
 
 type Suspect = {
   id: string
@@ -135,7 +122,7 @@ function saveMysteryStreak(won: boolean): number {
   try {
     localStorage.setItem(STREAK_KEY, String(next))
   } catch {
-    /* ignore storage errors */
+    /* ignore */
   }
   return next
 }
@@ -169,9 +156,7 @@ function segmentHitsWall(x1: number, y1: number, x2: number, y2: number): { hit:
     const t = i / steps
     const px = x1 + (x2 - x1) * t
     const py = y1 + (y2 - y1) * t
-    if (circleHitsWall(px, py, 2)) {
-      return { hit: true, hx: px, hy: py }
-    }
+    if (circleHitsWall(px, py, 2)) return { hit: true, hx: px, hy: py }
   }
   return { hit: false, hx: x2, hy: y2 }
 }
@@ -183,6 +168,126 @@ function hasLineOfSight(x1: number, y1: number, x2: number, y2: number): boolean
 function moveWithWalls(s: { x: number; y: number }, dx: number, dy: number, r = 13): void {
   if (!circleHitsWall(s.x + dx, s.y, r)) s.x += dx
   if (!circleHitsWall(s.x, s.y + dy, r)) s.y += dy
+}
+
+function makeCobbleTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 512
+  c.height = 512
+  const g = c.getContext("2d")!
+  g.fillStyle = "#191518"
+  g.fillRect(0, 0, 512, 512)
+  for (let y = 0; y < 512; y += 32) {
+    const off = (y / 32) % 2 === 0 ? 0 : 16
+    for (let x = -16; x < 512; x += 32) {
+      g.fillStyle = (x + y) % 64 === 0 ? "#241d21" : "#1f191d"
+      g.fillRect(x + off + 2, y + 2, 28, 28)
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  ;(tex as unknown as { repeat: { set(x: number, y: number): void } }).repeat.set(6, 4)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function makeBrickTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas")
+  c.width = 256
+  c.height = 256
+  const g = c.getContext("2d")!
+  g.fillStyle = "#4d2722"
+  g.fillRect(0, 0, 256, 256)
+  for (let y = 0; y < 256; y += 16) {
+    const off = (y / 16) % 2 === 0 ? 0 : 16
+    for (let x = -16; x < 256; x += 32) {
+      g.fillStyle = (x + y) % 48 === 0 ? "#5c2e28" : "#44221d"
+      g.fillRect(x + off + 1, y + 1, 30, 14)
+    }
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+function disposeThreeScene(scene: THREE.Scene, renderer: THREE.WebGLRenderer): void {
+  scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+      const meshObj = obj as unknown as {
+        geometry?: { dispose?: () => void }
+        material?: THREE.Material | THREE.Material[]
+      }
+      meshObj.geometry?.dispose?.()
+      const mats = Array.isArray(meshObj.material) ? meshObj.material : [meshObj.material]
+      for (const m of mats) {
+        if (!m) continue
+        for (const val of Object.values(m)) {
+          if (val && typeof val === "object" && "isTexture" in val) {
+            ;(val as { dispose?: () => void }).dispose?.()
+          }
+        }
+        ;(m as unknown as { dispose?: () => void }).dispose?.()
+      }
+    }
+  })
+  ;(renderer as unknown as { dispose?: () => void }).dispose?.()
+}
+
+interface SuspectRig {
+  group: THREE.Group
+  body: THREE.Mesh
+  weaponDot: THREE.Mesh
+  alertMark: THREE.Mesh
+}
+
+function createSuspectRig(colour: string, isPlayer: boolean): SuspectRig {
+  const group = new THREE.Group()
+  const coatMat = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55 })
+  const skinMat = new THREE.MeshStandardMaterial({ color: "#deb39b", roughness: 0.65 })
+  const hatMat = new THREE.MeshStandardMaterial({ color: "#261d1c", roughness: 0.7 })
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.85, 10), coatMat)
+  body.position.y = 0.48
+  body.castShadow = true
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skinMat)
+  head.position.y = 1.08
+  head.castShadow = true
+
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.1, 10), hatMat)
+  hat.position.y = 1.24
+
+  const weaponDot = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 10, 8),
+    new THREE.MeshStandardMaterial({ color: "#e85a4f", emissive: "#ff4838", emissiveIntensity: 1.5 }),
+  )
+  weaponDot.position.set(0, 0.72, 0.42)
+  weaponDot.visible = false
+
+  const alertMark = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.18),
+    new THREE.MeshStandardMaterial({ color: "#f7d458", emissive: "#ffcf38", emissiveIntensity: 1.4 }),
+  )
+  alertMark.position.y = 1.65
+  alertMark.visible = false
+
+  const ring = new THREE.Mesh(
+    new THREE.CircleGeometry(0.42, 14),
+    new THREE.MeshBasicMaterial({
+      color: isPlayer ? "#f4d06f" : "#000000",
+      transparent: true,
+      opacity: isPlayer ? 0.45 : 0.35,
+      depthWrite: false,
+    }),
+  )
+  ring.rotation.x = -Math.PI / 2
+  ring.position.y = 0.02
+
+  group.add(body, head, hat, weaponDot, alertMark, ring)
+  return { group, body, weaponDot, alertMark }
 }
 
 export function launchFanTanMystery(opts: {
@@ -225,7 +330,6 @@ export function launchFanTanMystery(opts: {
     "align-items:center",
     "justify-content:center",
     "background:rgba(12,9,10,1)",
-    "backdrop-filter:blur(6px)",
     "padding:14px",
     "font-family:system-ui,-apple-system,sans-serif",
     "color:#f5ebd8",
@@ -248,7 +352,7 @@ export function launchFanTanMystery(opts: {
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
       <div>
         <div style="font-family:Georgia,serif;font-size:1.25rem;color:#f3c87a;font-weight:700;">Fan Tan Mystery</div>
-        <div style="font-size:0.78rem;color:#c9b8a3;">Chinatown & Market Square · 8 Suspects · Lantern Stealth Deduction</div>
+        <div style="font-size:0.78rem;color:#c9b8a3;">Chinatown & Market Square · 8 Suspects · 3D Lantern Stealth Deduction</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <span data-my-role style="padding:4px 10px;border-radius:999px;font-size:0.78rem;font-weight:700;background:#2b1f21;color:#f3c87a;">Role: Choosing...</span>
@@ -259,7 +363,8 @@ export function launchFanTanMystery(opts: {
       </div>
     </div>
     <div style="position:relative;width:100%;aspect-ratio:920/620;background:#0e090a;border-radius:10px;overflow:hidden;border:1px solid #3c2824;">
-      <canvas data-my-canvas width="${MAP_W}" height="${MAP_H}" style="width:100%;height:100%;display:block;"></canvas>
+      <canvas data-my-canvas style="width:100%;height:100%;display:block;"></canvas>
+      <canvas data-my-mini width="138" height="93" style="position:absolute;top:10px;right:10px;width:138px;height:93px;border:1px solid #8a5a44;border-radius:6px;background:rgba(16,11,12,0.86);pointer-events:none;"></canvas>
       <div data-my-lobby style="position:absolute;inset:0;background:rgba(14,9,10,0.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;">
         <div style="color:#e8998d;font-size:0.82rem;letter-spacing:0.08em;text-transform:uppercase;">Lantern-Lit Social Deduction</div>
         <h2 style="margin:0;font-family:Georgia,serif;font-size:1.7rem;color:#f3c87a;">Choose Your Role in the Alley</h2>
@@ -289,7 +394,8 @@ export function launchFanTanMystery(opts: {
   document.body.appendChild(overlay)
 
   const canvas = card.querySelector("[data-my-canvas]") as HTMLCanvasElement
-  const ctx = canvas.getContext("2d")!
+  const miniCanvas = card.querySelector("[data-my-mini]") as HTMLCanvasElement
+  const miniCtx = miniCanvas.getContext("2d")!
   const lobbyEl = card.querySelector("[data-my-lobby]") as HTMLElement
   const revealEl = card.querySelector("[data-my-reveal]") as HTMLElement
   const roleBadgeEl = card.querySelector("[data-my-role]") as HTMLElement
@@ -300,6 +406,133 @@ export function launchFanTanMystery(opts: {
   const actionBtn = card.querySelector("[data-my-action]") as HTMLButtonElement
   const fanBtn = card.querySelector("[data-my-fan]") as HTMLButtonElement
   const holsterBtn = card.querySelector("[data-my-holster]") as HTMLButtonElement
+
+  // Three.js scene
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.05
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color("#0b080a")
+  scene.fog = new THREE.FogExp2("#0d090b", 0.022)
+
+  const camera = new THREE.PerspectiveCamera(42, 920 / 620, 0.4, 90)
+  camera.position.set(0, 19.5, 13.5)
+  camera.lookAt(0, 0, 0)
+
+  const moonHemi = new THREE.HemisphereLight("#4e6488", "#181113", 0.48)
+  scene.add(moonHemi)
+  const playerLight = new THREE.PointLight("#ffe3b0", 12, 13, 1.5)
+  playerLight.position.set(0, 2.8, 0)
+  playerLight.castShadow = true
+  playerLight.shadow.mapSize.set(1024, 1024)
+  scene.add(playerLight)
+
+  // Cobblestone ground
+  const cobbleTex = makeCobbleTexture()
+  const groundMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(MAP_W * SCALE, MAP_H * SCALE),
+    new THREE.MeshStandardMaterial({ map: cobbleTex, roughness: 0.28, metalness: 0.14 }),
+  )
+  groundMesh.rotation.x = -Math.PI / 2
+  groundMesh.receiveShadow = true
+  scene.add(groundMesh)
+
+  // Weathered red-brick walls with wooden eaves
+  const brickMat = new THREE.MeshStandardMaterial({ map: makeBrickTexture(), roughness: 0.82 })
+  const eaveMat = new THREE.MeshStandardMaterial({ color: "#2d1a14", roughness: 0.7 })
+  for (const w of WALLS) {
+    const ww = w.w * SCALE
+    const wd = w.h * SCALE
+    const wallH = w.label === "Fountain" ? 1.4 : 2.6
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(ww, wallH, wd), brickMat)
+    mesh.position.set(to3DX(w.x + w.w / 2), wallH / 2, to3DZ(w.y + w.h / 2))
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    scene.add(mesh)
+    if (w.label) {
+      const eave = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.25, 0.16, wd + 0.25), eaveMat)
+      eave.position.set(to3DX(w.x + w.w / 2), wallH + 0.08, to3DZ(w.y + w.h / 2))
+      scene.add(eave)
+    }
+  }
+
+  // Glowing 3D red paper lanterns
+  const lanternBulbMat = new THREE.MeshStandardMaterial({
+    color: "#e64732",
+    emissive: "#ff4824",
+    emissiveIntensity: 1.7,
+  })
+  LANTERNS.forEach((l, idx) => {
+    const lx = to3DX(l.x)
+    const lz = to3DZ(l.y)
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), lanternBulbMat)
+    bulb.scale.set(1, 1.3, 1)
+    bulb.position.set(lx, 2.75, lz)
+    scene.add(bulb)
+    if (idx % 2 === 0) {
+      const pl = new THREE.PointLight("#ff6038", 8.5, 9.5, 1.6)
+      pl.position.set(lx, 2.6, lz)
+      scene.add(pl)
+    }
+  })
+
+  // Dropped Brass Stun-Lantern 3D mesh
+  const droppedLanternGroup = new THREE.Group()
+  const brassDrop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.28, 0.45, 12),
+    new THREE.MeshStandardMaterial({ color: "#f7d458", emissive: "#ffd23f", emissiveIntensity: 1.4, metalness: 0.7 }),
+  )
+  brassDrop.position.y = 0.28
+  const dropLight = new THREE.PointLight("#ffd23f", 6, 4.5, 1.5)
+  dropLight.position.y = 0.5
+  droppedLanternGroup.add(brassDrop, dropLight)
+  droppedLanternGroup.visible = false
+  scene.add(droppedLanternGroup)
+
+  const coinGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12)
+  coinGeo.rotateX(Math.PI / 2)
+  const coinMat = new THREE.MeshStandardMaterial({
+    color: "#f7d458",
+    emissive: "#c99212",
+    emissiveIntensity: 0.6,
+    metalness: 0.75,
+    roughness: 0.22,
+  })
+  const coinMeshes: THREE.Mesh[] = []
+
+  const suspectRigs = SUSPECT_COLOURS.map((col, idx) => {
+    const r = createSuspectRig(col, idx === 0)
+    r.group.visible = false
+    scene.add(r.group)
+    return r
+  })
+  const remoteRigPool = Array.from({ length: 8 }, () => {
+    const r = createSuspectRig("#8de0ff", false)
+    r.group.visible = false
+    scene.add(r.group)
+    return r
+  })
+
+  const fanGeo = new THREE.ConeGeometry(0.32, 0.12, 8)
+  const fanMat = new THREE.MeshStandardMaterial({ color: "#e85a4f", emissive: "#9e231a" })
+  const fanMeshes: THREE.Mesh[] = []
+  const beamMeshes: THREE.Mesh[] = []
+
+  function resize(): void {
+    const rect = canvas.getBoundingClientRect()
+    const w = Math.max(1, Math.floor(rect.width))
+    const h = Math.max(1, Math.floor(rect.height))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }
+  const resizeObs = new ResizeObserver(resize)
+  resizeObs.observe(canvas)
+  resize()
 
   let phase: "lobby" | "play" | "reveal" = "lobby"
   let roundTime = ROUND_SECONDS
@@ -341,6 +574,9 @@ export function launchFanTanMystery(opts: {
   }
 
   function spawnCoins(rand: () => number): void {
+    const rm = scene as unknown as { remove(o: THREE.Object3D): void }
+    for (const cm of coinMeshes) rm.remove(cm)
+    coinMeshes.length = 0
     coins = []
     let tries = 0
     while (coins.length < 24 && tries < 400) {
@@ -350,6 +586,10 @@ export function launchFanTanMystery(opts: {
       if (circleHitsWall(x, y, 16)) continue
       if (coins.some((c) => Math.hypot(c.x - x, c.y - y) < 55)) continue
       coins.push({ x, y, taken: false })
+      const m = new THREE.Mesh(coinGeo, coinMat)
+      m.position.set(to3DX(x), 0.38, to3DZ(y))
+      scene.add(m)
+      coinMeshes.push(m)
     }
   }
 
@@ -488,14 +728,7 @@ export function launchFanTanMystery(opts: {
       onClose()
     })
 
-    onFinish({
-      winner,
-      playerWon,
-      role: p.role,
-      wasHero: p.hero,
-      coins: p.coins,
-      streak,
-    })
+    onFinish({ winner, playerWon, role: p.role, wasHero: p.hero, coins: p.coins, streak })
   }
 
   function alertWitnesses(cx: number, cy: number, culpritId: string): void {
@@ -504,9 +737,7 @@ export function launchFanTanMystery(opts: {
       if (!s.alive || s.id === culpritId) continue
       if (Math.hypot(s.x - cx, s.y - cy) < 260 && hasLineOfSight(s.x, s.y, cx, cy)) {
         s.alertUntil = 4.0
-        if (!s.isPlayer && s.role === "innocent") {
-          s.aiTarget = pickAiWaypoint(rng)
-        }
+        if (!s.isPlayer && s.role === "innocent") s.aiTarget = pickAiWaypoint(rng)
       }
     }
   }
@@ -650,17 +881,24 @@ export function launchFanTanMystery(opts: {
   partyBtn?.addEventListener("click", () => {
     if (!coopSession) return
     void startPartyMystery(coopSession)
-      .then((res) => {
-        startRound("random", res.seed, res.selfRole)
-      })
+      .then((res) => startRound("random", res.seed, res.selfRole))
       .catch(() => {})
   })
 
+  const aimRaycaster = new THREE.Raycaster()
+  const aimNdc = new THREE.Vector2()
   canvas.addEventListener("mousemove", (ev) => {
     const rect = canvas.getBoundingClientRect()
-    mouseAim = {
-      x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * MAP_W,
-      y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * MAP_H,
+    aimNdc.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1
+    aimNdc.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1
+    ;(aimRaycaster as unknown as { setFromCamera(n: THREE.Vector2, c: THREE.Camera): void }).setFromCamera(aimNdc, camera)
+    const hits = aimRaycaster.intersectObjects([groundMesh], false)
+    if (hits.length) {
+      const pt = (hits[0] as unknown as { point: THREE.Vector3 }).point
+      mouseAim = {
+        x: pt.x / SCALE + MAP_W * 0.5,
+        y: pt.z / SCALE + MAP_H * 0.5,
+      }
     }
   })
   canvas.addEventListener("mousedown", (ev) => {
@@ -715,9 +953,7 @@ export function launchFanTanMystery(opts: {
       toggleHolster()
     }
   }
-  const onKeyUp = (e: KeyboardEvent) => {
-    keys.delete(e.code)
-  }
+  const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code)
   window.addEventListener("keydown", onKeyDown, true)
   window.addEventListener("keyup", onKeyUp, true)
   card.querySelector("[data-my-close]")?.addEventListener("click", () => {
@@ -819,9 +1055,7 @@ export function launchFanTanMystery(opts: {
     const beforeY = s.y
     moveWithWalls(s, stepX, stepY)
     s.aim = Math.atan2(dy, dx)
-    if (Math.hypot(s.x - beforeX, s.y - beforeY) < 0.3) {
-      s.aiTarget = pickAiWaypoint(rng)
-    }
+    if (Math.hypot(s.x - beforeX, s.y - beforeY) < 0.3) s.aiTarget = pickAiWaypoint(rng)
   }
 
   function update(dt: number, nowSec: number): void {
@@ -946,223 +1180,136 @@ export function launchFanTanMystery(opts: {
     hudEl.textContent = `Coins: ${p.coins}/15 · Alive: ${aliveCount}/8 · Win Streak: ${streak}${cdText}${fanText}`
   }
 
-  function render(): void {
-    ctx.fillStyle = "#161012"
-    ctx.fillRect(0, 0, MAP_W, MAP_H)
-
-    // Cobblestone tile grid
-    ctx.strokeStyle = "rgba(255,220,180,0.04)"
-    ctx.lineWidth = 1
-    for (let x = 24; x < MAP_W - 24; x += 36) {
-      ctx.beginPath()
-      ctx.moveTo(x, 24)
-      ctx.lineTo(x, MAP_H - 24)
-      ctx.stroke()
-    }
-    for (let y = 24; y < MAP_H - 24; y += 36) {
-      ctx.beginPath()
-      ctx.moveTo(24, y)
-      ctx.lineTo(MAP_W - 24, y)
-      ctx.stroke()
-    }
-
-    // Warm red lantern light pools
-    for (const l of LANTERNS) {
-      const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r)
-      g.addColorStop(0, "rgba(235, 84, 52, 0.34)")
-      g.addColorStop(0.55, "rgba(210, 110, 48, 0.14)")
-      g.addColorStop(1, "rgba(0, 0, 0, 0)")
-      ctx.fillStyle = g
-      ctx.beginPath()
-      ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2)
-      ctx.fill()
+  function render3D(nowSec: number): void {
+    const p = playerSuspect()
+    if (p) {
+      const px3 = to3DX(p.x)
+      const pz3 = to3DZ(p.y)
+      playerLight.position.set(px3, 2.9, pz3)
+      const camTx = px3 * 0.65
+      const camTz = pz3 * 0.65
+      camera.position.set(camTx, 18.5, camTz + 12.5)
+      camera.lookAt(camTx, 0, camTz)
     }
 
     // Coins
-    for (const c of coins) {
-      if (c.taken) continue
-      ctx.fillStyle = "#f7d458"
-      ctx.beginPath()
-      ctx.arc(c.x, c.y, 5.5, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = "#9c6b19"
-      ctx.lineWidth = 1.5
-      ctx.stroke()
+    for (let i = 0; i < coins.length; i++) {
+      const m = coinMeshes[i]
+      const c = coins[i]
+      if (!m || !c) continue
+      m.visible = !c.taken
+      if (m.visible) {
+        m.rotation.z = nowSec * 2.5 + i
+        m.position.y = 0.38 + Math.sin(nowSec * 3 + i) * 0.08
+      }
     }
 
-    // Dropped Brass Stun-Lantern
+    // Dropped Stun-Lantern
+    droppedLanternGroup.visible = Boolean(droppedLantern)
     if (droppedLantern) {
-      ctx.fillStyle = "rgba(247, 212, 88, 0.25)"
-      ctx.beginPath()
-      ctx.arc(droppedLantern.x, droppedLantern.y, 20, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = "#f7d458"
-      ctx.fillRect(droppedLantern.x - 6, droppedLantern.y - 8, 12, 16)
-      ctx.fillStyle = "#fff"
-      ctx.font = "bold 11px system-ui"
-      ctx.textAlign = "center"
-      ctx.fillText("STUN-LANTERN", droppedLantern.x, droppedLantern.y - 13)
+      droppedLanternGroup.position.set(to3DX(droppedLantern.x), Math.sin(nowSec * 4) * 0.06, to3DZ(droppedLantern.y))
     }
 
-    const p = playerSuspect()
-    // Suspects (only visible if in player line of sight or player is dead)
-    const allDrawable = [...suspects]
-    for (const rp of remotePlayers) {
-      if (rp.id === selfId) continue
-      allDrawable.push({
-        id: rp.id,
-        name: rp.name,
-        colour: "#8de0ff",
-        isPlayer: false,
-        isRemote: true,
-        x: rp.mystery.x,
-        y: rp.mystery.y,
-        vx: 0,
-        vy: 0,
-        aim: 0,
-        role: rp.mystery.role ?? "innocent",
-        alive: rp.mystery.alive,
-        armed: rp.mystery.armed,
-        hero: Boolean(rp.mystery.hero),
-        coins: rp.mystery.coins,
-        speedBoostUntil: 0,
-        cooldown: 0,
-        fanCooldown: 0,
-        alertUntil: 0,
-        aiTarget: { x: 0, y: 0 },
-        aiPauseUntil: 0,
-        aiNextRoleAction: 0,
-      })
-    }
+    // Suspects (line-of-sight gated)
+    suspects.forEach((s, idx) => {
+      const rig = suspectRigs[idx]
+      if (!rig) return
+      const visibleLos = !p || s.isPlayer || !p.alive || hasLineOfSight(p.x, p.y, s.x, s.y)
+      rig.group.visible = visibleLos
+      if (!visibleLos) return
+      rig.group.position.set(to3DX(s.x), 0, to3DZ(s.y))
+      rig.group.rotation.y = Math.PI / 2 - s.aim
+      rig.group.rotation.z = s.alive ? Math.sin(nowSec * 9 + idx) * 0.04 : Math.PI / 2
+      rig.weaponDot.visible = s.alive && s.armed
+      rig.alertMark.visible = s.alive && s.alertUntil > 0
+      if (rig.alertMark.visible) rig.alertMark.rotation.y = nowSec * 4
+    })
 
-    for (const s of allDrawable) {
-      if (p && !s.isPlayer && p.alive && !hasLineOfSight(p.x, p.y, s.x, s.y)) continue
-      ctx.save()
-      if (!s.alive) {
-        ctx.globalAlpha = 0.35
+    // Remote players
+    remoteRigPool.forEach((rig, idx) => {
+      const rp = remotePlayers[idx]
+      if (!rp || rp.id === selfId) {
+        rig.group.visible = false
+        return
       }
-      ctx.fillStyle = s.colour
-      ctx.beginPath()
-      ctx.arc(s.x, s.y, 12, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = s.isPlayer ? "#ffffff" : "#1a1314"
-      ctx.lineWidth = s.isPlayer ? 2.5 : 1.5
-      ctx.stroke()
+      const visibleLos = !p || !p.alive || hasLineOfSight(p.x, p.y, rp.mystery.x, rp.mystery.y)
+      rig.group.visible = visibleLos
+      if (!visibleLos) return
+      rig.group.position.set(to3DX(rp.mystery.x), 0, to3DZ(rp.mystery.y))
+      rig.weaponDot.visible = rp.mystery.alive && rp.mystery.armed
+    })
 
-      if (s.alive && s.armed) {
-        ctx.fillStyle = s.role === "culprit" ? "#e85a4f" : "#f7d458"
-        ctx.beginPath()
-        ctx.arc(s.x + Math.cos(s.aim) * 14, s.y + Math.sin(s.aim) * 14, 4.5, 0, Math.PI * 2)
-        ctx.fill()
-      }
-
-      ctx.fillStyle = "#f5ebd8"
-      ctx.font = "11px system-ui"
-      ctx.textAlign = "center"
-      ctx.fillText(s.name, s.x, s.y - 17)
-
-      if (s.alertUntil > 0 && s.alive) {
-        ctx.fillStyle = "#f7d458"
-        ctx.font = "bold 15px system-ui"
-        ctx.fillText("!", s.x, s.y - 30)
-      }
-      ctx.restore()
+    // Paper fans
+    while (fanMeshes.length < fans.length) {
+      const fm = new THREE.Mesh(fanGeo, fanMat)
+      scene.add(fm)
+      fanMeshes.push(fm)
     }
-
-    // Beams & Paper Fans
-    for (const b of beams) {
-      ctx.strokeStyle = b.colour
-      ctx.lineWidth = 4
-      ctx.beginPath()
-      ctx.moveTo(b.x1, b.y1)
-      ctx.lineTo(b.x2, b.y2)
-      ctx.stroke()
-    }
-    for (const f of fans) {
-      ctx.save()
-      ctx.translate(f.x, f.y)
-      ctx.rotate(f.spin)
-      ctx.fillStyle = "#e85a4f"
-      ctx.beginPath()
-      ctx.moveTo(0, 0)
-      ctx.arc(0, 0, 10, -0.7, 0.7)
-      ctx.closePath()
-      ctx.fill()
-      ctx.restore()
-    }
-
-    // Brick walls + 2.5D top highlight
-    for (const w of WALLS) {
-      ctx.fillStyle = "#3b2321"
-      ctx.fillRect(w.x, w.y, w.w, w.h)
-      ctx.strokeStyle = "#6c4239"
-      ctx.lineWidth = 1.5
-      ctx.strokeRect(w.x, w.y, w.w, w.h)
-      if (w.label) {
-        ctx.fillStyle = "rgba(243,200,122,0.5)"
-        ctx.font = "bold 10px Georgia, serif"
-        ctx.textAlign = "center"
-        ctx.fillText(w.label, w.x + w.w / 2, w.y + w.h / 2 + 3)
+    for (let i = 0; i < fanMeshes.length; i++) {
+      const fm = fanMeshes[i]
+      const f = fans[i]
+      fm.visible = Boolean(f)
+      if (f) {
+        fm.position.set(to3DX(f.x), 0.55, to3DZ(f.y))
+        fm.rotation.y = f.spin
       }
     }
 
-    // Red paper lantern bulbs
-    for (const l of LANTERNS) {
-      ctx.fillStyle = "#e04b36"
-      ctx.beginPath()
-      ctx.arc(l.x, l.y, 5, 0, Math.PI * 2)
-      ctx.fill()
+    // Stun-Lantern beams
+    while (beamMeshes.length < beams.length) {
+      const bm = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 1, 8),
+        new THREE.MeshBasicMaterial({ color: "#f7d458", transparent: true, opacity: 0.9 }),
+      )
+      scene.add(bm)
+      beamMeshes.push(bm)
     }
-
-    // Line-of-sight shadow overlay around the player
-    if (p && p.alive && phase === "play") {
-      ctx.save()
-      ctx.fillStyle = "rgba(10, 7, 8, 0.52)"
-      ctx.beginPath()
-      ctx.rect(0, 0, MAP_W, MAP_H)
-      const rayCount = 96
-      for (let i = 0; i <= rayCount; i++) {
-        const ang = (i / rayCount) * Math.PI * 2
-        const hit = segmentHitsWall(p.x, p.y, p.x + Math.cos(ang) * 320, p.y + Math.sin(ang) * 320)
-        if (i === 0) ctx.moveTo(hit.hx, hit.hy)
-        else ctx.lineTo(hit.hx, hit.hy)
+    for (let i = 0; i < beamMeshes.length; i++) {
+      const bm = beamMeshes[i]
+      const b = beams[i]
+      bm.visible = Boolean(b)
+      if (b) {
+        const p1 = new THREE.Vector3(to3DX(b.x1), 0.7, to3DZ(b.y1))
+        const p2 = new THREE.Vector3(to3DX(b.x2), 0.7, to3DZ(b.y2))
+        const len = Math.max(0.1, p1.distanceTo(p2))
+        bm.scale.set(1, len, 1)
+        bm.position.copy(p1).add(p2).multiplyScalar(0.5)
+        ;(bm.material as THREE.MeshBasicMaterial).color.set(b.colour)
+        ;(bm as unknown as { quaternion: { setFromUnitVectors(a: THREE.Vector3, b: THREE.Vector3): void } }).quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          p2.clone().sub(p1).normalize(),
+        )
       }
-      ctx.closePath()
-      ctx.fill("evenodd")
-      ctx.restore()
     }
 
     // Corner Minimap
     const mw = 138
     const mh = 93
-    const mx = MAP_W - mw - 12
-    const my = 12
-    ctx.fillStyle = "rgba(16, 11, 12, 0.85)"
-    ctx.fillRect(mx, my, mw, mh)
-    ctx.strokeStyle = "#8a5a44"
-    ctx.strokeRect(mx, my, mw, mh)
-    ctx.fillStyle = "#5c3934"
+    miniCtx.clearRect(0, 0, mw, mh)
+    miniCtx.fillStyle = "#5c3934"
     for (const w of WALLS) {
-      ctx.fillRect(mx + (w.x / MAP_W) * mw, my + (w.y / MAP_H) * mh, (w.w / MAP_W) * mw, (w.h / MAP_H) * mh)
+      miniCtx.fillRect((w.x / MAP_W) * mw, (w.y / MAP_H) * mh, (w.w / MAP_W) * mw, (w.h / MAP_H) * mh)
     }
     if (p) {
-      ctx.fillStyle = "#f4d06f"
-      ctx.beginPath()
-      ctx.arc(mx + (p.x / MAP_W) * mw, my + (p.y / MAP_H) * mh, 3, 0, Math.PI * 2)
-      ctx.fill()
+      miniCtx.fillStyle = "#f4d06f"
+      miniCtx.beginPath()
+      miniCtx.arc((p.x / MAP_W) * mw, (p.y / MAP_H) * mh, 3, 0, Math.PI * 2)
+      miniCtx.fill()
     }
     if (droppedLantern) {
-      ctx.fillStyle = "#fff176"
-      ctx.beginPath()
-      ctx.arc(mx + (droppedLantern.x / MAP_W) * mw, my + (droppedLantern.y / MAP_H) * mh, 3.5, 0, Math.PI * 2)
-      ctx.fill()
+      miniCtx.fillStyle = "#fff176"
+      miniCtx.beginPath()
+      miniCtx.arc((droppedLantern.x / MAP_W) * mw, (droppedLantern.y / MAP_H) * mh, 3.5, 0, Math.PI * 2)
+      miniCtx.fill()
     }
     if (lastAlertPing) {
-      ctx.strokeStyle = "#e85a4f"
-      ctx.beginPath()
-      ctx.arc(mx + (lastAlertPing.x / MAP_W) * mw, my + (lastAlertPing.y / MAP_H) * mh, 5, 0, Math.PI * 2)
-      ctx.stroke()
+      miniCtx.strokeStyle = "#e85a4f"
+      miniCtx.beginPath()
+      miniCtx.arc((lastAlertPing.x / MAP_W) * mw, (lastAlertPing.y / MAP_H) * mh, 5, 0, Math.PI * 2)
+      miniCtx.stroke()
     }
+
+    renderer.render(scene, camera)
   }
 
   let raf = 0
@@ -1171,17 +1318,19 @@ export function launchFanTanMystery(opts: {
     const dt = Math.min(0.05, (now - lastT) / 1000)
     lastT = now
     update(dt, now / 1000)
-    render()
+    render3D(now / 1000)
     raf = requestAnimationFrame(frame)
   }
 
   function cleanup(): void {
     cancelAnimationFrame(raf)
+    resizeObs.disconnect()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
     window.removeEventListener("keydown", onKeyDown, true)
     window.removeEventListener("keyup", onKeyUp, true)
     if (audioCtx) void audioCtx.close().catch(() => {})
+    disposeThreeScene(scene, renderer)
     overlay.remove()
   }
 
