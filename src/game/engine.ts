@@ -3431,9 +3431,15 @@ export function boot(root: HTMLElement): void {
     if (isInsideFoodCourt(x, z)) return true
     return false
   }
+  let lastIndoorsState = false
   function syncSceneFog(): void {
-    const targetFog = isPlayerIndoors(px, pz) ? null : sceneFog
+    const indoorsNow = isPlayerIndoors(px, pz)
+    const targetFog = indoorsNow ? null : sceneFog
     if (scene.fog !== targetFog) scene.fog = targetFog
+    if (indoorsNow !== lastIndoorsState) {
+      lastIndoorsState = indoorsNow
+      lastClockApplied = -1
+    }
   }
   function applyClock(): void {
     syncSceneFog()
@@ -3465,7 +3471,10 @@ export function boot(root: HTMLElement): void {
     sceneFog.color.copy(skyColor)
     const nearHarbour = pz > 650 || (px < -120 && pz > 200)
     sceneFog.density = lerp(lerp(0.001, 0.0022, Math.max(duskWeight, nightWeight)), 0.0034, wet) + (nearHarbour ? 0.0007 : 0)
-    renderer.toneMappingExposure = 0.82 * dayWeight + 0.96 * duskWeight + 1.1 * nightWeight
+    const indoorsNow = isPlayerIndoors(px, pz)
+    renderer.toneMappingExposure = indoorsNow
+      ? 0.78
+      : 0.82 * dayWeight + 0.96 * duskWeight + 1.1 * nightWeight
     sun.intensity = (1.05 * dayWeight + 0.62 * duskWeight + 0.26 * nightWeight) * (1 - 0.45 * wet)
     sun.color.setRGB(
       DAY_SUN.r * dayWeight + DUSK_SUN.r * duskWeight + NIGHT_SUN.r * nightWeight,
@@ -3482,8 +3491,9 @@ export function boot(root: HTMLElement): void {
     lampMat.color.set(nightWeight > 0.35 || duskWeight > 0.35 ? "#ffb15a" : "#ffe1b0")
     const warmGlow = Math.max(nightWeight, duskWeight * 0.85)
     // Night: dim cool-blue IBL so right-hand buildings still read as dark-blue masonry, not pitch black.
-    scene.environmentIntensity =
-      (quality === "low" ? 0.34 : 1.2 * dayWeight + 0.72 * duskWeight + 0.34 * nightWeight) * (1 - 0.2 * wet)
+    scene.environmentIntensity = indoorsNow
+      ? 0.32
+      : (quality === "low" ? 0.34 : 1.2 * dayWeight + 0.72 * duskWeight + 0.34 * nightWeight) * (1 - 0.2 * wet)
     const winGlow = smoothstep(nightWeight + duskWeight * 0.45, 0.12, 0.88)
     for (const win of scenery.windows) {
       win.emissiveIntensity = lerp(0.04, 1.3, winGlow)
@@ -3491,8 +3501,8 @@ export function boot(root: HTMLElement): void {
     for (const signMat of scenery.signs) {
       signMat.emissiveIntensity = lerp(0.04, 1.55, warmGlow)
     }
-    bloom.strength = (quality === "high" ? 0.08 : 0.05) * dayWeight + warmGlow * 0.24
-    bloom.threshold = lerp(0.95, 0.88, warmGlow)
+    bloom.strength = indoorsNow ? 0.03 : (quality === "high" ? 0.08 : 0.05) * dayWeight + warmGlow * 0.24
+    bloom.threshold = indoorsNow ? 1.05 : lerp(0.95, 0.88, warmGlow)
     const haloOpacity = quality === "low" ? 0 : lerp(0.08, 0.72, warmGlow)
     for (const halo of scenery.halos) {
       halo.visible = haloOpacity > 0.02
@@ -3900,7 +3910,8 @@ export function boot(root: HTMLElement): void {
           }
         })
       }
-      for (const light of lanterns) light.intensity = light.visible ? 6.5 * warmGlow : 0
+      const lanternBoost = inHome ? 2.1 : 6.5
+      for (const light of lanterns) light.intensity = light.visible ? lanternBoost * warmGlow : 0
       for (const spot of awningSpots) spot.intensity = spot.visible ? 10.5 * warmGlow : 0
       if (nightW > 0.01 || duskW > 0.01) {
         rimLight.position.set(px - 2.2, 4.4, pz + 3.2)
@@ -3921,7 +3932,7 @@ export function boot(root: HTMLElement): void {
         }
       }
       wetStreaks.update(px, pz, camera.position.x, camera.position.z, effectiveWetness, Math.max(nightW, duskW * 0.85), lampGlows, quality !== "low")
-      const indoors = isInsideFoodCourt(px, pz) || !!worldAssets.victoriaWorld.getActiveRoom()
+      const indoors = inHome || isInsideFoodCourt(px, pz) || !!worldAssets.victoriaWorld.getActiveRoom()
       updateAmbience({
         rainStrength: rainBlend,
         indoors,
