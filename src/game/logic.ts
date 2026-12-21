@@ -35,7 +35,7 @@ export function newGame(playerName: string, dogName: string): Save {
   return {
     v: 1,
     playerName: playerName.trim().slice(0, 18),
-    dogName: (dogName.trim() || "Biscuit").slice(0, 18),
+    dogName: (dogName.trim() || "Olly").slice(0, 18),
     energy: tuning.startingEnergy,
     mood: tuning.startingMood,
     money: tuning.startingMoney,

@@ -86,6 +86,8 @@ import { cameraAxes, computeHeelTarget, CONTROL_FEELS, easeVelocity, initialCame
 import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, recordVisit, type HuntVisit } from "./hunt"
 import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
 import { MultiplayerManager } from "./multiplayer"
+import { CommsManager } from "./comms"
+import { mountCommsUi, type CommsUiHandle } from "./commsUi"
 
 import { loadSave, writeSave } from "./save"
 import { mount, type View, type WalkHud } from "./ui"
@@ -464,6 +466,8 @@ export function boot(root: HTMLElement): void {
     const seq = ++minigameLaunchSeq
     loadingMinigame = true
     worldPausedForMinigame = true
+    comms?.setForceRoomWide(true)
+    commsUi?.setVisible(false)
     if (closeMinigame) {
       closeMinigame()
       closeMinigame = null
@@ -481,6 +485,8 @@ export function boot(root: HTMLElement): void {
     closeMinigame = null
     loadingMinigame = false
     worldPausedForMinigame = false
+    comms?.setForceRoomWide(false)
+    commsUi?.setVisible(true)
     last = performance.now()
     setMuted(muted)
     canvas.focus()
@@ -806,8 +812,24 @@ export function boot(root: HTMLElement): void {
     }
     scenery.group.add(mysteryBoard)
   }
+  let comms: CommsManager | null = null
+  let commsUi: CommsUiHandle | null = null
   const multiplayer = new MultiplayerManager(scene, pushToast, () => {
     if (screen === "play") sync()
+  })
+  comms = new CommsManager({
+    onStateChange: () => commsUi?.render(),
+    onBubbleMessage: (msg) => multiplayer.showSpeechBubble(msg.fromId, msg.text),
+    onToast: pushToast,
+  })
+  multiplayer.attachComms(comms)
+  commsUi = mountCommsUi(stageEl, comms, {
+    onOpenCoop: () => {
+      coopOpen = true
+      keys.clear()
+      sync()
+    },
+    onBlurToGame: () => focusGame(),
   })
   const inviteRoom = typeof location !== "undefined" ? inviteCodeFromSearch(location.search) : null
   if (inviteRoom && multiplayer.getSession()?.code !== inviteRoom) {
@@ -3037,7 +3059,7 @@ export function boot(root: HTMLElement): void {
           dogZ = bBed.centre.world[2]
           dog.group.position.set(dogX, dogY, dogZ)
         }
-        triggerHomeSleep("You curl up under the quilt while Biscuit settles beside you.")
+        triggerHomeSleep(`You curl up under the quilt while ${save?.dogName || "Olly"} settles beside you.`)
       }
       return
     }
@@ -3757,6 +3779,8 @@ export function boot(root: HTMLElement): void {
         },
         watchingRain,
       )
+      comms?.updateProximity({ x: px, y: py, z: pz }, multiplayer.getPeerPositions())
+      commsUi?.setVisible(!worldPausedForMinigame && !watchingRain && !bubble && screen === "play")
       const inFoodCourt = isInsideFoodCourt(px, pz)
       const statTick = tickEveningStats(save, {
         dt,
@@ -4101,7 +4125,10 @@ export function boot(root: HTMLElement): void {
     if (event.key === "Shift") shiftHeld = true
     const typed = isTyping(event.target)
     if (typed && controlFrom(event.code, event.key) === "escape") {
+      event.preventDefault()
       if (event.target instanceof HTMLElement) event.target.blur()
+      focusGame()
+      return
     } else if (typed) {
       const field = event.target instanceof HTMLInputElement ? event.target : null
       if (event.key === "Enter" && field && (field.id === "name" || field.id === "dog")) {
@@ -4151,6 +4178,26 @@ export function boot(root: HTMLElement): void {
       keys.add(control)
       return
     }
+    if (
+      screen === "play" &&
+      !pauseOpen &&
+      !coopOpen &&
+      !journalOpen &&
+      !boardOpen &&
+      !bubble &&
+      (event.key === "t" || event.key === "T" || event.key === "Enter")
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      keys.clear()
+      commsUi?.focusChatInput()
+      return
+    }
+    if ((event.key === "v" || event.key === "V") && !event.repeat && comms?.getState().voiceEnabled) {
+      event.preventDefault()
+      comms.setPttActive(true)
+      return
+    }
     if (control === "interact") {
       event.preventDefault()
       if (!event.repeat) interact()
@@ -4191,6 +4238,7 @@ export function boot(root: HTMLElement): void {
   const onKeyUp = (event: KeyboardEvent) => {
     if (worldPausedForMinigame) return
     if (event.key === "Shift") shiftHeld = false
+    if (event.key === "v" || event.key === "V") comms?.setPttActive(false)
     const control = controlFrom(event.code, event.key)
     for (const hook of keyHooks) {
       if (hook(event)) return
@@ -4203,7 +4251,7 @@ export function boot(root: HTMLElement): void {
   }
   document.addEventListener("keydown", onKeyDown, true)
   document.addEventListener("keyup", onKeyUp, true)
-  window.addEventListener("blur", () => { keys.clear(); shiftHeld = false })
+  window.addEventListener("blur", () => { keys.clear(); shiftHeld = false; comms?.setPttActive(false) })
   window.addEventListener("resize", layout)
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) persist()
@@ -4225,7 +4273,7 @@ export function boot(root: HTMLElement): void {
     minigameParam === "mystery" ||
     minigameParam === "ferry"
   ) {
-    if (!save) save = newGame("You", "Biscuit")
+    if (!save) save = newGame("You", "Olly")
     screen = "play"
     sync()
     if (minigameParam === "lift") launchHeritageLift()

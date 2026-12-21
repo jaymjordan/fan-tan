@@ -3,6 +3,7 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { outfitById } from "../content/config"
 import { buildProceduralHeroClips } from "../world/heroAnims"
 import { heroTimeScaleForSpeed } from "./controls"
+import type { CommsManager } from "./comms"
 import {
   createParty,
   fetchPartyPoses,
@@ -18,10 +19,22 @@ import {
   type RemotePose,
 } from "./party"
 
+interface SpeechBubbleEntry {
+  sprite: THREE.Sprite
+  mat: THREE.SpriteMaterial
+  tex: THREE.CanvasTexture
+  expiresAt: number
+}
+
 interface RemoteAvatar {
   id: string
   name: string
   root: THREE.Group
+  nameplate: THREE.Sprite
+  nameplateCanvas: HTMLCanvasElement
+  nameplateTex: THREE.CanvasTexture
+  speaking: boolean
+  bubble: SpeechBubbleEntry | null
   modelRoot: THREE.Object3D | null
   mixer: THREE.AnimationMixer | null
   idleAction: THREE.AnimationAction | null
@@ -43,29 +56,117 @@ function removeChild(parent: THREE.Group, child: THREE.Object3D): void {
   ;(parent as THREE.Group & { remove(obj: THREE.Object3D): void }).remove(child)
 }
 
-function makeNameplateSprite(name: string): THREE.Sprite {
+function drawNameplateCanvas(canvas: HTMLCanvasElement, name: string, speaking: boolean): void {
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return
+  ctx.clearRect(0, 0, 256, 64)
+  ctx.fillStyle = speaking ? "rgba(24, 52, 36, 0.88)" : "rgba(18, 22, 28, 0.78)"
+  ctx.beginPath()
+  ctx.roundRect(12, 12, 232, 40, 20)
+  ctx.fill()
+  if (speaking) {
+    ctx.strokeStyle = "#7de8a5"
+    ctx.lineWidth = 2.5
+    ctx.stroke()
+    ctx.fillStyle = "#7de8a5"
+    ctx.beginPath()
+    ctx.arc(34, 32, 6, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.font = "600 24px system-ui, -apple-system, sans-serif"
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  ctx.fillStyle = "#f7eedb"
+  ctx.fillText(name.slice(0, 14), speaking ? 136 : 128, 33)
+}
+
+function makeNameplateSprite(name: string): {
+  sprite: THREE.Sprite
+  canvas: HTMLCanvasElement
+  tex: THREE.CanvasTexture
+} {
   const canvas = document.createElement("canvas")
   canvas.width = 256
   canvas.height = 64
-  const ctx = canvas.getContext("2d")
-  if (ctx) {
-    ctx.clearRect(0, 0, 256, 64)
-    ctx.fillStyle = "rgba(18, 22, 28, 0.78)"
-    ctx.beginPath()
-    ctx.roundRect(12, 12, 232, 40, 20)
-    ctx.fill()
-    ctx.font = "600 24px system-ui, -apple-system, sans-serif"
-    ctx.textAlign = "center"
-    ctx.textBaseline = "middle"
-    ctx.fillStyle = "#f7eedb"
-    ctx.fillText(name.slice(0, 16), 128, 33)
-  }
+  drawNameplateCanvas(canvas, name, false)
   const tex = new THREE.CanvasTexture(canvas)
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
   const sprite = new THREE.Sprite(mat)
   sprite.position.set(0, 1.88, 0)
   sprite.scale.set(1.2, 0.3, 1)
-  return sprite
+  return { sprite, canvas, tex }
+}
+
+function wrapBubbleLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
+  const words = text.trim().split(/\s+/)
+  const lines: string[] = []
+  let current = ""
+  for (const word of words) {
+    const test = current ? `${current} ${word}` : word
+    if (ctx.measureText(test).width <= maxWidth) {
+      current = test
+    } else {
+      if (current) lines.push(current)
+      current = word
+      if (lines.length >= maxLines) break
+    }
+  }
+  if (current && lines.length < maxLines) lines.push(current)
+  if (!lines.length) return [text.slice(0, 24)]
+  if (lines.length === maxLines && words.join(" ").length > lines.join(" ").length) {
+    const last = lines[maxLines - 1]
+    lines[maxLines - 1] = last.length > 3 ? `${last.slice(0, -3)}...` : last
+  }
+  return lines
+}
+
+function createSpeechBubbleEntry(text: string, nowMs: number): SpeechBubbleEntry {
+  const canvas = document.createElement("canvas")
+  canvas.width = 512
+  canvas.height = 192
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    ctx.clearRect(0, 0, 512, 192)
+    ctx.font = "600 26px system-ui, -apple-system, sans-serif"
+    const lines = wrapBubbleLines(ctx, text, 444, 3)
+    const boxH = 38 + lines.length * 34
+    const boxY = Math.max(10, 152 - boxH)
+    ctx.fillStyle = "rgba(24, 21, 18, 0.9)"
+    ctx.strokeStyle = "rgba(244, 215, 154, 0.65)"
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.roundRect(18, boxY, 476, boxH, 22)
+    ctx.fill()
+    ctx.stroke()
+
+    ctx.beginPath()
+    ctx.moveTo(244, boxY + boxH - 1)
+    ctx.lineTo(256, boxY + boxH + 16)
+    ctx.lineTo(268, boxY + boxH - 1)
+    ctx.closePath()
+    ctx.fill()
+
+    ctx.fillStyle = "#faf3e4"
+    ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
+    const startY = boxY + 26
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, 256, startY + idx * 34)
+    })
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 1 })
+  const sprite = new THREE.Sprite(mat)
+  sprite.position.set(0, 2.34, 0)
+  sprite.scale.set(1.9, 0.72, 1)
+  return { sprite, mat, tex, expiresAt: nowMs + 6000 }
+}
+
+function disposeSpeechBubble(parent: THREE.Group, entry: SpeechBubbleEntry | null): void {
+  if (!entry) return
+  removeChild(parent, entry.sprite)
+  ;(entry.tex as THREE.CanvasTexture & { dispose(): void }).dispose()
+  ;(entry.mat as THREE.SpriteMaterial & { dispose(): void }).dispose()
 }
 
 function makeFallbackBody(): THREE.Group {
@@ -100,12 +201,50 @@ export class MultiplayerManager {
   private heroTemplate: THREE.Group | null = null
   private heroClips: THREE.AnimationClip[] = []
   private connected = false
+  private comms: CommsManager | null = null
+  private localBubble: SpeechBubbleEntry | null = null
 
   constructor(scene: THREE.Scene, onToast: (text: string) => void, onChange: () => void) {
     this.scene = scene
     this.onToast = onToast
     this.onChange = onChange
     this.scene.add(this.group)
+  }
+
+  attachComms(comms: CommsManager): void {
+    this.comms = comms
+    this.comms.setSession(this.session)
+  }
+
+  showSpeechBubble(fromId: string, text: string): void {
+    const now = performance.now()
+    const avatar = this.avatars.get(fromId)
+    if (avatar) {
+      disposeSpeechBubble(avatar.root, avatar.bubble)
+      const entry = createSpeechBubbleEntry(text, now)
+      avatar.root.add(entry.sprite)
+      avatar.bubble = entry
+      return
+    }
+    const selfId = this.comms?.getState().selfId
+    if (selfId && fromId === selfId) {
+      disposeSpeechBubble(this.group, this.localBubble)
+      const entry = createSpeechBubbleEntry(text, now)
+      this.group.add(entry.sprite)
+      this.localBubble = entry
+    }
+  }
+
+  getPeerPositions(): Map<string, { x: number; y: number; z: number }> {
+    const out = new Map<string, { x: number; y: number; z: number }>()
+    for (const avatar of this.avatars.values()) {
+      out.set(avatar.id, {
+        x: avatar.root.position.x,
+        y: avatar.root.position.y,
+        z: avatar.root.position.z,
+      })
+    }
+    return out
   }
 
   setHeroTemplate(model: THREE.Group, animations: THREE.AnimationClip[]): void {
@@ -144,6 +283,7 @@ export class MultiplayerManager {
       const payload = await fetchPartyPoses(saved)
       this.session = saved
       this.connected = true
+      this.comms?.setSession(saved)
       this.applyPayload(payload)
       this.startTransport()
       this.onChange()
@@ -171,6 +311,7 @@ export class MultiplayerManager {
     this.session = null
     this.connected = false
     storeParty(null)
+    this.comms?.setSession(null)
     this.clearAvatars()
     this.onChange()
     if (current) {
@@ -188,6 +329,7 @@ export class MultiplayerManager {
     this.session = session
     this.connected = true
     storeParty(session)
+    this.comms?.setSession(session)
     this.startTransport()
     this.onChange()
   }
@@ -212,6 +354,17 @@ export class MultiplayerManager {
           }, 220)
         }
       },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        onMembers: (p) => this.comms?.handleMembersPayload(p),
+        onChat: (p) => this.comms?.handleChatPayload(p),
+        onDm: (p) => this.comms?.handleDmPayload(p),
+        onSignal: (p) => void this.comms?.handleSignalPayload(p),
+      },
     )
   }
 
@@ -226,11 +379,21 @@ export class MultiplayerManager {
     }
   }
 
+  private disposeAvatar(avatar: RemoteAvatar): void {
+    disposeSpeechBubble(avatar.root, avatar.bubble)
+    avatar.bubble = null
+    ;(avatar.nameplateTex as THREE.CanvasTexture & { dispose(): void }).dispose()
+    ;(avatar.nameplate.material as THREE.SpriteMaterial & { dispose(): void }).dispose()
+    removeChild(this.group, avatar.root)
+  }
+
   private clearAvatars(): void {
     for (const avatar of this.avatars.values()) {
-      removeChild(this.group, avatar.root)
+      this.disposeAvatar(avatar)
     }
     this.avatars.clear()
+    disposeSpeechBubble(this.group, this.localBubble)
+    this.localBubble = null
   }
 
   private applyPayload(payload: PartyPosesPayload): void {
@@ -242,7 +405,7 @@ export class MultiplayerManager {
     let changed = false
     for (const [id, avatar] of this.avatars) {
       if (!seen.has(id)) {
-        removeChild(this.group, avatar.root)
+        this.disposeAvatar(avatar)
         this.avatars.delete(id)
         changed = true
       }
@@ -258,12 +421,18 @@ export class MultiplayerManager {
       const root = new THREE.Group()
       root.position.set(member.pose.x, member.pose.y, member.pose.z)
       root.rotation.y = member.pose.yaw
-      root.add(makeNameplateSprite(member.name))
+      const np = makeNameplateSprite(member.name)
+      root.add(np.sprite)
       this.group.add(root)
       avatar = {
         id: member.id,
         name: member.name,
         root,
+        nameplate: np.sprite,
+        nameplateCanvas: np.canvas,
+        nameplateTex: np.tex,
+        speaking: false,
+        bubble: null,
         modelRoot: null,
         mixer: null,
         idleAction: null,
@@ -389,7 +558,33 @@ export class MultiplayerManager {
     }
 
     const posEase = 1 - Math.exp(-dt * 12)
+    if (this.localBubble) {
+      this.localBubble.sprite.position.set(local.x, local.y + 2.34, local.z)
+      const remaining = this.localBubble.expiresAt - nowMs
+      if (remaining <= 0) {
+        disposeSpeechBubble(this.group, this.localBubble)
+        this.localBubble = null
+      } else if (remaining < 1000) {
+        this.localBubble.mat.opacity = Math.max(0, remaining / 1000)
+      }
+    }
+    const peerVoiceStates = this.comms?.getState().peerStates
     for (const avatar of this.avatars.values()) {
+      const isSpeaking = Boolean(peerVoiceStates?.[avatar.id]?.voice.speaking)
+      if (isSpeaking !== avatar.speaking) {
+        avatar.speaking = isSpeaking
+        drawNameplateCanvas(avatar.nameplateCanvas, avatar.name, isSpeaking)
+        avatar.nameplateTex.needsUpdate = true
+      }
+      if (avatar.bubble) {
+        const remaining = avatar.bubble.expiresAt - nowMs
+        if (remaining <= 0) {
+          disposeSpeechBubble(avatar.root, avatar.bubble)
+          avatar.bubble = null
+        } else if (remaining < 1000) {
+          avatar.bubble.mat.opacity = Math.max(0, remaining / 1000)
+        }
+      }
       const sameSpace = avatar.map === local.map
       avatar.root.visible = sameSpace
       if (!sameSpace) continue

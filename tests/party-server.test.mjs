@@ -301,3 +301,106 @@ test("assigns 10-player Deck Departments, caps live orders, and runs All-Hands E
   }
   assert.equal(taps >= 10, true)
 })
+
+async function openSseReader(url, signal) {
+  const res = await fetch(url, { signal })
+  assert.equal(res.status, 200)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  const events = []
+  async function pump() {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let idx = buffer.indexOf("\n\n")
+      while (idx !== -1) {
+        const block = buffer.slice(0, idx)
+        buffer = buffer.slice(idx + 2)
+        let eventName = "message"
+        let dataLine = ""
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) eventName = line.slice(6).trim()
+          else if (line.startsWith("data:")) dataLine += line.slice(5).trim()
+        }
+        if (dataLine) events.push({ event: eventName, data: JSON.parse(dataLine) })
+        idx = buffer.indexOf("\n\n")
+      }
+    }
+  }
+  pump().catch(() => {})
+  return {
+    events,
+    async waitFor(predicate, timeoutMs = 1500) {
+      const start = Date.now()
+      while (Date.now() - start < timeoutMs) {
+        const hit = events.find(predicate)
+        if (hit) return hit
+        await new Promise((r) => setTimeout(r, 20))
+      }
+      throw new Error("Timed out waiting for SSE event")
+    },
+  }
+}
+
+test("room chat, private DMs, WebRTC signaling (32 KB body), and members events", async () => {
+  const created = await post("create", { name: "Alice" })
+  const roomCode = created.value.state.code
+  const alice = { code: roomCode, token: created.value.token }
+  const joinBob = await post("join", { code: roomCode, name: "Bob" })
+  const bob = { code: roomCode, token: joinBob.value.token }
+  const joinCara = await post("join", { code: roomCode, name: "Cara" })
+  const cara = { code: roomCode, token: joinCara.value.token }
+
+  const ac = new AbortController()
+  const streamA = await openSseReader(`${base}/api/party/stream?code=${roomCode}&token=${alice.token}`, ac.signal)
+  const streamB = await openSseReader(`${base}/api/party/stream?code=${roomCode}&token=${bob.token}`, ac.signal)
+  const streamC = await openSseReader(`${base}/api/party/stream?code=${roomCode}&token=${cara.token}`, ac.signal)
+
+  const membersA = await streamA.waitFor((e) => e.event === "members")
+  assert.equal(membersA.data.members.length, 3)
+  const bobId = membersA.data.members.find((m) => m.name === "Bob").id
+  const caraId = membersA.data.members.find((m) => m.name === "Cara").id
+
+  // Room chat: broadcasts to all, caps at 180 chars, rate-limits >5 per 5s
+  const longText = "x".repeat(220)
+  const chat1 = await post("chat", { ...alice, text: longText })
+  assert.equal(chat1.status, 200)
+  assert.equal(chat1.value.message.text.length, 180)
+  const chatEvB = await streamB.waitFor((e) => e.event === "chat" && e.data.message?.id === chat1.value.message.id)
+  assert.equal(chatEvB.data.message.fromName, "Alice")
+
+  for (let i = 0; i < 4; i++) assert.equal((await post("chat", { ...alice, text: `msg ${i}` })).status, 200)
+  assert.equal((await post("chat", { ...alice, text: "rate limited" })).status, 429)
+
+  // Private DM: delivered only to sender & recipient, never to Cara
+  const dmRes = await post("dm", { ...alice, toId: bobId, text: "Meet at Fan Tan Alley" })
+  assert.equal(dmRes.status, 200)
+  const dmEvA = await streamA.waitFor((e) => e.event === "dm" && e.data.message?.id === dmRes.value.message.id)
+  const dmEvB = await streamB.waitFor((e) => e.event === "dm" && e.data.message?.id === dmRes.value.message.id)
+  assert.equal(dmEvA.data.message.text, "Meet at Fan Tan Alley")
+  assert.equal(dmEvB.data.message.text, "Meet at Fan Tan Alley")
+  await new Promise((r) => setTimeout(r, 60))
+  assert.equal(streamC.events.some((e) => e.event === "dm" && e.data.message?.id === dmRes.value.message.id), false)
+
+  // WebRTC signaling: large SDP (> 2048 bytes) routed strictly to Bob; voice_state broadcast to all
+  const bigSdp = "v=0\r\n" + "a=candidate:".repeat(400)
+  const offerRes = await post("signal", { ...alice, toId: bobId, kind: "offer", payload: { type: "offer", sdp: bigSdp } })
+  assert.equal(offerRes.status, 200)
+  const offerB = await streamB.waitFor((e) => e.event === "signal" && e.data.kind === "offer")
+  assert.equal(offerB.data.payload.sdp.length, bigSdp.length)
+  assert.equal(streamC.events.some((e) => e.event === "signal" && e.data.kind === "offer"), false)
+
+  const vsRes = await post("signal", { ...bob, kind: "voice_state", payload: { speaking: true, muted: false, enabled: true } })
+  assert.equal(vsRes.status, 200)
+  const vsC = await streamC.waitFor((e) => e.event === "signal" && e.data.kind === "voice_state" && e.data.fromId === bobId)
+  assert.equal(vsC.data.speaking, true)
+
+  // Members update on leave
+  assert.equal((await post("leave", { code: roomCode, token: cara.token, id: caraId })).status, 200)
+  const membersAfter = await streamA.waitFor((e) => e.event === "members" && e.data.members.length === 2)
+  assert.equal(membersAfter.data.members.length, 2)
+
+  ac.abort()
+})
