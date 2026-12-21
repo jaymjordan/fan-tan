@@ -383,7 +383,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
           ${
             fields
               ? `<label>What should we call you? <input id="name" maxlength="18" autocomplete="off" placeholder="You"></label>
-                 <label>And the dog? <input id="dog" maxlength="18" autocomplete="off" value="Biscuit"></label>`
+                 <label>And the dog? <input id="dog" maxlength="18" autocomplete="off" value="Olly"></label>`
               : ""
           }
           <div class="row">

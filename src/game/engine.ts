@@ -3027,7 +3027,7 @@ export function boot(root: HTMLElement): void {
           dogZ = bBed.centre.world[2]
           dog.group.position.set(dogX, dogY, dogZ)
         }
-        triggerHomeSleep("You curl up under the quilt while Biscuit settles beside you.")
+        triggerHomeSleep(`You curl up under the quilt while ${save?.dogName || "Olly"} settles beside you.`)
       }
       return
     }
@@ -4236,7 +4236,7 @@ export function boot(root: HTMLElement): void {
     minigameParam === "trivia" ||
     minigameParam === "mystery"
   ) {
-    if (!save) save = newGame("You", "Biscuit")
+    if (!save) save = newGame("You", "Olly")
     screen = "play"
     sync()
     if (minigameParam === "lift") launchHeritageLift()

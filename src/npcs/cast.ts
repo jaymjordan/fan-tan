@@ -298,7 +298,7 @@ export const NPC_CAST: NpcConfig[] = [
     propBone: "mixamorigRightHand",
     propRestPos: [-0.2, 0.99, 0.31],
     dialogue: [
-      "Hey there — Biscuit looks like he's got his own agenda today too.",
+      "Hey there, Olly looks like he's got his own agenda today too.",
       "We do a slow loop along Fisgard before the afternoon rush. Every lamp post gets inspected twice.",
       "Take it steady out here; the cobbles by the gate are always a bit damp.",
     ],
