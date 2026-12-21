@@ -80,7 +80,7 @@ export const DEFAULT_QUESTS: RealQuest[] = [
   {
     id: "voice",
     name: "Practise voice",
-    description: "A real practice, the kind Ms. Okada would nod at. Once this week.",
+    description: "A real practice, the kind Amy would nod at. Once this week.",
     tokens: 8,
     xp: 14,
     frequency: "weekly",

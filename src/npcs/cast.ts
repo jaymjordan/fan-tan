@@ -23,6 +23,8 @@ export type NpcConfig = {
   yaw: number
   attachToBus?: boolean
   busLocalPos?: [number, number, number]
+  /** Story interaction id. When set, Look uses that spot instead of generic NPC talk. */
+  storySpot?: string
   anchor: NpcAnchor
   patrolOffsets?: [number, number][]
   prop?: NpcPropKind
@@ -32,6 +34,28 @@ export type NpcConfig = {
 }
 
 export const NPC_CAST: NpcConfig[] = [
+  {
+    id: "amy",
+    name: "Amy",
+    role: "Voice teacher",
+    model: "/npcs/amy.glb",
+    heightM: 1.66,
+    hipsM: 0.859,
+    defaultClip: "idle",
+    roleClip: "wave",
+    yaw: -2.27,
+    storySpot: "studio_okada",
+    anchor: {
+      anchorName: "dragon_alley_voice_studio",
+      offset: [0, 0, 0],
+      fallbackPos: [-72.583, 0, -56.486],
+    },
+    dialogue: [
+      "Come in out of the alley. We can start with a quiet hum and see where the breath wants to go.",
+      "Leave a little space after the last note. The silence is part of the phrase.",
+      "Water after, please. The sweet stuff can wait until you've sung.",
+    ],
+  },
   {
     id: "denise_okada",
     name: "Denise Okada",

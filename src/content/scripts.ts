@@ -687,7 +687,7 @@ export const SCRIPTS: Record<string, Action[]> = {
           [
             say("The lamp stutters again. A scrap of paper lifts off the brick like it was waiting for a draft."),
             say(CLUES.lyric.text),
-            say("The handwriting isn't yours, or Ms. Okada's, or anyone who texts you. It's careful, and a little old."),
+            say("The handwriting isn't yours, or Amy's, or anyone who texts you. It's careful, and a little old."),
             clue("lyric"),
             objective("d1", "clue"),
             stat({ mood: 4 }),
@@ -821,37 +821,37 @@ export const SCRIPTS: Record<string, Action[]> = {
   studio_okada: [
     onDay({ 8: [
       unless("d8.lesson", [
-        say("Have you been humming something between lessons?", "Ms. Okada"),
+        say("Have you been humming something between lessons?", "Amy"),
         say("You nod. The whole truth is in the journal, but the nod is enough for a start."),
-        say("Sing the scale down and leave space after the last note. Don't grab the silence.", "Ms. Okada"),
+        say("Sing the scale down and leave space after the last note. Don't grab the silence.", "Amy"),
         stat({ energy: -4, mood: 5 }), objective("d8", "lesson"),
-      ], [say("The space after the last note is part of the phrase.", "Ms. Okada")]),
+      ], [say("The space after the last note is part of the phrase.", "Amy")]),
     ], 19: [
       unless("d19.lesson", [
-        say("Sing as much as you know. Leave the missing bars quiet instead of inventing them.", "Ms. Okada"),
+        say("Sing as much as you know. Leave the missing bars quiet instead of inventing them.", "Amy"),
         say("You sing the fragments. The silence between them has a place in the piece now."),
         stat({ energy: -5, mood: 5 }), objective("d19", "lesson"),
-      ], [say("The honest version is the useful one today.", "Ms. Okada")]),
+      ], [say("The honest version is the useful one today.", "Amy")]),
     ] }),
     ifDay(1, [unless(
       "d1.lesson",
       [
-        say("You sound like December. A little tired, a little bright. We'll use both.", "Ms. Okada"),
-        say("Hum the middle of your range. Not pretty. Honest.", "Ms. Okada"),
+        say("You sound like December. A little tired, a little bright. We'll use both.", "Amy"),
+        say("Hum the middle of your range. Not pretty. Honest.", "Amy"),
         say("You hum. The studio window rattles, in approval or in wind. You take the approval."),
-        say("Water after, please. The sweet stuff can wait until you've sung.", "Ms. Okada"),
+        say("Water after, please. The sweet stuff can wait until you've sung.", "Amy"),
         stat({ mood: 6 }),
         objective("d1", "lesson"),
       ],
-      [say("We already did the work today. Go be a person.", "Ms. Okada")],
+      [say("We already did the work today. Go be a person.", "Amy")],
     )]),
   ],
 
   studio_piano: [
     onDay({ 8: [
-      unless("d8.lesson", [say("Ms. Okada is still waiting for the scale.")], [
+      unless("d8.lesson", [say("Amy is still waiting for the scale.")], [
         unless("d8.piano", [
-          say("You tap the bridge's missing count on the piano lid. Ms. Okada gives you one starting note."),
+          say("You tap the bridge's missing count on the piano lid. Amy gives you one starting note."),
           choose("Try the phrase:", [
             ["Sing the held beat", [say("You leave the breath where Ren left it. The notes have room now."), stat({ mood: 6 }), objective("d8", "piano")]],
             ["Hum it first", [say("The hum finds the shape. The sung version follows without a fight."), stat({ mood: 5 }), objective("d8", "piano")]],
@@ -859,19 +859,19 @@ export const SCRIPTS: Record<string, Action[]> = {
         ], [say("The piano has given you all it can for today.")]),
       ]),
     ], 19: [
-      unless("d19.lesson", [say("Ms. Okada wants to hear the fragments first.")], [
+      unless("d19.lesson", [say("Amy wants to hear the fragments first.")], [
         unless("d19.piano", [
           say("You play the four notes and hold the rest for its full count."),
           when("clue.lastline", [say("The line you kept in the journal is ready for a quiet try.")],
             [say("The final line is still missing. You leave its space open.")]),
           choose("How do you finish this try?", [
-            ["Leave the missing bars quiet", [say("The room gives the silence its full length. Ms. Okada nods."), stat({ mood: 6 }), objective("d19", "piano")]],
+            ["Leave the missing bars quiet", [say("The room gives the silence its full length. Amy nods."), stat({ mood: 6 }), objective("d19", "piano")]],
             ["Hum only the shape", [say("You hum where the words aren't ready. The phrase stays honest."), stat({ mood: 5 }), objective("d19", "piano")]],
           ]),
         ], [say("The piano is quiet again. The unfinished bars can wait.")]),
       ]),
     ] }),
-    ifDay(1, [say("Ms. Okada's piano. The lid holds a pencil and no secrets you are meant to read yet.")]),
+    ifDay(1, [say("Amy's piano. The lid holds a pencil and no secrets you are meant to read yet.")]),
   ],
 
   studio_water: [

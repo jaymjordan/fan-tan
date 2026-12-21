@@ -1,10 +1,10 @@
 # Supporting Cast NPCs (`src/npcs/`)
 
-All 12 supporting cast characters live in `src/npcs/` and load their rigged GLB models from `public/npcs/`.
+All 13 supporting cast characters live in `src/npcs/` and load their rigged GLB models from `public/npcs/`. Amy is the voice teacher in Dragon Alley's Voice Studio.
 
 ## Architecture
 
-- `src/npcs/cast.ts` — Declarative `NPC_CAST` config: `id`, `name`, `role`, `model`, `heightM`, `hipsM`, `defaultClip`, `roleClip`, `yaw`, `anchor` (landmark name + offset + fallback), `patrolOffsets` (optional loop), `prop` / `propBone` / `propRestPos`, and `dialogue`.
+- `src/npcs/cast.ts` — Declarative `NPC_CAST` config: `id`, `name`, `role`, `model`, `heightM`, `hipsM`, `defaultClip`, `roleClip`, `yaw`, `anchor` (landmark name + offset + fallback), `patrolOffsets` (optional loop), `prop` / `propBone` / `propRestPos`, `storySpot` (optional story interaction id), and `dialogue`.
 - `src/npcs/manager.ts` — `NpcManager`:
   - Distance-based loading (loads within `65 m` of hero or camera).
   - Updates `AnimationMixer` within `40 m` and skips mixer updates beyond `40 m`.

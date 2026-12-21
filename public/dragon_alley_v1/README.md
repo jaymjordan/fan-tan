@@ -22,7 +22,7 @@ Day 8 "Scales in the alley".
 - dragon_alley_dressing: iron arches, zigzag lantern strings, red lanterns under both arches, planters, a
   maple, troughs, benches, fences, drainage grates.
 - dragon_alley_corridor_floor: wet herringbone paving and walk mesh at y = 0.03 (about 305 m2).
-- studio_okada_interior_v1.glb (lazy): Ms. Okada's studio inside 537, with an upright piano and pencil, mirror,
+- studio_okada_interior_v1.glb (lazy): Amy's studio inside 537, with an upright piano and pencil, mirror,
   music stand, water table, window seat, rug, armchair, lamps, bookshelf and fig.
 
 ## Files

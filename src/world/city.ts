@@ -263,7 +263,7 @@ export const SPOTS: Spot[] = [
   { id: "chin_starbucks", x: 31, z: 18.6, radius: 1.6, label: "Counter" },
   { id: "chin_bus", x: -29.04, z: -195.602, radius: 1.8, label: "Bus stop" },
   { id: "bus_routes", x: -26.966, z: -196.289, radius: 1.6, label: "Route board", script: "bus_routes" },
-  { id: "studio_okada", x: -72.583, z: -56.486, radius: 1.6, label: "Ms. Okada", who: "okada" },
+  { id: "studio_okada", x: -72.583, z: -56.486, radius: 1.6, label: "Amy" },
   { id: "studio_piano", x: -72.266, z: -57.906, radius: 1.5, label: "Piano" },
   { id: "studio_water", x: -71.114, z: -59.375, radius: 1.3, label: "Water" },
   { id: "studio_exit", x: -74.719, z: -59.782, radius: 0.85, label: "To the alley", step: true },

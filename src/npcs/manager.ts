@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js"
 import { NPC_CAST, resolveNpcPosition, type LandmarkLike, type NpcConfig } from "./cast"
 import { createBookProp, createCounterProp, createGuitarProp, createLeashProp } from "./props"
+import { hipsHeight, retargetClip } from "./retarget"
 
 export { retargetClip, hipsHeight } from "./retarget"
 
@@ -146,7 +147,7 @@ export class NpcManager {
     let best: NpcTalkHit | null = null
     let bestScore = Number.POSITIVE_INFINITY
     for (const entry of this.entries) {
-      if (entry.cfg.attachToBus) continue
+      if (entry.cfg.attachToBus || entry.cfg.storySpot) continue
       const dx = entry.worldPos.x - heroX
       const dz = entry.worldPos.z - heroZ
       const dist = Math.hypot(dx, dz)
@@ -205,9 +206,18 @@ export class NpcManager {
       const mixer = new THREE.AnimationMixer(model)
       const clips: Record<string, THREE.AnimationClip> = {}
       const actions: Record<string, THREE.AnimationAction> = {}
+      const armature = model.getObjectByName("Armature")
+      if (armature && typeof armature.userData?.hips_height_m !== "number") {
+        armature.userData.hips_height_m = entry.cfg.hipsM
+      }
+      const sourceHips = hipsHeight(gltf.scene, entry.cfg.hipsM)
+      const targetHips = hipsHeight(model, entry.cfg.hipsM)
       for (const clip of gltf.animations) {
-        clips[clip.name] = clip
-        actions[clip.name] = mixer.clipAction(clip)
+        // Own clips already match this rig. Retarget only if a clone lost the hips tag.
+        const bound =
+          Math.abs(sourceHips - targetHips) > 1e-4 ? retargetClip(clip, gltf.scene, model) : clip
+        clips[clip.name] = bound
+        actions[clip.name] = mixer.clipAction(bound)
       }
 
       const startClipName = actions[entry.cfg.roleClip]
