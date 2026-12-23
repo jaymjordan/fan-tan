@@ -103,6 +103,30 @@ import { mountCommsUi, type CommsUiHandle } from "./commsUi"
 
 import { loadSave, writeSave } from "./save"
 import { openCharacterCreator, type CharacterCreatorHandle } from "./characterCreator"
+import {
+  QUICK_JUMP_SPOTS,
+  canAccessDecemberStory,
+  recordPassportStamp,
+  type GameMode,
+} from "./publicMode"
+import { PublicPlayersManager } from "./publicPlayers"
+import { configuredStoryToken, isSupabaseConfigured } from "../supabase/client"
+import {
+  getCurrentAccount,
+  sendMagicLink,
+  signInAsGuest,
+  signOutAccount,
+  subscribeAccountChanges,
+  type AccountProfile,
+} from "../supabase/auth"
+import {
+  loadCloudCharacter,
+  loadCloudProgress,
+  loadLocalPublicProgress,
+  saveCloudCharacter,
+  saveCloudProgress,
+  type PublicProgress,
+} from "../supabase/storage"
 import { mount, type View, type WalkHud } from "./ui"
 
 const RADIUS = 0.32
@@ -150,7 +174,24 @@ export function boot(root: HTMLElement): void {
   let characterModelUrl = "/models/hero_animated.glb"
   let characterLoadSeq = 0
   let savedCharacter: CharacterSelection | null = loadCharacterSelection(save?.playerName || "Visitor")
-  const invitedFamilyAccess = hasInvitedFamilyAccess(location.search)
+  let gameMode: GameMode = "public"
+  let accountProfile: AccountProfile | null = null
+  let authNote: string | null = null
+  let authBusy = false
+  let passportOpen = false
+  let publicOnlineCount = 1
+  let publicProgress: PublicProgress = loadLocalPublicProgress()
+  let lastPublicProgressSaveMs = 0
+  const supabaseReady = isSupabaseConfigured()
+  const storyToken = configuredStoryToken()
+  const isStoryAllowed = () =>
+    canAccessDecemberStory({
+      search: location.search,
+      accountStoryAccess: accountProfile?.storyAccess ?? false,
+      configuredStoryToken: storyToken,
+    })
+  const hasFamilyInvite = () =>
+    hasInvitedFamilyAccess(location.search, accountProfile?.familyAccess ?? false)
   let journalTab: "quests" | "clues" | "notes" = "quests"
   let boardOpen = false
   let huntNote: string | null = null
@@ -230,6 +271,9 @@ export function boot(root: HTMLElement): void {
   const ui = mount(root, {
     begin: (name, dog) => {
       unlockAudio()
+      gameMode = "story"
+      publicPlayers.stop()
+      npcsManager.setPublicMode(false)
       save = newGame(name, dog)
       save.flags.world3d = true
       confirmReset = false
@@ -239,8 +283,73 @@ export function boot(root: HTMLElement): void {
     },
     continueGame: () => {
       unlockAudio()
+      gameMode = "story"
+      publicPlayers.stop()
+      npcsManager.setPublicMode(false)
       screen = "calendar"
       sync()
+    },
+    enterPublic: () => {
+      unlockAudio()
+      enterPublicVictoria()
+    },
+    authMagicLink: (email) => {
+      if (authBusy) return
+      authBusy = true
+      authNote = "Sending sign-in link…"
+      sync()
+      void sendMagicLink(email).then((res) => {
+        authBusy = false
+        authNote = res.message
+        sync()
+      })
+    },
+    authGuest: () => {
+      if (authBusy) return
+      authBusy = true
+      authNote = "Starting guest session…"
+      sync()
+      void signInAsGuest().then((res) => {
+        authBusy = false
+        authNote = res.message
+        if (res.profile) accountProfile = res.profile
+        if (res.ok) enterPublicVictoria()
+        else sync()
+      })
+    },
+    authSignOut: () => {
+      void signOutAccount().then(() => {
+        accountProfile = null
+        authNote = "Signed out."
+        publicPlayers.stop()
+        sync()
+      })
+    },
+    passport: (open) => {
+      if (gameMode !== "public") return
+      passportOpen = open
+      if (open) {
+        pauseOpen = false
+        coopOpen = false
+        keys.clear()
+      } else {
+        focusGame()
+      }
+      sync()
+    },
+    quickJump: (spotId) => {
+      const spot = QUICK_JUMP_SPOTS.find((s) => s.id === spotId)
+      if (!spot) return
+      passportOpen = false
+      place({ map: spot.map, x: spot.x, y: spot.z, facing: facingFromYaw(spot.yaw), yaw: spot.yaw })
+      pushToast(`Arrived at ${spot.label}`)
+      focusGame()
+      sync()
+    },
+    publicEmote: (kind) => {
+      if (gameMode !== "public") return
+      publicPlayers.sendEmote(kind)
+      pushToast(kind === "wave" ? "You wave hello" : "You cheer")
     },
     askReset: () => {
       confirmReset = true
@@ -276,6 +385,8 @@ export function boot(root: HTMLElement): void {
       boardOpen = false
       remember()
       if (save) writeSave(save)
+      publicPlayers.stop()
+      passportOpen = false
       screen = "title"
       sync()
     },
@@ -523,6 +634,13 @@ export function boot(root: HTMLElement): void {
     pushToast("Could not load minigame. Please try again.")
   }
 
+  function awardPublicStamp(stampId: string, score?: number): void {
+    if (gameMode !== "public") return
+    const result = recordPassportStamp(publicProgress, stampId, score)
+    void saveCloudProgress(accountProfile?.userId ?? null, publicProgress)
+    if (result.addedStamp) pushToast("New Victoria Passport stamp earned!")
+  }
+
   function launchBusRace(): void {
     const seq = prepMinigameLaunch()
     void import("../minigames/busRace")
@@ -532,12 +650,13 @@ export function boot(root: HTMLElement): void {
         closeMinigame = openBusRaceOverlay(
           stageEl,
           (res) => {
-            if (save) {
+            if (save && gameMode === "story") {
               save.mood = Math.min(100, save.mood + (res.won ? 8 : 4))
               if (res.won) save.money += 5
               persist()
               sync()
             }
+            awardPublicStamp("bus-race", res.timeSec)
             playChime("quest")
             pushToast(res.won ? "Beat Denise up Douglas! +$5, +Mood" : `Finished Douglas Run in ${res.timeSec.toFixed(1)}s (+Mood)`)
           },
@@ -559,11 +678,12 @@ export function boot(root: HTMLElement): void {
         closeMinigame = openPinballArcadeOverlay(
           stageEl,
           (_tableId, score) => {
-            if (save) {
+            if (save && gameMode === "story") {
               save.mood = Math.min(100, save.mood + 5)
               persist()
               sync()
             }
+            awardPublicStamp("pinball", score)
             playChime("clue")
             pushToast(`Pinball score: ${score.toLocaleString()} (+Mood)`)
           },
@@ -584,11 +704,12 @@ export function boot(root: HTMLElement): void {
         closeMinigame = openHeritageLiftOverlay(
           stageEl,
           (res) => {
-            if (save) {
+            if (save && gameMode === "story") {
               save.mood = Math.min(100, save.mood + (res.survivedAll ? 7 : 3))
               persist()
               sync()
             }
+            awardPublicStamp("heritage-lift", res.score)
             playChime(res.survivedAll ? "quest" : "clue")
             pushToast(
               res.survivedAll
@@ -614,11 +735,12 @@ export function boot(root: HTMLElement): void {
         closeMinigame = openButterStackerOverlay(
           stageEl,
           (res) => {
-            if (save) {
+            if (save && gameMode === "story") {
               save.mood = Math.min(100, save.mood + (res.pieces >= 5 ? 6 : 3))
               persist()
               sync()
             }
+            awardPublicStamp("butter-stacker", res.pieces)
             playChime(res.pieces >= 8 ? "quest" : "clue")
             pushToast(`Stacked ${res.pieces} pieces (${res.heightM.toFixed(2)} m)`)
           },
@@ -640,11 +762,12 @@ export function boot(root: HTMLElement): void {
         closeMinigame = openTriviaShowOverlay(
           stageEl,
           (res) => {
-            if (save) {
+            if (save && gameMode === "story") {
               save.mood = Math.min(100, save.mood + (res.score >= 3000 ? 8 : 4))
               persist()
               sync()
             }
+            awardPublicStamp("trivia", res.score)
             playChime(res.score >= 3000 ? "quest" : "clue")
             pushToast(`${res.title}! Score: ${res.score}`)
           },
@@ -666,11 +789,12 @@ export function boot(root: HTMLElement): void {
         closeMinigame = openSalishCrossingOverlay(
           stageEl,
           (res) => {
-            if (save) {
+            if (save && gameMode === "story") {
               save.mood = Math.min(100, save.mood + (res.anchorRating >= 4 ? 8 : 4))
               persist()
               sync()
             }
+            awardPublicStamp("ferry", res.anchorRating)
             playChime(res.anchorRating >= 4 ? "quest" : "clue")
             pushToast(`Salish Crossing complete. Anchor Rating ${res.anchorRating} of 5`)
           },
@@ -698,11 +822,12 @@ export function boot(root: HTMLElement): void {
         closeMinigame = launchFanTanMystery({
           coopSession: multiplayer.getSession(),
           onFinish: (res) => {
-            if (save) {
+            if (save && gameMode === "story") {
               save.mood = Math.min(100, save.mood + (res.playerWon ? 8 : 3))
               persist()
               sync()
             }
+            awardPublicStamp("mystery", res.streak)
             playChime(res.playerWon ? "quest" : "clue")
             pushToast(res.playerWon ? `Mystery solved! Streak: ${res.streak}` : "Caught in the alley! Try again.")
           },
@@ -845,6 +970,10 @@ export function boot(root: HTMLElement): void {
   let commsUi: CommsUiHandle | null = null
   const multiplayer = new MultiplayerManager(scene, pushToast, () => {
     if (screen === "play") sync()
+  })
+  const publicPlayers = new PublicPlayersManager(scene, pushToast, (_connected, count) => {
+    publicOnlineCount = count
+    if (gameMode === "public" && screen === "play") sync()
   })
   comms = new CommsManager({
     onStateChange: () => commsUi?.render(),
@@ -1770,7 +1899,7 @@ export function boot(root: HTMLElement): void {
     }
     characterCreator = openCharacterCreator({
       container: stageEl,
-      invitedAccess: invitedFamilyAccess,
+      invitedAccess: hasFamilyInvite(),
       initial,
       onPreview: (draft) => {
         applyCharacterAppearance(draft)
@@ -1780,14 +1909,15 @@ export function boot(root: HTMLElement): void {
       },
       onSave: (finalSelection) => {
         savedCharacter = finalSelection
-        storeCharacterSelection(finalSelection)
+        void saveCloudCharacter(accountProfile?.userId ?? null, finalSelection)
         if (save && finalSelection.name) {
           save.playerName = finalSelection.name
-          persist()
+          if (gameMode === "story") persist()
         }
         characterCreator = null
         cameraOverride = null
         applyCharacterAppearance(finalSelection)
+        publicPlayers.updateSelfCharacter(finalSelection)
         pushToast(`Character saved: ${finalSelection.name}`)
         focusGame()
         sync()
@@ -1797,8 +1927,10 @@ export function boot(root: HTMLElement): void {
         storeCharacterSelection(null)
         characterCreator = null
         cameraOverride = null
-        applyCharacterAppearance(defaultCharacterSelection(save?.playerName || "You"))
-        if (riggedHero && save) riggedHero.setOutfit?.(save.outfit)
+        const resetSel = defaultCharacterSelection(save?.playerName || "You")
+        applyCharacterAppearance(resetSel)
+        publicPlayers.updateSelfCharacter(resetSel)
+        if (riggedHero && save && gameMode === "story") riggedHero.setOutfit?.(save.outfit)
         pushToast("Restored original hero")
         focusGame()
         sync()
@@ -1820,6 +1952,58 @@ export function boot(root: HTMLElement): void {
     sync()
   }
 
+  function enterPublicVictoria(): void {
+    gameMode = "public"
+    npcsManager.setPublicMode(true)
+    const activeChar = savedCharacter ?? defaultCharacterSelection(accountProfile?.displayName || "Visitor")
+    if (!save) {
+      save = newGame(activeChar.name, "Olly")
+      save.flags.world3d = true
+      save.flags.victoriaMap = true
+    }
+    screen = "play"
+    passportOpen = false
+    pauseOpen = false
+    place({
+      map: publicProgress.lastMap || "chinatown",
+      x: publicProgress.lastX,
+      y: publicProgress.lastZ,
+      facing: facingFromYaw(publicProgress.lastYaw),
+      yaw: publicProgress.lastYaw,
+    })
+    applyCharacterAppearance(activeChar)
+    const uid = accountProfile?.userId ?? `local-${Math.random().toString(36).slice(2, 10)}`
+    publicPlayers.start(uid, publicProgress.lastMap || "chinatown", activeChar)
+    sync()
+    if (!savedCharacter) {
+      openCharacterSelector()
+    } else {
+      focusGame()
+    }
+  }
+
+  const syncAccountFromCloud = (profile: AccountProfile | null) => {
+    accountProfile = profile
+    if (profile) {
+      void loadCloudCharacter(profile.userId).then((cloudChar) => {
+        if (cloudChar) {
+          savedCharacter = cloudChar
+          if (gameMode === "public" && screen === "play") {
+            applyCharacterAppearance(cloudChar)
+            publicPlayers.updateSelfCharacter(cloudChar)
+          }
+        }
+      })
+      void loadCloudProgress(profile.userId).then((cloudProg) => {
+        publicProgress = cloudProg
+        if (gameMode === "public" && screen === "play") sync()
+      })
+    }
+    sync()
+  }
+  void getCurrentAccount().then(syncAccountFromCloud)
+  subscribeAccountChanges(syncAccountFromCloud)
+
   void loadHeroModel(savedCharacter ? resolveCharacterModelUrl(savedCharacter) : "/models/hero_animated.glb").then((loaded) => {
     if (!loaded) return
     for (const child of hero.group.children) child.visible = false
@@ -1829,6 +2013,7 @@ export function boot(root: HTMLElement): void {
     if (savedCharacter) riggedHero.applyCharacter?.(savedCharacter)
     else if (save) riggedHero.setOutfit?.(save.outfit)
     multiplayer.setHeroTemplate(loaded.model, loaded.animations)
+    publicPlayers.setHeroTemplate(loaded.model, loaded.animations)
   })
   void loadDogModel().then((loaded) => {
     if (!loaded) return
@@ -3668,7 +3853,21 @@ export function boot(root: HTMLElement): void {
   function view(): View {
     const now = new Date()
     const year = adventYear(now)
-    if (!save || screen === "title") return { screen: "title", hasSave: !!save, muted, confirmReset }
+    if (!save || screen === "title") {
+      return {
+        screen: "title",
+        hasSave: !!save,
+        muted,
+        confirmReset,
+        storyAllowed: isStoryAllowed(),
+        supabaseReady,
+        accountEmail: accountProfile?.email ?? null,
+        accountGuest: Boolean(accountProfile?.isAnonymous),
+        familyAccess: hasFamilyInvite(),
+        authNote,
+        authBusy,
+      }
+    }
     if (screen === "calendar") {
       const active = save.activeDay
       const continueLabel =
@@ -3776,6 +3975,11 @@ export function boot(root: HTMLElement): void {
       coopCode: multiplayer.getSession()?.code ?? null,
       coopCount: multiplayer.getPlayerCount(),
       coopPeers: multiplayer.getPeerNames(),
+      mode: gameMode,
+      publicOnlineCount,
+      passportOpen,
+      passportStamps: publicProgress.stamps,
+      passportBestScores: publicProgress.bestScores,
     }
   }
 
@@ -3922,7 +4126,7 @@ export function boot(root: HTMLElement): void {
     const dt = Math.min(0.05, frameSeconds)
     last = now
     if (screen === "play" && save) {
-      const locked = bubble !== null || journalOpen || boardOpen || pauseOpen || characterCreator !== null
+      const locked = bubble !== null || journalOpen || boardOpen || pauseOpen || passportOpen || characterCreator !== null
       if (adaptivePixels.observe(frameSeconds, !locked && !document.hidden, quality)) layout()
       let fwd = 0
       let strafe = 0
@@ -4156,6 +4360,35 @@ export function boot(root: HTMLElement): void {
         },
         watchingRain,
       )
+      if (gameMode === "public") {
+        const activeSel = savedCharacter ?? defaultCharacterSelection(accountProfile?.displayName || "Visitor")
+        publicPlayers.switchMap(mpMap, activeSel)
+        publicPlayers.update(
+          dt,
+          now,
+          {
+            x: px,
+            y: py,
+            z: pz,
+            yaw,
+            vx: walkX,
+            vz: walkZ,
+            speed: dt > 0 ? moved / dt : 0,
+            atSeat: !!seatedAt || !!ridingBus || !!pluginSeated,
+            map: mpMap,
+          },
+          watchingRain,
+        )
+        if (now - lastPublicProgressSaveMs >= 10000) {
+          lastPublicProgressSaveMs = now
+          publicProgress.lastMap = mpMap
+          publicProgress.lastX = Math.round(px * 100) / 100
+          publicProgress.lastY = Math.round(py * 100) / 100
+          publicProgress.lastZ = Math.round(pz * 100) / 100
+          publicProgress.lastYaw = Math.round(yaw * 100) / 100
+          void saveCloudProgress(accountProfile?.userId ?? null, publicProgress)
+        }
+      }
       comms?.updateProximity({ x: px, y: py, z: pz }, multiplayer.getPeerPositions())
       commsUi?.setVisible(!worldPausedForMinigame && !watchingRain && !bubble && screen === "play")
       const inFoodCourt = isInsideFoodCourt(px, pz)
@@ -4585,6 +4818,10 @@ export function boot(root: HTMLElement): void {
     } else if (control === "escape") {
       if (characterCreator) {
         closeCharacterSelector(savedCharacter ?? undefined)
+      } else if (passportOpen) {
+        passportOpen = false
+        sync()
+        focusGame()
       } else if (boardOpen) {
         boardOpen = false
         parentAuthed = false

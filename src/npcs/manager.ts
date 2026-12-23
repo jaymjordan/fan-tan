@@ -67,6 +67,7 @@ export class NpcManager {
   private lastHeroZ = 0
   private lastCamX = 0
   private lastCamZ = 0
+  private publicMode = false
 
   constructor(scene: THREE.Scene, cast: NpcConfig[] = NPC_CAST) {
     this.scene = scene
@@ -129,6 +130,11 @@ export class NpcManager {
     }
   }
 
+  /** In Public Victoria mode, ambient NPCs stay visible while December story quest triggers stay hidden. */
+  setPublicMode(enabled: boolean): void {
+    this.publicMode = enabled
+  }
+
   /** Shows or hides story GLBs from day, flags, home, and the active interior room. */
   syncStoryPresence(
     day: number,
@@ -136,7 +142,13 @@ export class NpcManager {
     opts: StoryNpcPresence = {},
   ): void {
     for (const entry of this.entries) {
-      if (!npcStorySpotIds(entry.cfg).length) {
+      if (this.publicMode) {
+        if (entry.cfg.interiorRoom && entry.cfg.interiorRoom !== "bus") {
+          entry.wantedVisible = opts.activeRoom === entry.cfg.interiorRoom
+        } else {
+          entry.wantedVisible = !opts.inHome
+        }
+      } else if (!npcStorySpotIds(entry.cfg).length) {
         entry.wantedVisible = true
       } else {
         entry.wantedVisible = storyNpcVisible(entry.cfg, day, flags, opts)
@@ -193,7 +205,8 @@ export class NpcManager {
     let best: NpcTalkHit | null = null
     let bestScore = Number.POSITIVE_INFINITY
     for (const entry of this.entries) {
-      if (entry.cfg.attachToBus || npcStorySpotIds(entry.cfg).length) continue
+      if (entry.cfg.attachToBus) continue
+      if (!this.publicMode && npcStorySpotIds(entry.cfg).length) continue
       if (!entry.wantedVisible) continue
       const dx = entry.worldPos.x - heroX
       const dz = entry.worldPos.z - heroZ

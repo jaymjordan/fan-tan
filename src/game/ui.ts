@@ -2,6 +2,7 @@ import type { HuntStop, HuntVisit } from "./hunt"
 import { partyProgress, type PartyState } from "./party"
 import type { ControlFeel } from "./controls"
 import { BIRTHDAY_CHOICES, type BirthdayChoice } from "./birthday"
+import { PASSPORT_STAMPS, QUICK_JUMP_SPOTS, type GameMode } from "./publicMode"
 
 export type DoorView = {
   day: number
@@ -30,7 +31,19 @@ export type DialogueView = {
 export type WalkHud = { place: string; when: string; prompt: string | null }
 
 export type View =
-  | { screen: "title"; hasSave: boolean; muted: boolean; confirmReset: boolean }
+  | {
+      screen: "title"
+      hasSave: boolean
+      muted: boolean
+      confirmReset: boolean
+      storyAllowed: boolean
+      supabaseReady: boolean
+      accountEmail: string | null
+      accountGuest: boolean
+      familyAccess: boolean
+      authNote: string | null
+      authBusy: boolean
+    }
   | {
       screen: "calendar"
       name: string
@@ -94,11 +107,23 @@ export type View =
       coopCode: string | null
       coopCount: number
       coopPeers: string[]
+      mode: GameMode
+      publicOnlineCount: number
+      passportOpen: boolean
+      passportStamps: string[]
+      passportBestScores: Record<string, number>
     }
 
 export type Hooks = {
   begin: (name: string, dog: string) => void
   continueGame: () => void
+  enterPublic: () => void
+  authMagicLink: (email: string) => void
+  authGuest: () => void
+  authSignOut: () => void
+  passport: (open: boolean) => void
+  quickJump: (spotId: string) => void
+  publicEmote: (kind: "wave" | "cheer") => void
   askReset: () => void
   cancelReset: () => void
   openDay: (day: number) => void
@@ -144,6 +169,9 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
           <div class="hud-actions">
             <button type="button" data-act="days">Days</button>
             <button type="button" data-act="journal">Journal</button>
+            <button type="button" data-act="passport" hidden>Passport</button>
+            <button type="button" data-act="public-wave" hidden>Wave</button>
+            <span class="online-pill" data-online-pill hidden>1 in Victoria</span>
             <button type="button" data-act="quality" data-debug-only="1">Gfx</button>
             <button type="button" data-act="fur" data-debug-only="1" aria-label="Toggle dog fur">Fur</button>
             <button type="button" data-act="rain" data-debug-only="1" aria-label="Toggle rain">Dry</button>
@@ -194,6 +222,18 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
           <div class="pause-card">
             <h2>Co-op Victoria (up to 10)</h2>
             <div class="coop-body"></div>
+          </div>
+        </div>
+        <div class="pause-menu passport-menu" hidden>
+          <div class="pause-card passport-card">
+            <div class="passport-head">
+              <div>
+                <p class="eyebrow">Public Victoria</p>
+                <h2>Victoria Passport</h2>
+              </div>
+              <button type="button" class="mini" data-act="close-passport">Close</button>
+            </div>
+            <div class="passport-body"></div>
           </div>
         </div>
         <div class="fade"></div>
@@ -258,6 +298,18 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     const action = target.closest<HTMLElement>("[data-act]")?.dataset.act
     if (action === "begin") hooks.begin(q<HTMLInputElement>("#name").value, q<HTMLInputElement>("#dog").value)
     if (action === "continue") hooks.continueGame()
+    if (action === "enter-public") hooks.enterPublic()
+    if (action === "auth-magic") hooks.authMagicLink(q<HTMLInputElement>("#auth-email")?.value ?? "")
+    if (action === "auth-guest") hooks.authGuest()
+    if (action === "auth-signout") hooks.authSignOut()
+    if (action === "passport") hooks.passport(true)
+    if (action === "close-passport") hooks.passport(false)
+    if (action === "public-wave") hooks.publicEmote("wave")
+    const jumpId = target.closest<HTMLElement>("[data-jump]")?.dataset.jump
+    if (jumpId) {
+      hooks.quickJump(jumpId)
+      return
+    }
     if (action === "reset") hooks.askReset()
     if (action === "cancel-reset") hooks.cancelReset()
     if (action === "mute") hooks.mute()
@@ -374,7 +426,56 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
   }
 
   function syncTitle(view: Extract<View, { screen: "title" }>): void {
-    const fields = !view.hasSave || view.confirmReset
+    const fields = view.storyAllowed && (!view.hasSave || view.confirmReset)
+    const signedIn = Boolean(view.accountEmail || view.accountGuest)
+    const authBlock = view.supabaseReady
+      ? signedIn
+        ? `<div class="public-box">
+             <p class="eyebrow">Public Victoria</p>
+             <p class="public-status">Signed in as <strong>${escapeHtml(view.accountEmail ?? "Victoria Guest")}</strong>${view.familyAccess ? ' <span class="chip-invite">Invited Cast</span>' : ""}</p>
+             <div class="row">
+               <button class="btn" data-act="enter-public" type="button">Enter Victoria</button>
+               <button class="btn ghost" data-act="auth-signout" type="button">Sign out</button>
+             </div>
+           </div>`
+        : `<div class="public-box">
+             <p class="eyebrow">Public Victoria</p>
+             <p class="fine" style="margin-top:0">Walk Victoria, play the harbour ferry and street minigames, and see other players around town.</p>
+             <label>Sign in with email (saves your character and unlocks invited cast)
+               <input id="auth-email" type="email" autocomplete="email" placeholder="you@example.com">
+             </label>
+             <div class="row">
+               <button class="btn" data-act="auth-magic" type="button" ${view.authBusy ? "disabled" : ""}>Send sign-in link</button>
+               <button class="btn ghost" data-act="auth-guest" type="button" ${view.authBusy ? "disabled" : ""}>Play as guest</button>
+             </div>
+             ${view.authNote ? `<p class="fine">${escapeHtml(view.authNote)}</p>` : ""}
+           </div>`
+      : `<div class="public-box">
+           <p class="eyebrow">Public Victoria</p>
+           <p class="fine" style="margin-top:0">Walk Victoria, play all seven minigames, and choose your character.</p>
+           <div class="row">
+             <button class="btn" data-act="enter-public" type="button">Enter Victoria</button>
+           </div>
+         </div>`
+
+    const storyBlock = view.storyAllowed
+      ? `<div class="story-box">
+           <p class="eyebrow">Private · December Story</p>
+           ${
+             fields
+               ? `<label>What should we call you? <input id="name" maxlength="18" autocomplete="off" placeholder="You"></label>
+                  <label>And the dog? <input id="dog" maxlength="18" autocomplete="off" value="Olly"></label>`
+               : ""
+           }
+           <div class="row">
+             ${view.hasSave && !view.confirmReset ? `<button class="btn" data-act="continue" type="button">Continue December</button><button class="btn ghost" data-act="reset" type="button">Start over</button>` : ""}
+             ${fields ? `<button class="btn" data-act="begin" type="button">${view.confirmReset ? "Erase and begin" : "Start December"}</button>` : ""}
+             ${view.confirmReset ? `<button class="btn ghost" data-act="cancel-reset" type="button">Keep my save</button>` : ""}
+           </div>
+           ${view.confirmReset ? `<p class="fine">This clears the calendar, the journal, and the posters on the wall.</p>` : `<p class="fine">Twenty-four doors. One opens each December day. Catch up whenever you like.</p>`}
+         </div>`
+      : ""
+
     title.innerHTML = `
       <div class="sky">
         <div class="lanterns"><i class="lantern"></i><i class="lantern"></i><i class="lantern"></i></div>
@@ -383,19 +484,9 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
         <div class="card">
           <p class="eyebrow">Victoria · Chinatown</p>
           <h1>Lantern Days</h1>
-          <p class="tag">A quiet December evening in Victoria — a bus ride up Douglas, warm food-court windows, and the rain.</p>
-          ${
-            fields
-              ? `<label>What should we call you? <input id="name" maxlength="18" autocomplete="off" placeholder="You"></label>
-                 <label>And the dog? <input id="dog" maxlength="18" autocomplete="off" value="Olly"></label>`
-              : ""
-          }
-          <div class="row">
-            ${view.hasSave && !view.confirmReset ? `<button class="btn" data-act="continue" type="button">Continue</button><button class="btn ghost" data-act="reset" type="button">Start over</button>` : ""}
-            ${fields ? `<button class="btn" data-act="begin" type="button">${view.confirmReset ? "Erase and begin" : "Start"}</button>` : ""}
-            ${view.confirmReset ? `<button class="btn ghost" data-act="cancel-reset" type="button">Keep my save</button>` : ""}
-          </div>
-          ${view.confirmReset ? `<p class="fine">This clears the calendar, the journal, and the posters on the wall.</p>` : `<p class="fine">Twenty-four doors. One opens each December day. Catch up whenever you like.</p>`}
+          <p class="tag">A quiet December evening in Victoria: a bus ride up Douglas, warm food-court windows, and the rain.</p>
+          ${authBlock}
+          ${storyBlock}
           <button class="icon-btn" data-act="mute" type="button">${view.muted ? "Sound is off" : "Sound is on"}</button>
         </div>
       </div>`
@@ -510,7 +601,19 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
   }
 
   function syncPlay(view: Extract<View, { screen: "play" }>): void {
+    const isPublic = view.mode === "public"
     walk({ place: view.place, when: view.debug ? `${view.when} · ${view.debug}` : view.when, prompt: view.prompt })
+    q<HTMLElement>(".meters").hidden = isPublic
+    q<HTMLElement>(".lead").hidden = isPublic
+    q<HTMLButtonElement>('[data-act="days"]').hidden = isPublic
+    q<HTMLButtonElement>('[data-act="journal"]').hidden = isPublic
+    q<HTMLButtonElement>('[data-act="passport"]').hidden = !isPublic
+    q<HTMLButtonElement>('[data-act="public-wave"]').hidden = !isPublic
+    const onlinePill = q<HTMLElement>("[data-online-pill]")
+    onlinePill.hidden = !isPublic
+    if (isPublic) {
+      onlinePill.textContent = `${view.publicOnlineCount} in Victoria`
+    }
     q<HTMLElement>("[data-meter=energy]").style.width = `${view.energy}%`
     q<HTMLElement>("[data-meter=mood]").style.width = `${view.mood}%`
     q<HTMLElement>("[data-money]").textContent = `${formatCash(view.money)} `
@@ -571,7 +674,30 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
       }
       q<HTMLElement>(".journal .body").innerHTML = journalHtml(view)
     }
+    const passportEl = q<HTMLElement>(".passport-menu")
+    passportEl.hidden = !view.passportOpen
+    if (view.passportOpen) {
+      const stampCount = view.passportStamps.length
+      q<HTMLElement>(".passport-body").innerHTML = `
+        <p class="fine" style="margin-top:0">Stamps collected: <strong>${stampCount}/${PASSPORT_STAMPS.length}</strong></p>
+        <div class="passport-grid">
+          ${PASSPORT_STAMPS.map((s) => {
+            const done = view.passportStamps.includes(s.id)
+            const best = view.passportBestScores[s.id]
+            return `<div class="passport-stamp${done ? " done" : ""}">
+              <strong>${escapeHtml(s.title)}</strong>
+              <small>${escapeHtml(s.place)}</small>
+              <span>${done ? (best !== undefined && s.scoreLabel ? `${escapeHtml(s.scoreLabel)}: ${best}` : "Stamped") : "Not stamped yet"}</span>
+            </div>`
+          }).join("")}
+        </div>
+        <h3 class="passport-sub">Quick jump around Victoria</h3>
+        <div class="row" style="margin-top:8px">
+          ${QUICK_JUMP_SPOTS.map((spot) => `<button type="button" class="mini" data-jump="${spot.id}">${escapeHtml(spot.label)}</button>`).join("")}
+        </div>`
+    }
     const tracker = q<HTMLElement>(".tracker")
+    tracker.hidden = isPublic
     const main = view.quests.find((quest) => quest.kind === "main" && !quest.done) ?? view.quests.find((quest) => quest.kind === "mystery")
     tracker.innerHTML = main
       ? `<p class="kind">${main.kind === "mystery" ? "Mystery" : "Quest"}</p><h2>${escapeHtml(main.name)}</h2><ul>${main.objectives.map((item) => `<li class="${item.done ? "done" : ""}">${escapeHtml(item.text)}</li>`).join("")}</ul><p class="keys">Arrows move · Space looks · J journal</p>`
