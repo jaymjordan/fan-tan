@@ -138,6 +138,9 @@ Hidden test switches (not shown in the game):
 | `?unlock=all` | Open all 24 doors and the Victoria Hunt for testing. |
 | `?reveal=1` | Show the December 24 gift line on the calendar, for you, not for her. |
 | `?debug=1` | Show the map coordinates. |
+| `?minigame=ferry` | Open MV Salish Crossing on this screen. |
+| `?minigame=ferry&mode=solo` | Start Solo Practice with simulated crewmates. |
+| `?minigame=ferry&room=EVND` | Join a ferry room from a phone or QR scan. |
 
 `?day=` replaces the real date. It does not stack on top of it.
 
