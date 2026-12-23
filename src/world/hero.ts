@@ -879,6 +879,14 @@ export function createDog(): Dog {
 export function createNpc(id: string): THREE.Group {
   const palettes: Record<string, { coat: string; pants: string; hair: string; skin: string; accent: string }> = {
     alvarez: { coat: "#2c4c64", pants: "#242c38", hair: "#2b2421", skin: "#e5ba9e", accent: "#c79a48" },
+    okada: { coat: "#5a3d4e", pants: "#24262e", hair: "#4a4850", skin: "#e8c2aa", accent: "#d4a65a" },
+    jules: { coat: "#3b5a4d", pants: "#28303c", hair: "#3d271c", skin: "#e6b89c", accent: "#e09f5a" },
+    ren: { coat: "#3e4656", pants: "#20242c", hair: "#1a1b20", skin: "#ecc3aa", accent: "#c86d51" },
+    sam: { coat: "#70493a", pants: "#2b2c32", hair: "#2e221b", skin: "#d9a788", accent: "#7da292" },
+    rowan: { coat: "#2c5364", pants: "#232a32", hair: "#261d18", skin: "#c99272", accent: "#d9b46c" },
+    pell: { coat: "#433852", pants: "#23222b", hair: "#6b3e26", skin: "#f0c8b4", accent: "#d8a878" },
+    clerk: { coat: "#36506b", pants: "#252932", hair: "#1e1d22", skin: "#eec5ae", accent: "#c95b48" },
+    driver: { coat: "#233b54", pants: "#1d222b", hair: "#2a2320", skin: "#e5ba9e", accent: "#e0b44c" },
     mei: { coat: "#8e3430", pants: "#292c34", hair: "#1a191c", skin: "#f0cbb6", accent: "#d4ab54" },
     chen: { coat: "#2d5a47", pants: "#383430", hair: "#5a5c62", skin: "#ecc3aa", accent: "#a8523d" },
     teo: { coat: "#685440", pants: "#263344", hair: "#221d1a", skin: "#d8a888", accent: "#e8d6b8" },
@@ -898,57 +906,85 @@ export function createNpc(id: string): THREE.Group {
 
   const torsoGeo = lathe(
     [
-      [0.001, -0.26],
-      [0.155, -0.23],
-      [0.145, -0.05],
-      [0.16, 0.14],
-      [0.088, 0.26],
-      [0.001, 0.27],
+      [0.001, -0.3],
+      [0.16, -0.25],
+      [0.15, -0.05],
+      [0.168, 0.14],
+      [0.095, 0.27],
+      [0.001, 0.28],
     ],
     20,
   )
   torsoGeo.scale(1.12, 1, 0.78)
   const torso = new THREE.Mesh(torsoGeo, coat)
   torso.position.y = 0.98
-  torso.castShadow = true
 
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 8, 18), accent)
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.145, 0.16, 14), pants)
+  pelvis.scale.set(1.06, 1, 0.78)
+  pelvis.position.y = 0.69
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.06, 0.14, 12), skin)
+  neck.position.y = 1.29
+
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.03, 8, 18), accent)
   scarf.rotation.x = Math.PI / 2 - 0.12
   scarf.position.set(0, 1.24, 0.01)
 
   const head = makeSculptedHead(skin, "#3a2e26", "#c6766c", look.hair)
-  head.position.y = 1.46
+  head.position.y = 1.44
 
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.144, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hair)
-  hairCap.position.set(0, 1.49, -0.01)
+  hairCap.position.set(0, 1.47, -0.01)
 
-  const armL = makeLimb(0.05, 0.042, 0.035, 0.44, coat)
-  armL.position.set(-0.21, 0.96, 0)
-  const armR = makeLimb(0.05, 0.042, 0.035, 0.44, coat)
-  armR.position.set(0.21, 0.96, 0)
+  const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), coat)
+  shoulderL.position.set(-0.175, 1.15, 0)
+  const shoulderR = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), coat)
+  shoulderR.position.set(0.175, 1.15, 0)
 
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), skin)
-  handL.position.set(-0.21, 0.71, 0)
-  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), skin)
-  handR.position.set(0.21, 0.71, 0)
+  const armL = makeLimb(0.052, 0.044, 0.036, 0.46, coat)
+  armL.position.set(-0.195, 0.94, 0)
+  const armR = makeLimb(0.052, 0.044, 0.036, 0.46, coat)
+  armR.position.set(0.195, 0.94, 0)
 
-  const legL = makeLimb(0.072, 0.056, 0.045, 0.62, pants)
-  legL.position.set(-0.09, 0.36, 0)
-  const legR = makeLimb(0.072, 0.056, 0.045, 0.62, pants)
-  legR.position.set(0.09, 0.36, 0)
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), skin)
+  handL.position.set(-0.195, 0.69, 0)
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), skin)
+  handR.position.set(0.195, 0.69, 0)
 
-  const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.18), shoeMat)
-  shoeL.position.set(-0.09, 0.03, 0.03)
-  const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.18), shoeMat)
-  shoeR.position.set(0.09, 0.03, 0.03)
+  const legL = makeLimb(0.075, 0.058, 0.046, 0.64, pants)
+  legL.position.set(-0.088, 0.36, 0)
+  const legR = makeLimb(0.075, 0.058, 0.046, 0.64, pants)
+  legR.position.set(0.088, 0.36, 0)
 
-  group.add(torso, scarf, head, hairCap, armL, armR, handL, handR, legL, legR, shoeL, shoeR)
+  const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.065, 0.19), shoeMat)
+  shoeL.position.set(-0.088, 0.032, 0.03)
+  const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.065, 0.19), shoeMat)
+  shoeR.position.set(0.088, 0.032, 0.03)
 
-  if (id === "mei") {
+  group.add(
+    torso,
+    pelvis,
+    neck,
+    scarf,
+    head,
+    hairCap,
+    shoulderL,
+    shoulderR,
+    armL,
+    armR,
+    handL,
+    handR,
+    legL,
+    legR,
+    shoeL,
+    shoeR,
+  )
+
+  if (id === "mei" || id === "okada" || id === "pell") {
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.064, 10, 8), hair)
-    bun.position.set(0, 1.56, -0.12)
+    bun.position.set(0, 1.54, -0.12)
     group.add(bun)
-  } else if (id === "chen") {
+  } else if (id === "chen" || id === "clerk") {
     const apron = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.46, 0.04), accent)
     apron.position.set(0, 0.86, 0.13)
     group.add(apron)
@@ -958,9 +994,16 @@ export function createNpc(id: string): THREE.Group {
     group.add(satchel)
   } else {
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 0.025, 16), accent)
-    brim.position.set(0, 1.59, 0)
+    brim.position.set(0, 1.57, 0)
     group.add(brim)
   }
+
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.castShadow = true
+      obj.receiveShadow = true
+    }
+  })
   return group
 }
 
