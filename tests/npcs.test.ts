@@ -16,10 +16,10 @@ function modelPath(file: string): string {
 }
 
 describe("supporting cast NPCs", () => {
-  it("defines all 21 unique NPCs with clips and 2-4 dialogue lines", () => {
-    expect(NPC_CAST).toHaveLength(21)
+  it("defines all 23 unique NPCs with clips and 2-4 dialogue lines", () => {
+    expect(NPC_CAST).toHaveLength(23)
     const ids = new Set(NPC_CAST.map((n) => n.id))
-    expect(ids.size).toBe(21)
+    expect(ids.size).toBe(23)
     for (const npc of NPC_CAST) {
       expect(npc.model).toMatch(/^\/npcs\/[a-z_]+\.glb$/)
       expect(npc.roleClip.length).toBeGreaterThan(0)
@@ -125,6 +125,49 @@ describe("story NPC GLB wiring", () => {
     expect(storyNpcVisible(ren, 3, {}, { activeRoom: "claremont" })).toBe(false)
     expect(NPC_CAST.filter((n) => n.id === "ren")).toHaveLength(1)
     expect(NPC_CAST.filter((n) => n.id === "sam")).toHaveLength(1)
+  })
+
+  it("places Delilah in the home living room and Jay on Fisgard without story spots", () => {
+    const delilah = NPC_CAST.find((n) => n.id === "delilah")!
+    const jay = NPC_CAST.find((n) => n.id === "jay")!
+    expect(delilah.name).toBe("Delilah")
+    expect(delilah.role).toBe("Hero's mother")
+    expect(delilah.model).toBe("/npcs/delilah.glb")
+    expect(delilah.defaultClip).toBe("idle")
+    expect(delilah.roleClip).toBe("wave")
+    expect(delilah.heightM).toBeCloseTo(1.66, 2)
+    expect(delilah.hipsM).toBeCloseTo(0.8594, 4)
+    expect(delilah.interiorRoom).toBe("home")
+    expect(npcStorySpotIds(delilah)).toEqual([])
+    expect(resolveNpcPosition(delilah, null)).toEqual([-25.25, 0, -171.55])
+    expect(fs.existsSync(modelPath("delilah.glb"))).toBe(true)
+    expect(fs.statSync(modelPath("delilah.glb")).size).toBeGreaterThan(1_000_000)
+
+    expect(jay.name).toBe("Jay")
+    expect(jay.role).toBe("")
+    expect(jay.model).toBe("/npcs/jay.glb")
+    expect(jay.defaultClip).toBe("idle")
+    expect(jay.roleClip).toBe("wave")
+    expect(jay.heightM).toBeCloseTo(1.78, 2)
+    expect(jay.hipsM).toBeCloseTo(0.9215, 4)
+    expect(jay.interiorRoom).toBeUndefined()
+    expect(jay.storySpot).toBeUndefined()
+    expect(npcStorySpotIds(jay)).toEqual([])
+    expect(resolveNpcPosition(jay, null)).toEqual([30.8, 0, -10.2])
+    expect(fs.existsSync(modelPath("jay.glb"))).toBe(true)
+    expect(fs.statSync(modelPath("jay.glb")).size).toBeGreaterThan(1_000_000)
+  })
+
+  it("shows Delilah only inside the home and hides outdoor NPCs while the home interior is active", () => {
+    const delilah = NPC_CAST.find((n) => n.id === "delilah")!
+    const jay = NPC_CAST.find((n) => n.id === "jay")!
+    const june = NPC_CAST.find((n) => n.id === "june_lau")!
+    expect(storyNpcVisible(delilah, 1, {}, { inHome: false })).toBe(false)
+    expect(storyNpcVisible(delilah, 1, {}, { inHome: true })).toBe(true)
+    expect(storyNpcVisible(jay, 1, {}, { inHome: false })).toBe(true)
+    expect(storyNpcVisible(jay, 1, {}, { inHome: true })).toBe(false)
+    expect(storyNpcVisible(june, 1, {}, { inHome: true })).toBe(false)
+    expect(storyNpcVisible(june, 1, {}, { inHome: false })).toBe(true)
   })
 
   it("leaves zero SPOTS on procedural createNpc mannequins", () => {

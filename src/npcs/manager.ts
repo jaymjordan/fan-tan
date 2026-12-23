@@ -136,11 +136,7 @@ export class NpcManager {
     opts: StoryNpcPresence = {},
   ): void {
     for (const entry of this.entries) {
-      if (!npcStorySpotIds(entry.cfg).length) {
-        entry.wantedVisible = true
-      } else {
-        entry.wantedVisible = storyNpcVisible(entry.cfg, day, flags, opts)
-      }
+      entry.wantedVisible = storyNpcVisible(entry.cfg, day, flags, opts)
       if (entry.root) entry.root.visible = entry.wantedVisible
     }
   }

@@ -1,6 +1,6 @@
 # Supporting Cast NPCs (`src/npcs/`)
 
-All 21 rigged characters live in `src/npcs/` and load their GLB models from `public/npcs/`. Amy is the voice teacher in Dragon Alley's Voice Studio. Story NPCs (Jules, Mr. Alvarez, Ren, Sam, Rowan, Ms. Pell, the Store St. Thrift clerk, and Denise Okada in the story bus) use the same loader, with Look still going through their `SPOTS`.
+All 23 rigged characters live in `src/npcs/` and load their GLB models from `public/npcs/`. Amy is the voice teacher in Dragon Alley's Voice Studio. Story NPCs (Jules, Mr. Alvarez, Ren, Sam, Rowan, Ms. Pell, the Store St. Thrift clerk, and Denise Okada in the story bus) use the same loader, with Look still going through their `SPOTS`. Delilah stands in the 101-555 Chatham living room and is drawn only while the home interior is active. Jay stands on the Fisgard sidewalk near the opening spawn and has no story role.
 
 ## Architecture
 
@@ -12,7 +12,7 @@ All 21 rigged characters live in `src/npcs/` and load their GLB models from `pub
   - Uses `SkeletonUtils.clone()`, starts loops at random phase offsets, and crossfades clips without calling `stop()`.
   - Turns `mixamorigHead` toward the hero within `5.5 m`.
   - Runs patrol loops for walking NPCs (`jamal_wright`, `owen_blake`).
-  - Shows or hides story GLBs from day, flags, home, and the active interior room.
+  - Shows or hides story GLBs from day, flags, home, and the active interior room. Home-interior characters such as Delilah appear only while the player is inside 101-555 Chatham.
   - Exposes `nearestTalkable(...)` and `nextDialogue(...)` for the HUD prompt and dialogue box.
 - `src/npcs/props.ts`: Placeholder 3D props (acoustic guitars, open book, dog leash, and `0.95 m` counters).
 - `src/npcs/retarget.ts`: `retargetClip(clip, sourceRoot, targetRoot)` for sharing Mixamo clips across characters with different hip heights.

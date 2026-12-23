@@ -1,6 +1,6 @@
 # Rigged NPCs: loading note for the coding agent
 
-There are 20 rigged GLBs on the hero's skeleton: 65 Mixamo bones with the same names and order as `hero_animated.glb`. Each file has one SkinnedMesh named after the character (about 30,000 triangles), and the root node is `Armature`. The story bus driver reuses `denise_okada.glb`.
+There are 22 rigged GLBs on the hero's skeleton: 65 Mixamo bones with the same names and order as `hero_animated.glb`. Each file has one SkinnedMesh named after the character (about 30,000 triangles), and the root node is `Armature`. The story bus driver reuses `denise_okada.glb`.
 
 | NPC | File | Size | Height | Hips | Clips |
 |---|---|---|---|---|---|
@@ -24,13 +24,15 @@ There are 20 rigged GLBs on the hero's skeleton: 65 Mixamo bones with the same n
 | Sofia Reyes, classmate | `sofia_reyes.glb` | 9.8 MB | 1.63 m | 0.844 m | `idle`, `walk`, `wave` 2 s |
 | Jamal Wright, dog walker | `jamal_wright.glb` | 8.4 MB | 1.88 m | 0.973 m | `idle`, `walk`, `idle_leash` 3 s |
 | Keira Joseph, ferry skipper | `keira_joseph.glb` | 8.6 MB | 1.70 m | 0.880 m | `idle`, `walk`, `wave` 2 s |
+| Delilah, hero's mother | `delilah.glb` | 4.4 MB | 1.66 m | 0.859 m | `idle` 2 s, `walk` 1.03 s, `wave` 2 s |
+| Jay | `jay.glb` | 5.6 MB | 1.78 m | 0.922 m | `idle` 2 s, `walk` 1.03 s, `wave` 2 s |
 
 `idle` is 2 s and `walk` is 1.03 s on every NPC. Every clip loops: it starts at t = 0 and ends on its first pose.
 
 ## Facts (verified with three.js GLTFLoader in Node; see `verify_all.txt`)
 - Units are metres, feet at y = 0, faces +Z. Same conventions as the hero.
 - At most 4 weights per vertex, all summing to 1.
-- Material: `MeshStandardMaterial` with embedded 2048 `map` (sRGB), `normalMap`, and metal/roughness (G = roughness, B = metal). `flipY` is already false.
+- Material: `MeshStandardMaterial` with embedded `map` (sRGB), `normalMap`, and metal/roughness (G = roughness, B = metal). `flipY` is already false. Delilah and Jay ship with 1024 maps.
 - Bone names: three.js strips the colon, so `mixamorig:Hips` becomes `mixamorigHips`.
 - The `Armature` node carries `userData.hips_height_m` (this NPC's hip height) and `userData.hero_hips_height_m` (0.828). The hero file has no tag, so use 0.828 for her.
 
