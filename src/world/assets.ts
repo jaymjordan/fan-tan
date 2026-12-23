@@ -27,7 +27,7 @@ import {
 } from "./interiorRooms"
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
-import { downscaleTexture, loadGameGltf, worldTextureCap } from "./memory"
+import { downscaleTexture, loadGameGltf, releaseTexture, worldTextureCap } from "./memory"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
 import { cullThriftShopBuilding, loadThriftShop, THRIFT_DETAIL_EXCLUDES } from "./thriftShop"
 import type { Scenery } from "./scenery"
@@ -933,6 +933,9 @@ export function loadWorldAssets(opts: {
       const cappedDiff = cap ? downscaleTexture(diff, cap) : diff
       const cappedNor = cap ? downscaleTexture(nor, cap) : nor
       const cappedRough = cap ? downscaleTexture(rough, cap) : rough
+      if (cappedDiff !== diff) releaseTexture(diff)
+      if (cappedNor !== nor) releaseTexture(nor)
+      if (cappedRough !== rough) releaseTexture(rough)
       return {
         diff: configureRepeat(cappedDiff, true),
         nor: configureRepeat(cappedNor, false),

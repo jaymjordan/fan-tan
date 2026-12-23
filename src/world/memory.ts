@@ -165,14 +165,18 @@ export function downscaleTexture(tex: THREE.CanvasTexture, maxSize: number): THR
   if (source.repeat && next.repeat) next.repeat.copy(source.repeat)
   next.needsUpdate = true
   downscaled.set(tex, next)
+  return next
+}
+
+export function releaseTexture(tex: THREE.CanvasTexture): void {
+  const source = tex as GameTexture
   releaseTextureImage(source)
   source.dispose?.()
-  return next
 }
 
 export function prepareModelTextures(root: THREE.Object3D, maxSize: number | null): void {
   if (!maxSize) return
-  const seen = new Set<THREE.CanvasTexture>()
+  const originals = new Set<THREE.CanvasTexture>()
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh
     if (!mesh.material) return
@@ -183,13 +187,15 @@ export function prepareModelTextures(root: THREE.Object3D, maxSize: number | nul
       const slots = mat as unknown as Record<string, THREE.CanvasTexture | null>
       for (const key of TEXTURE_KEYS) {
         const tex = slots[key]
-        if (!tex || seen.has(tex)) continue
-        seen.add(tex)
-        slots[key] = downscaleTexture(tex, maxSize)
+        if (!tex) continue
+        const next = downscaleTexture(tex, maxSize)
+        if (next !== tex) originals.add(tex)
+        slots[key] = next
       }
       mat.needsUpdate = true
     }
   })
+  for (const tex of originals) releaseTexture(tex)
 }
 
 export async function loadGameGltf(
