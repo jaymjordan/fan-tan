@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { loadGameGltf } from "./memory"
 import { PropColliderHash, type LampPoint, type PropBox, type PropCircle } from "./streetProps"
 
 /**
@@ -139,8 +139,7 @@ export class RoomInteriorController {
   ensureLoaded(): Promise<void> {
     if (this.loading) return this.loading
     this.loading = (async () => {
-      const loader = new GLTFLoader()
-      const gltf = await loader.loadAsync(this.url)
+      const gltf = await loadGameGltf(this.url)
       const root = gltf.scene
       root.matrixAutoUpdate = false
       root.updateMatrix()
@@ -175,14 +174,14 @@ export class RoomInteriorController {
       })
       this.group.add(root)
       if (this.key === "village") {
-        await this.loadVillageClothesAddons(loader)
+        await this.loadVillageClothesAddons()
       }
       if (this.story) this.applyStory(this.story)
     })()
     return this.loading
   }
 
-  private async loadVillageClothesAddons(loader: GLTFLoader): Promise<void> {
+  private async loadVillageClothesAddons(): Promise<void> {
     const addons: Array<{
       url: string
       pos: [number, number, number]
@@ -199,7 +198,7 @@ export class RoomInteriorController {
     await Promise.all(
       addons.map(async (item) => {
         try {
-          const gltf = await loader.loadAsync(item.url)
+          const gltf = await loadGameGltf(item.url)
           const scene = gltf.scene
           scene.position.set(item.pos[0], item.pos[1], item.pos[2])
           scene.rotation.y = item.rotY

@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { loadGameGltf } from "./memory"
 import type { LampPoint, NightMatEntry, PropBox, PropChunk, PropCircle, StreetPropsController } from "./streetProps"
 import type { ColliderCarve, VictoriaWorld } from "./victoriaMap"
 
@@ -240,9 +240,8 @@ export async function loadDragonAlley(opts: {
     cityGroup.add(root)
   }
 
-  const loader = new GLTFLoader()
   try {
-    const gltf = await loader.loadAsync(DRAGON_ALLEY_GLB)
+    const gltf = await loadGameGltf(DRAGON_ALLEY_GLB)
     processLoadedRoot(gltf.scene, 0)
   } catch (err) {
     console.warn(`Failed to load ${DRAGON_ALLEY_GLB}:`, err)
@@ -279,7 +278,7 @@ export async function loadDragonAlley(opts: {
         const beforeChunks = cullChunks.length
         const beforeNight = nightMats.length
         windowsAdded = false
-        const gltf = await loader.loadAsync(`${DRAGON_ALLEY_DIR}/${file}`)
+        const gltf = await loadGameGltf(`${DRAGON_ALLEY_DIR}/${file}`)
         processLoadedRoot(gltf.scene, 60)
         if (studioImpostor) studioImpostor.visible = false
         if (attachedPropsCtrl) {

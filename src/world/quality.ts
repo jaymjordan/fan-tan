@@ -1,8 +1,16 @@
+import { isPhoneDevice } from "./memory"
+
 export type Quality = "low" | "medium" | "high"
 
 const KEY = "lantern-days-quality"
 
-export function pickQuality(input: { coarse: boolean; cores: number; memory: number }): Quality {
+export function pickQuality(input: {
+  coarse: boolean
+  cores: number
+  memory: number
+  phone?: boolean
+}): Quality {
+  if (input.phone) return "low"
   if (input.coarse && (input.memory <= 3 || input.cores <= 4)) return "low"
   return "medium"
 }
@@ -11,10 +19,13 @@ export function autoQuality(): Quality {
   const coarse = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches
   const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4
   const memory = typeof navigator !== "undefined" ? ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4) : 8
-  return pickQuality({ coarse, cores, memory })
+  return pickQuality({ coarse, cores, memory, phone: isPhoneDevice() })
 }
 
 export function loadQuality(): Quality {
+  // Phones always start on Low. iPhone Safari hides deviceMemory, and a saved Medium
+  // setting would bring back the shadow maps, bloom targets, and crash.
+  if (isPhoneDevice()) return "low"
   try {
     const saved = localStorage.getItem(KEY)
     if (saved === "low" || saved === "medium" || saved === "high") return saved

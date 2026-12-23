@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { loadGameGltf } from "./memory"
 import type { Quality } from "./quality"
 
 export type PropCircle = [number, number, number] // [x, z, r]
@@ -176,7 +176,7 @@ export async function createChunkedInstancedLayer(opts: {
   excludeInstances?: Set<string> | Promise<Set<string> | null>
 }): Promise<{ chunks: PropChunk[]; nightMats: NightMatEntry[] }> {
   const [gltf, data, resolvedExcludes] = await Promise.all([
-    new GLTFLoader().loadAsync(opts.glbUrl),
+    loadGameGltf(opts.glbUrl),
     fetch(opts.placementsUrl).then((r) => r.json() as Promise<PropsPlacementsData>),
     opts.excludeInstances instanceof Promise ? opts.excludeInstances : Promise.resolve(opts.excludeInstances ?? null),
   ])

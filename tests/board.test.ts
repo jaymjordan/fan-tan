@@ -114,6 +114,7 @@ describe("graphics quality", () => {
   it("picks a lighter setting for a small phone and high for a desktop", () => {
     expect(pickQuality({ coarse: true, cores: 4, memory: 3 })).toBe("low")
     expect(pickQuality({ coarse: true, cores: 8, memory: 6 })).toBe("medium")
+    expect(pickQuality({ coarse: true, cores: 6, memory: 4, phone: true })).toBe("low")
     expect(pickQuality({ coarse: false, cores: 8, memory: 8 })).toBe("medium")
     expect(pixelCap("low")).toBe(1.25)
     expect(pixelCap("medium")).toBe(2)

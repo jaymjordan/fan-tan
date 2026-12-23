@@ -1,5 +1,4 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import { outfitById } from "../content/config"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
@@ -28,6 +27,7 @@ import {
 } from "./interiorRooms"
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
+import { downscaleTexture, loadGameGltf, releaseTexture, worldTextureCap } from "./memory"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
 import { cullThriftShopBuilding, loadThriftShop, THRIFT_DETAIL_EXCLUDES } from "./thriftShop"
 import type { Scenery } from "./scenery"
@@ -58,8 +58,7 @@ export type RiggedHero = {
 /** Loads `/models/hero_animated.glb` (1.6m, +Z forward) and drives its AnimationMixer without altering materials. */
 export async function loadHeroModel(): Promise<RiggedHero | null> {
   try {
-    const loader = new GLTFLoader()
-    const gltf = await loader.loadAsync("/models/hero_animated.glb")
+    const gltf = await loadGameGltf("/models/hero_animated.glb")
     const model = gltf.scene
     model.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -228,8 +227,7 @@ function createFurNoiseTexture(): THREE.DataTexture {
 /** Loads `/models/dog_animated.glb` (0.61m, +Z forward), adds 12 shell-fur layers, and drives its AnimationMixer. */
 export async function loadDogModel(): Promise<RiggedDog | null> {
   try {
-    const loader = new GLTFLoader()
-    const gltf = await loader.loadAsync("/models/dog_animated.glb?v=2")
+    const gltf = await loadGameGltf("/models/dog_animated.glb?v=2")
     const model = gltf.scene
     let baseMesh: THREE.SkinnedMesh | null = null
     model.traverse((obj) => {
@@ -788,8 +786,6 @@ export function loadWorldAssets(opts: {
     homeInterior = ctrl
   })
 
-  const gltfLoader = new GLTFLoader()
-
   const tryInitBus = () => {
     if (busObj && loadedMapData && !busController) {
       busController = createDouglasBusController(busObj, loadedMapData.bus_paths)
@@ -797,8 +793,7 @@ export function loadWorldAssets(opts: {
     }
   }
 
-  void gltfLoader
-    .loadAsync("/map/victoria_downtown_merged.glb")
+  void loadGameGltf("/map/victoria_downtown_merged.glb")
     .then(async (gltf) => {
       const root = gltf.scene
       if (landmarksV2ManifestPromise) {
@@ -884,8 +879,7 @@ export function loadWorldAssets(opts: {
       console.error("Failed to load map_data.json", err)
     })
 
-  void gltfLoader
-    .loadAsync("/models/bus.glb")
+  void loadGameGltf("/models/bus.glb")
     .then((gltf) => {
       const bus = gltf.scene
       bus.traverse((obj) => {
@@ -935,11 +929,18 @@ export function loadWorldAssets(opts: {
         texLoader.loadAsync(`/textures/${prefix}_nor.jpg`),
         texLoader.loadAsync(`/textures/${prefix}_rough.jpg`),
       ])
+      const cap = worldTextureCap()
+      const cappedDiff = cap ? downscaleTexture(diff, cap) : diff
+      const cappedNor = cap ? downscaleTexture(nor, cap) : nor
+      const cappedRough = cap ? downscaleTexture(rough, cap) : rough
+      if (cappedDiff !== diff) releaseTexture(diff)
+      if (cappedNor !== nor) releaseTexture(nor)
+      if (cappedRough !== rough) releaseTexture(rough)
       return {
-        diff: configureRepeat(diff, true),
-        nor: configureRepeat(nor, false),
-        rough: configureRepeat(rough, false),
-        ao: deriveAoTexture(diff),
+        diff: configureRepeat(cappedDiff, true),
+        nor: configureRepeat(cappedNor, false),
+        rough: configureRepeat(cappedRough, false),
+        ao: deriveAoTexture(cappedDiff),
       }
     } catch {
       return null

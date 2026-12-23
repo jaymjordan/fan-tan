@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { loadGameGltf } from "./memory"
 import type { LampPoint, NightMatEntry, PropBox, PropCircle, StreetPropsController } from "./streetProps"
 
 type PointLightTuple = [number, number, number, string, string?]
@@ -73,7 +73,7 @@ export async function loadBusPack(opts: {
   const alwaysOn = new Set(manifest.nightMaterials?.alwaysOn ?? ["bp_led"])
 
   try {
-    const gltf = await new GLTFLoader().loadAsync(`${BUS_PACK_BASE}/bus_pack_v1.glb`)
+    const gltf = await loadGameGltf(`${BUS_PACK_BASE}/bus_pack_v1.glb`)
     const root = gltf.scene
     root.position.set(0, 0, 0)
     root.rotation.set(0, 0, 0)

@@ -111,6 +111,7 @@ export const LoopOnce: number
     parent: Object3D | null
     receiveShadow: boolean
     add(...objects: Object3D[]): this
+    remove(...objects: Object3D[]): this
     attach(object: Object3D): this
     getObjectByName(name: string): Object3D | undefined
     clone(): this
@@ -233,6 +234,7 @@ export const LoopOnce: number
     setIndex(index: number[] | BufferAttribute): void
     setAttribute(name: string, attribute: BufferAttribute): void
     attributes: { position: BufferAttribute; uv: BufferAttribute }
+    dispose?(): void
   }
   export class BufferAttribute {
     constructor(array: ArrayLike<number>, itemSize: number)
@@ -256,6 +258,13 @@ export const LoopOnce: number
     anisotropy: number
     colorSpace: string
     needsUpdate: boolean
+    flipY: boolean
+    magFilter: number
+    minFilter: number
+    image: { width?: number; height?: number; close?: () => void } | HTMLCanvasElement | null
+    offset: { copy(value: unknown): void }
+    repeat: { copy(value: unknown): void }
+    dispose(): void
   }
   export class BoxGeometry extends BufferGeometry {
     constructor(w?: number, h?: number, d?: number)
@@ -325,6 +334,7 @@ export const LoopOnce: number
     side: number
     alphaTest: number
     clone(): this
+    dispose(): void
     customProgramCacheKey: () => string
     onBeforeCompile: (shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, { value: unknown }> }) => void
   }

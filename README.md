@@ -12,6 +12,12 @@ The extracted TypeScript source is now the main project. A separate earlier visu
 
 The home ground-floor facade has a visible, unobstructed doorway matching its collision gap, with ironwork beside the entrance. The camera holds a chosen view briefly, recenters gradually, and looks down toward the street when pulled back outdoors. Exiting home faces the open street route. Brick, paving, and road textures have deterministic wear and grain drawn in code, with no image files. These changes preserve the authored day scripts and save format.
 
+## Phone memory pass (December 23, 2026)
+
+iPhone Safari was crashing on open because the tab ran out of memory. A 2048×2048 RGBA map plus mipmaps is about 22 MB of GPU memory, and the hero, the dog, and twelve story NPCs each carry three of those maps. Day 1 can keep the hero, the dog, June Lau, Walter Leung, and Jamal Wright resident at once. The downtown city model adds 38 maps, including four at 2048×2048, about 267 MB of GPU memory with mipmaps. iPhone Safari does not expose `navigator.deviceMemory`, so a six-core phone previously started on Medium graphics, with shadow maps and bloom render targets.
+
+Phones now start on Low graphics. Character maps are downscaled at runtime to 1024×1024, and city, landmark, bus, and interior maps to 512×512. Desktop keeps the original maps. Story NPCs unload after the player walks 90 metres away, and the cached model is freed when no nearby character still needs that file. Map data credit remains © OpenStreetMap contributors.
+
 ## Downtown street life (December 21, 2026)
 
 Victoria's outdoor streets now carry ambient traffic and sidewalk life. Sedans, hatchbacks, wagons, pickups, cargo vans, and unmarked municipal buses follow downtown lanes on Douglas Street, Government Street, Fisgard Street, Store Street, Pandora Avenue, Herald Street, Johnson Street, Wharf Street, and Fort Street. Wheels turn, headlights stay warm, and tail lights brighten when a vehicle yields. Cyclists use the bike corridors, skateboarders carve plazas and the Inner Harbour promenade, and e-scooter riders take the downtown lanes. Walkers and joggers wear December coats, beanies, scarves, backpacks, and rain umbrellas, with animated strides rather than static poses. Counts scale with the Low, Medium, and High graphics tiers. Outdoor traffic and sidewalk life pause and hide in the apartment, Voice Studio, Claremont, PACE, ballet, thrift, food court, and story bus interiors. Map data credit remains © OpenStreetMap contributors.

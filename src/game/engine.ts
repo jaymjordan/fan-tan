@@ -41,6 +41,7 @@ import {
   tickEveningStats,
 } from "./eveningLoop"
 import { createDog, createGhost, createHero, smoothMotion } from "../world/hero"
+import { isPhoneDevice } from "../world/memory"
 import { AdaptivePixelRatio, loadQuality, nextQuality, storeQuality, type Quality } from "../world/quality"
 import { paintPoster, createScenery } from "../world/scenery"
 import { createStreetLife } from "../world/streetLife"
@@ -667,7 +668,12 @@ export function boot(root: HTMLElement): void {
   fpsOverlay.style.cssText =
     "position:fixed;bottom:34px;left:12px;z-index:60;padding:4px 8px;border-radius:6px;background:rgba(12,16,22,0.78);color:#e8cfa0;font:600 12px/1.3 monospace;pointer-events:none;"
   document.body.appendChild(fpsOverlay)
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
+  const phone = isPhoneDevice()
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !phone,
+    powerPreference: phone ? "default" : "high-performance",
+  })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.85
