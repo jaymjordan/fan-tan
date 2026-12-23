@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { loadGameGltf } from "./memory"
 import { PropColliderHash, type LampPoint, type PropBox, type PropCircle } from "./streetProps"
 
 type PointLightTuple = [number, number, number, string]
@@ -163,7 +163,7 @@ export class RoomInteriorController {
 
     this.loadingPromise = (async () => {
       try {
-        const gltf = await new GLTFLoader().loadAsync(`/interiors_batch_a_v1/${this.spec.file}`)
+        const gltf = await loadGameGltf(`/interiors_batch_a_v1/${this.spec.file}`)
         const root = gltf.scene
         root.position.set(0, 0, 0)
         root.rotation.set(0, 0, 0)

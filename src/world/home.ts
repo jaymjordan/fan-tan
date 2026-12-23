@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { loadGameGltf } from "./memory"
 import type { LampPoint, NightMatEntry, PropBox, StreetPropsController } from "./streetProps"
 import type { VictoriaWorld } from "./victoriaMap"
 
@@ -172,7 +172,7 @@ export class HomeInteriorController {
     if (this.loadingPromise) return this.loadingPromise
 
     this.loadingPromise = (async () => {
-      const gltf = await new GLTFLoader().loadAsync(`/home/${this.meta.files.interior.file}`)
+      const gltf = await loadGameGltf(`/home/${this.meta.files.interior.file}`)
       const root = gltf.scene
       root.position.set(0, 0, 0)
       root.rotation.set(0, 0, 0)
@@ -334,7 +334,7 @@ export async function loadHomeLayer(opts: {
   let windowsAdded = false
 
   try {
-    const gltf = await new GLTFLoader().loadAsync(`/home/${ext.file}`)
+    const gltf = await loadGameGltf(`/home/${ext.file}`)
     const root = gltf.scene
     root.position.set(0, 0, 0)
     root.rotation.set(0, 0, 0)

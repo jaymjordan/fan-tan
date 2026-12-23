@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { loadGameGltf } from "./memory"
 import type { LampPoint, NightMatEntry, PropBox, PropCircle, StreetPropsController } from "./streetProps"
 import type { VictoriaWorld } from "./victoriaMap"
 
@@ -92,7 +92,6 @@ export async function loadLandmarks(opts: {
   }
   onCollidersReady(circles, boxes)
 
-  const loader = new GLTFLoader()
   const nightMats: NightMatEntry[] = []
   const seenNight = new Set<THREE.MeshStandardMaterial>()
   let windowsAdded = false
@@ -101,7 +100,7 @@ export async function loadLandmarks(opts: {
   await Promise.all(
     files.map(async (file) => {
       try {
-        const gltf = await loader.loadAsync(`/landmarks/${file}`)
+        const gltf = await loadGameGltf(`/landmarks/${file}`)
         const root = gltf.scene
         root.position.set(0, 0, 0)
         root.rotation.set(0, 0, 0)

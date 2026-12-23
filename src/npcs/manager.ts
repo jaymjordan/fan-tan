@@ -1,5 +1,4 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js"
 import {
   NPC_CAST,
@@ -12,10 +11,17 @@ import {
 } from "./cast"
 import { createBookProp, createCounterProp, createGuitarProp, createLeashProp } from "./props"
 import { hipsHeight, retargetClip } from "./retarget"
+import {
+  disposeObject3D,
+  loadGameGltf,
+  NPC_LOAD_DISTANCE,
+  shouldLoadNpc,
+  shouldUnloadNpc,
+} from "../world/memory"
 
 export { retargetClip, hipsHeight } from "./retarget"
 
-const LOAD_DISTANCE = 65
+const LOAD_DISTANCE = NPC_LOAD_DISTANCE
 const MIXER_UPDATE_DISTANCE = 40
 const HEAD_LOOK_DISTANCE = 5.5
 const PATROL_SPEED = 1.25
@@ -54,10 +60,13 @@ export type NpcTalkHit = {
 
 export class NpcManager {
   private readonly scene: THREE.Scene
-  private readonly loader = new GLTFLoader()
   private readonly entries: NpcInstance[]
   private readonly modelCache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>()
   private busObject: THREE.Object3D | null = null
+  private lastHeroX = 0
+  private lastHeroZ = 0
+  private lastCamX = 0
+  private lastCamZ = 0
 
   constructor(scene: THREE.Scene, cast: NpcConfig[] = NPC_CAST) {
     this.scene = scene
@@ -138,6 +147,10 @@ export class NpcManager {
 
   /** Loads nearby NPCs, updates mixers within 40 m, runs patrol loops, and turns heads toward the hero. */
   update(dt: number, heroX: number, heroY: number, heroZ: number, camX: number, camZ: number): void {
+    this.lastHeroX = heroX
+    this.lastHeroZ = heroZ
+    this.lastCamX = camX
+    this.lastCamZ = camZ
     for (const entry of this.entries) {
       if (entry.cfg.attachToBus && this.busObject) {
         this.busObject.getWorldPosition(entry.worldPos)
@@ -147,10 +160,15 @@ export class NpcManager {
       const distCam = Math.hypot(entry.worldPos.x - camX, entry.worldPos.z - camZ)
       const minDist = Math.min(distHero, distCam)
 
-      if (!entry.loaded && !entry.loading && minDist <= LOAD_DISTANCE) {
+      if (!entry.loaded && !entry.loading && shouldLoadNpc(minDist)) {
         if (!entry.cfg.attachToBus || this.busObject) {
           void this.loadNpc(entry)
         }
+      }
+
+      if (entry.loaded && shouldUnloadNpc(minDist)) {
+        this.unloadNpc(entry)
+        continue
       }
 
       if (entry.root) entry.root.visible = entry.wantedVisible
@@ -218,7 +236,7 @@ export class NpcManager {
     try {
       let cached = this.modelCache.get(entry.cfg.model)
       if (!cached) {
-        cached = this.loader.loadAsync(entry.cfg.model)
+        cached = loadGameGltf(entry.cfg.model)
         this.modelCache.set(entry.cfg.model, cached)
       }
       const gltf = await cached
@@ -297,6 +315,49 @@ export class NpcManager {
     } finally {
       entry.loading = false
     }
+    if (!entry.loaded) return
+    const distHero = Math.hypot(entry.worldPos.x - this.lastHeroX, entry.worldPos.z - this.lastHeroZ)
+    const distCam = Math.hypot(entry.worldPos.x - this.lastCamX, entry.worldPos.z - this.lastCamZ)
+    if (shouldUnloadNpc(Math.min(distHero, distCam))) this.unloadNpc(entry)
+  }
+
+  /** Drops a distant clone and frees the cached GLB once no nearby NPC still needs it. */
+  private unloadNpc(entry: NpcInstance): void {
+    if (entry.root) {
+      entry.root.parent?.remove(entry.root)
+      entry.root = null
+    }
+    if (entry.counterMesh) {
+      this.scene.remove(entry.counterMesh)
+      disposeObject3D(entry.counterMesh)
+      entry.counterMesh = null
+    }
+    entry.mixer = null
+    entry.clips = {}
+    entry.actions = {}
+    entry.currentAction = null
+    entry.headBone = null
+    entry.headYaw = 0
+    entry.loaded = false
+    entry.propAttached = false
+    this.releaseUnusedModel(entry.cfg.model)
+  }
+
+  private releaseUnusedModel(url: string): void {
+    const stillNeeded = this.entries.some(
+      (entry) => entry.cfg.model === url && (entry.loaded || entry.loading),
+    )
+    if (stillNeeded) return
+    const cached = this.modelCache.get(url)
+    this.modelCache.delete(url)
+    if (!cached) return
+    void cached
+      .then((gltf) => {
+        disposeObject3D(gltf.scene)
+      })
+      .catch(() => {
+        /* load already failed */
+      })
   }
 
   private attachProps(entry: NpcInstance, model: THREE.Group): void {

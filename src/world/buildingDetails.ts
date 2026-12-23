@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js"
+import { loadGameGltf } from "./memory"
 import { createChunkedInstancedLayer, type LampPoint, type StreetPropsController } from "./streetProps"
 
 /**
@@ -20,8 +20,7 @@ export async function loadBuildingDetails(opts: {
   const { scene, cityGroup, windowMats, propsCtrl, onWindowsUpdated, onDetailsLoaded, excludeInstances } = opts
 
   // 1. Load static roofs.glb (scale 1, no rotation, matrixAutoUpdate false)
-  void new GLTFLoader()
-    .loadAsync("/details/roofs.glb")
+  void loadGameGltf("/details/roofs.glb")
     .then((gltf) => {
       const roofs = gltf.scene
       roofs.matrixAutoUpdate = false

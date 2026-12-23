@@ -7,6 +7,7 @@ All 21 rigged characters live in `src/npcs/` and load their GLB models from `pub
 - `src/npcs/cast.ts`: Declarative `NPC_CAST` config: `id`, `name`, `role`, `model`, `heightM`, `hipsM`, `defaultClip`, `roleClip`, `yaw`, `anchor` (landmark name + offset + fallback), `patrolOffsets` (optional loop), `prop` / `propBone` / `propRestPos`, `storySpot` / `storySpots` (optional story interaction ids), `interiorRoom`, and `dialogue`.
 - `src/npcs/manager.ts`: `NpcManager`:
   - Distance-based loading (loads within `65 m` of hero or camera).
+  - Unloads a character after `90 m` and frees the cached GLB once no nearby NPC still needs that file.
   - Updates `AnimationMixer` within `40 m` and skips mixer updates beyond `40 m`.
   - Uses `SkeletonUtils.clone()`, starts loops at random phase offsets, and crossfades clips without calling `stop()`.
   - Turns `mixamorigHead` toward the hero within `5.5 m`.
