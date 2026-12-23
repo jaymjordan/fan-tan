@@ -6,6 +6,14 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js"
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js"
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js"
 import { CLUES, finalReveal, POSTERS } from "../content/config"
+import {
+  defaultCharacterSelection,
+  hasInvitedFamilyAccess,
+  loadCharacterSelection,
+  resolveCharacterModelUrl,
+  storeCharacterSelection,
+  type CharacterSelection,
+} from "../content/characters"
 import { dayById, DAYS } from "../content/days"
 import { scriptFor } from "../content/scripts"
 import type { Action, Dir, Pos, Save, Summary } from "../content/types"
@@ -41,7 +49,7 @@ import {
   tickEveningStats,
 } from "./eveningLoop"
 import { createDog, createGhost, createHero, smoothMotion } from "../world/hero"
-import { isPhoneDevice } from "../world/memory"
+import { disposeObject3D, isPhoneDevice } from "../world/memory"
 import { AdaptivePixelRatio, loadQuality, nextQuality, storeQuality, type Quality } from "../world/quality"
 import { paintPoster, createScenery } from "../world/scenery"
 import { createStreetLife } from "../world/streetLife"
@@ -94,6 +102,7 @@ import { CommsManager } from "./comms"
 import { mountCommsUi, type CommsUiHandle } from "./commsUi"
 
 import { loadSave, writeSave } from "./save"
+import { openCharacterCreator, type CharacterCreatorHandle } from "./characterCreator"
 import { mount, type View, type WalkHud } from "./ui"
 
 const RADIUS = 0.32
@@ -136,6 +145,12 @@ export function boot(root: HTMLElement): void {
   let pauseOpen = false
   let coopOpen = false
   let closeMinigame: (() => void) | null = null
+  let characterCreator: CharacterCreatorHandle | null = null
+  let characterSpinAngle = 0
+  let characterModelUrl = "/models/hero_animated.glb"
+  let characterLoadSeq = 0
+  let savedCharacter: CharacterSelection | null = loadCharacterSelection(save?.playerName || "Visitor")
+  const invitedFamilyAccess = hasInvitedFamilyAccess(location.search)
   let journalTab: "quests" | "clues" | "notes" = "quests"
   let boardOpen = false
   let huntNote: string | null = null
@@ -441,6 +456,9 @@ export function boot(root: HTMLElement): void {
         multiplayer.sendEmote("wave")
         pushToast("You wave hello")
       }
+    },
+    character: () => {
+      openCharacterSelector()
     },
     minigame: (kind) => {
       if (kind === "bus-race") launchBusRace()
@@ -1688,12 +1706,116 @@ export function boot(root: HTMLElement): void {
   initUptownFeature(pluginContext)
   initAudioFeature(pluginContext)
   initMenusFeature(pluginContext)
-  void loadHeroModel().then((loaded) => {
+  function applyCharacterAppearance(selection: CharacterSelection): void {
+    const targetUrl = resolveCharacterModelUrl(selection)
+    if (riggedHero && targetUrl === characterModelUrl) {
+      riggedHero.applyCharacter?.(selection)
+      return
+    }
+    const seq = ++characterLoadSeq
+    void loadHeroModel(targetUrl).then((loaded) => {
+      if (!loaded || seq !== characterLoadSeq) {
+        if (loaded) disposeObject3D(loaded.model)
+        return
+      }
+      if (riggedHero) {
+        hero.group.remove(riggedHero.model)
+        disposeObject3D(riggedHero.model)
+      }
+      for (const child of hero.group.children) child.visible = false
+      hero.group.add(loaded.model)
+      riggedHero = loaded
+      characterModelUrl = targetUrl
+      riggedHero.applyCharacter?.(selection)
+      multiplayer.setHeroTemplate(loaded.model, loaded.animations)
+    })
+  }
+
+  function closeCharacterSelector(restore?: CharacterSelection): void {
+    if (characterCreator) {
+      characterCreator.close()
+      characterCreator = null
+    }
+    cameraOverride = null
+    if (restore) {
+      applyCharacterAppearance(restore)
+    } else if (savedCharacter) {
+      applyCharacterAppearance(savedCharacter)
+    }
+    focusGame()
+    sync()
+  }
+
+  function openCharacterSelector(): void {
+    if (screen !== "play" || worldPausedForMinigame) return
+    if (characterCreator) {
+      closeCharacterSelector()
+      return
+    }
+    pauseOpen = false
+    coopOpen = false
+    journalOpen = false
+    keys.clear()
+    const initial = savedCharacter ?? defaultCharacterSelection(save?.playerName || "Visitor")
+    characterSpinAngle = 0
+    cameraOverride = (dt, cam, look) => {
+      const angle = yaw + characterSpinAngle
+      const dist = window.innerWidth <= 720 ? 2.55 : 2.25
+      const sideOffset = window.innerWidth <= 720 ? 0 : 0.42
+      const camX = px + Math.sin(angle) * dist + Math.cos(angle) * sideOffset
+      const camZ = pz + Math.cos(angle) * dist - Math.sin(angle) * sideOffset
+      const ease = 1 - Math.exp(-dt * 10)
+      cam.position.lerp(new THREE.Vector3(camX, py + 1.24, camZ), ease)
+      look.lerp(new THREE.Vector3(px + Math.cos(angle) * (sideOffset * 0.65), py + 0.94, pz - Math.sin(angle) * (sideOffset * 0.65)), ease)
+    }
+    characterCreator = openCharacterCreator({
+      container: stageEl,
+      invitedAccess: invitedFamilyAccess,
+      initial,
+      onPreview: (draft) => {
+        applyCharacterAppearance(draft)
+      },
+      onSpinChange: (angleRad) => {
+        characterSpinAngle = angleRad
+      },
+      onSave: (finalSelection) => {
+        savedCharacter = finalSelection
+        storeCharacterSelection(finalSelection)
+        if (save && finalSelection.name) {
+          save.playerName = finalSelection.name
+          persist()
+        }
+        characterCreator = null
+        cameraOverride = null
+        applyCharacterAppearance(finalSelection)
+        pushToast(`Character saved: ${finalSelection.name}`)
+        focusGame()
+        sync()
+      },
+      onCancel: (previous) => {
+        characterCreator = null
+        cameraOverride = null
+        if (savedCharacter) {
+          applyCharacterAppearance(savedCharacter)
+        } else if (riggedHero && save) {
+          riggedHero.applyCharacter?.(previous)
+          riggedHero.setOutfit?.(save.outfit)
+        }
+        focusGame()
+        sync()
+      },
+    })
+    sync()
+  }
+
+  void loadHeroModel(savedCharacter ? resolveCharacterModelUrl(savedCharacter) : "/models/hero_animated.glb").then((loaded) => {
     if (!loaded) return
     for (const child of hero.group.children) child.visible = false
     hero.group.add(loaded.model)
     riggedHero = loaded
-    if (save) riggedHero.setOutfit?.(save.outfit)
+    characterModelUrl = savedCharacter ? resolveCharacterModelUrl(savedCharacter) : "/models/hero_animated.glb"
+    if (savedCharacter) riggedHero.applyCharacter?.(savedCharacter)
+    else if (save) riggedHero.setOutfit?.(save.outfit)
     multiplayer.setHeroTemplate(loaded.model, loaded.animations)
   })
   void loadDogModel().then((loaded) => {
@@ -3788,7 +3910,7 @@ export function boot(root: HTMLElement): void {
     const dt = Math.min(0.05, frameSeconds)
     last = now
     if (screen === "play" && save) {
-      const locked = bubble !== null || journalOpen || boardOpen || pauseOpen
+      const locked = bubble !== null || journalOpen || boardOpen || pauseOpen || characterCreator !== null
       if (adaptivePixels.observe(frameSeconds, !locked && !document.hidden, quality)) layout()
       let fwd = 0
       let strafe = 0
@@ -4420,6 +4542,7 @@ export function boot(root: HTMLElement): void {
       !coopOpen &&
       !journalOpen &&
       !boardOpen &&
+      !characterCreator &&
       !bubble &&
       (event.key === "t" || event.key === "T" || event.key === "Enter")
     ) {
@@ -4448,7 +4571,9 @@ export function boot(root: HTMLElement): void {
       setMuted(muted)
       sync()
     } else if (control === "escape") {
-      if (boardOpen) {
+      if (characterCreator) {
+        closeCharacterSelector(savedCharacter ?? undefined)
+      } else if (boardOpen) {
         boardOpen = false
         parentAuthed = false
         reveal = null

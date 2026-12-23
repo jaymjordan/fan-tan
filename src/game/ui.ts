@@ -122,6 +122,7 @@ export type Hooks = {
   hunt: (action: "open" | "check" | "self" | "answer", id?: string, answer?: number) => void
   party: (action: "create" | "join" | "leave" | "copy", code?: string) => void
   coop: (action: "open" | "close" | "create" | "join" | "leave" | "copy" | "wave", code?: string) => void
+  character: () => void
   minigame: (kind: "bus-race" | "pinball") => void
   birthday: (choice?: BirthdayChoice) => void
 }
@@ -147,6 +148,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
             <button type="button" data-act="fur" data-debug-only="1" aria-label="Toggle dog fur">Fur</button>
             <button type="button" data-act="rain" data-debug-only="1" aria-label="Toggle rain">Dry</button>
             <button type="button" data-act="controls" aria-label="Walk speed">Jog</button>
+            <button type="button" data-act="character" aria-label="Character selector">Character</button>
             <button type="button" data-act="coop">Co-op</button>
             <button type="button" data-act="pause" aria-label="Pause menu">Pause</button>
             <button type="button" data-act="parent" data-debug-only="1" aria-label="Parent mode">⚙</button>
@@ -178,6 +180,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
               </div>
             </label>
             <div class="row">
+              <button type="button" class="mini" data-act="character">Character</button>
               <button type="button" class="mini" data-act="bus-race">Bus Race</button>
               <button type="button" class="mini" data-act="pinball">516 Fisgard Pinball</button>
             </div>
@@ -266,6 +269,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
       return
     }
     if (action === "coop") hooks.coop("open")
+    if (action === "character") hooks.character()
     const coopBtn = target.closest<HTMLElement>("[data-coop]")
     if (coopBtn?.dataset.coop) {
       hooks.coop(
