@@ -1,30 +1,22 @@
 export type CharacterKind = "preset" | "custom"
 
-export type CharacterBodyId = "compact" | "standard" | "tall"
-
-export type CharacterOutfitId = "casual" | "harbour" | "studio" | "weekend" | "rain"
-
-export type CharacterHatId = "none" | "beanie" | "cap"
-
-export type CharacterBagId = "none" | "backpack" | "tote"
-
-export type CharacterColours = {
-  scarf: string
-  hat: string
-  bag: string
-  accent: string
-}
-
 export type CharacterSelection = {
   kind: CharacterKind
   presetId: string | null
   name: string
-  bodyId: CharacterBodyId
-  outfitId: CharacterOutfitId
-  colours: CharacterColours
-  hat: CharacterHatId
-  glasses: boolean
-  bag: CharacterBagId
+  /** Real Mixamo-rigged GLB model path (100% sculpted PBR, no primitive attachments). */
+  baseModelId: string
+  /** Optional knit scarf colour (null = no scarf, matching the original hero). */
+  scarfColour: string | null
+}
+
+export type BaseModelOption = {
+  id: string
+  label: string
+  blurb: string
+  modelUrl: string
+  heightM: number
+  hipsM: number
 }
 
 export type FamilyPreset = {
@@ -32,30 +24,19 @@ export type FamilyPreset = {
   slotNumber: number
   name: string
   tagline: string
-  /** Target GLB path under public/characters/ once this person's Mixamo model is built. */
+  /** Target GLB path under public/characters/ once this person's bespoke Mixamo model is built. */
   modelUrl: string
   /** Set true once public/characters/<id>.glb is added to the repo. */
   hasDedicatedGlb: boolean
-  /** Fallback Mixamo GLB used while hasDedicatedGlb is false (keeps 0 extra GPU textures on phones). */
-  fallbackModelUrl: string
+  /** Sculpted Mixamo fallback GLB used while hasDedicatedGlb is false. */
+  fallbackModelId: string
   heightM: number
   hipsM: number
   access: "invited"
-  defaults: Omit<CharacterSelection, "kind" | "presetId">
-}
-
-export type BodyOption = {
-  id: CharacterBodyId
-  label: string
-  scaleY: number
-  scaleXZ: number
-}
-
-export type OutfitOption = {
-  id: CharacterOutfitId
-  label: string
-  scarfColour: string
-  blurb: string
+  defaults: {
+    name: string
+    scarfColour: string | null
+  }
 }
 
 export type SwatchOption = {
@@ -63,18 +44,75 @@ export type SwatchOption = {
   hex: string
 }
 
-export const BODY_OPTIONS: BodyOption[] = [
-  { id: "compact", label: "Compact", scaleY: 0.94, scaleXZ: 0.97 },
-  { id: "standard", label: "Standard", scaleY: 1.0, scaleXZ: 1.0 },
-  { id: "tall", label: "Tall", scaleY: 1.08, scaleXZ: 1.02 },
-]
-
-export const OUTFIT_OPTIONS: OutfitOption[] = [
-  { id: "casual", label: "Chinatown Casual", scarfColour: "#b84a39", blurb: "Everyday jacket and knit scarf for Fisgard Street." },
-  { id: "harbour", label: "Inner Harbour", scarfColour: "#2f6d5a", blurb: "Pine green knit built for the causeway breeze." },
-  { id: "studio", label: "Dragon Alley", scarfColour: "#7c4d6a", blurb: "Warm plum accent for voice studio evenings." },
-  { id: "weekend", label: "Market Square", scarfColour: "#d49a3a", blurb: "Golden ochre scarf for weekend wandering." },
-  { id: "rain", label: "December Rain", scarfColour: "#3b5f82", blurb: "Coastal slate tones for misty Victoria afternoons." },
+/**
+ * Clean, sculpted Mixamo-rigged base models already in the repo.
+ * Every model shares the 65-bone Mixamo skeleton, real PBR textures, and 1024px phone caps.
+ */
+export const BASE_MODELS: BaseModelOption[] = [
+  {
+    id: "hero",
+    label: "Chinatown Original",
+    blurb: "The original Lantern Days hero.",
+    modelUrl: "/models/hero_animated.glb",
+    heightM: 1.60,
+    hipsM: 0.828,
+  },
+  {
+    id: "sofia",
+    label: "City Hall Walker",
+    blurb: "Casual jacket and backpack for downtown strolls.",
+    modelUrl: "/npcs/sofia_reyes.glb",
+    heightM: 1.63,
+    hipsM: 0.844,
+  },
+  {
+    id: "rowan",
+    label: "Harbour Regular",
+    blurb: "Relaxed coastal layers for the Inner Harbour.",
+    modelUrl: "/npcs/rowan.glb",
+    heightM: 1.70,
+    hipsM: 0.880,
+  },
+  {
+    id: "leo",
+    label: "Centennial Musician",
+    blurb: "Warm winter coat for Centennial Square evenings.",
+    modelUrl: "/npcs/leo_martins.glb",
+    heightM: 1.80,
+    hipsM: 0.932,
+  },
+  {
+    id: "ruth",
+    label: "Bookshop Reader",
+    blurb: "Classic cardigan and winter layers.",
+    modelUrl: "/npcs/ruth_calder.glb",
+    heightM: 1.65,
+    hipsM: 0.854,
+  },
+  {
+    id: "owen",
+    label: "Evening Coat",
+    blurb: "Tall structured coat for rainy Victoria walks.",
+    modelUrl: "/npcs/owen_blake.glb",
+    heightM: 1.80,
+    hipsM: 0.932,
+  },
+  {
+    id: "keira",
+    label: "Harbour Skipper",
+    blurb: "Sea-ready jacket from the Inner Harbour dock.",
+    modelUrl: "/npcs/keira_joseph.glb",
+    heightM: 1.70,
+    hipsM: 0.880,
+  },
+  {
+    id: "jamal",
+    label: "Fisgard Dog Walker",
+    blurb: "Tall casual winter coat for Fisgard Street.",
+    modelUrl: "/npcs/jamal_wright.glb",
+    heightM: 1.88,
+    hipsM: 0.973,
+  },
 ]
 
 export const COLOUR_SWATCHES: SwatchOption[] = [
@@ -88,193 +126,125 @@ export const COLOUR_SWATCHES: SwatchOption[] = [
   { name: "Cream Knit", hex: "#e7d8be" },
 ]
 
-export const HAT_OPTIONS: { id: CharacterHatId; label: string }[] = [
-  { id: "none", label: "No hat" },
-  { id: "beanie", label: "Knit beanie" },
-  { id: "cap", label: "Harbour cap" },
-]
-
-export const BAG_OPTIONS: { id: CharacterBagId; label: string }[] = [
-  { id: "none", label: "No bag" },
-  { id: "backpack", label: "Daypack" },
-  { id: "tote", label: "Canvas tote" },
-]
-
 /**
  * First-pass roster of 7 Family & Friends character slots (for invited accounts):
  * Delilah, Jay, Scott, Paula, Duane, Sharon, and Jupiter.
  * Drop a Mixamo-rigged GLB into public/characters/<id>.glb and set hasDedicatedGlb: true
- * to switch any slot from the shared base rig to their bespoke 3D model.
+ * to switch any slot to their bespoke sculpted 3D model.
  */
 export const FAMILY_PRESETS: FamilyPreset[] = [
   {
     id: "delilah",
     slotNumber: 1,
     name: "Delilah",
-    tagline: "Chinatown regular with warm lantern tones.",
+    tagline: "Chinatown original.",
     modelUrl: "/characters/delilah.glb",
     hasDedicatedGlb: false,
-    fallbackModelUrl: "/models/hero_animated.glb",
-    heightM: 1.62,
-    hipsM: 0.84,
+    fallbackModelId: "hero",
+    heightM: 1.60,
+    hipsM: 0.828,
     access: "invited",
-    defaults: {
-      name: "Delilah",
-      bodyId: "compact",
-      outfitId: "casual",
-      colours: { scarf: "#c44536", hat: "#e7d8be", bag: "#7c4d6a", accent: "#c44536" },
-      hat: "none",
-      glasses: false,
-      bag: "tote",
-    },
+    defaults: { name: "Delilah", scarfColour: null },
   },
   {
     id: "jay",
     slotNumber: 2,
     name: "Jay",
-    tagline: "Inner Harbour walker in pine and wool.",
+    tagline: "Inner Harbour walker. Ready for bespoke GLB.",
     modelUrl: "/characters/jay.glb",
     hasDedicatedGlb: false,
-    fallbackModelUrl: "/models/hero_animated.glb",
-    heightM: 1.78,
-    hipsM: 0.92,
+    fallbackModelId: "leo",
+    heightM: 1.80,
+    hipsM: 0.932,
     access: "invited",
-    defaults: {
-      name: "Jay",
-      bodyId: "tall",
-      outfitId: "harbour",
-      colours: { scarf: "#2f6d5a", hat: "#2c3138", bag: "#8c7a66", accent: "#2f6d5a" },
-      hat: "beanie",
-      glasses: true,
-      bag: "backpack",
-    },
+    defaults: { name: "Jay", scarfColour: null },
   },
   {
     id: "scott",
     slotNumber: 3,
     name: "Scott",
-    tagline: "Market Square explorer in harbour navy.",
+    tagline: "Market Square explorer. Ready for bespoke GLB.",
     modelUrl: "/characters/scott.glb",
     hasDedicatedGlb: false,
-    fallbackModelUrl: "/models/hero_animated.glb",
-    heightM: 1.78,
-    hipsM: 0.92,
+    fallbackModelId: "owen",
+    heightM: 1.80,
+    hipsM: 0.932,
     access: "invited",
-    defaults: {
-      name: "Scott",
-      bodyId: "tall",
-      outfitId: "rain",
-      colours: { scarf: "#2d4c6e", hat: "#2d4c6e", bag: "#2c3138", accent: "#2d4c6e" },
-      hat: "cap",
-      glasses: false,
-      bag: "backpack",
-    },
+    defaults: { name: "Scott", scarfColour: null },
   },
   {
     id: "paula",
     slotNumber: 4,
     name: "Paula",
-    tagline: "Dragon Alley evenings in plum and cream.",
+    tagline: "Dragon Alley evenings. Ready for bespoke GLB.",
     modelUrl: "/characters/paula.glb",
     hasDedicatedGlb: false,
-    fallbackModelUrl: "/models/hero_animated.glb",
-    heightM: 1.66,
-    hipsM: 0.86,
+    fallbackModelId: "ruth",
+    heightM: 1.65,
+    hipsM: 0.854,
     access: "invited",
-    defaults: {
-      name: "Paula",
-      bodyId: "standard",
-      outfitId: "studio",
-      colours: { scarf: "#7c4d6a", hat: "#e7d8be", bag: "#8c7a66", accent: "#7c4d6a" },
-      hat: "none",
-      glasses: false,
-      bag: "tote",
-    },
+    defaults: { name: "Paula", scarfColour: null },
   },
   {
     id: "duane",
     slotNumber: 5,
     name: "Duane",
-    tagline: "Douglas Street commuter in warm ochre.",
+    tagline: "Douglas Street regular. Ready for bespoke GLB.",
     modelUrl: "/characters/duane.glb",
     hasDedicatedGlb: false,
-    fallbackModelUrl: "/models/hero_animated.glb",
-    heightM: 1.76,
-    hipsM: 0.91,
+    fallbackModelId: "jamal",
+    heightM: 1.88,
+    hipsM: 0.973,
     access: "invited",
-    defaults: {
-      name: "Duane",
-      bodyId: "tall",
-      outfitId: "weekend",
-      colours: { scarf: "#d49a3a", hat: "#8c7a66", bag: "#2c3138", accent: "#d49a3a" },
-      hat: "beanie",
-      glasses: true,
-      bag: "none",
-    },
+    defaults: { name: "Duane", scarfColour: null },
   },
   {
     id: "sharon",
     slotNumber: 6,
     name: "Sharon",
-    tagline: "Fan Tan Alley strolls in cream and pine.",
+    tagline: "Fan Tan Alley strolls. Ready for bespoke GLB.",
     modelUrl: "/characters/sharon.glb",
     hasDedicatedGlb: false,
-    fallbackModelUrl: "/models/hero_animated.glb",
-    heightM: 1.65,
-    hipsM: 0.85,
+    fallbackModelId: "keira",
+    heightM: 1.70,
+    hipsM: 0.880,
     access: "invited",
-    defaults: {
-      name: "Sharon",
-      bodyId: "standard",
-      outfitId: "harbour",
-      colours: { scarf: "#e7d8be", hat: "#2f6d5a", bag: "#8c7a66", accent: "#2f6d5a" },
-      hat: "beanie",
-      glasses: false,
-      bag: "tote",
-    },
+    defaults: { name: "Sharon", scarfColour: null },
   },
   {
     id: "jupiter",
     slotNumber: 7,
     name: "Jupiter",
-    tagline: "Harbour causeway wanderer in lantern gold.",
+    tagline: "Harbour causeway wanderer. Ready for bespoke GLB.",
     modelUrl: "/characters/jupiter.glb",
     hasDedicatedGlb: false,
-    fallbackModelUrl: "/models/hero_animated.glb",
-    heightM: 1.64,
-    hipsM: 0.85,
+    fallbackModelId: "rowan",
+    heightM: 1.70,
+    hipsM: 0.880,
     access: "invited",
-    defaults: {
-      name: "Jupiter",
-      bodyId: "compact",
-      outfitId: "weekend",
-      colours: { scarf: "#d49a3a", hat: "#c44536", bag: "#2d4c6e", accent: "#d49a3a" },
-      hat: "beanie",
-      glasses: false,
-      bag: "backpack",
-    },
+    defaults: { name: "Jupiter", scarfColour: null },
   },
 ]
 
-const CHARACTER_STORAGE_KEY = "lantern-days-character-v1"
+const CHARACTER_STORAGE_KEY = "lantern-days-character-v2"
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i
 
-export function defaultCharacterSelection(name = "Visitor"): CharacterSelection {
+export function baseModelById(id: string | null | undefined): BaseModelOption {
+  return BASE_MODELS.find((m) => m.id === id) ?? BASE_MODELS[0]
+}
+
+export function familyPresetById(id: string | null | undefined): FamilyPreset | undefined {
+  if (!id) return undefined
+  return FAMILY_PRESETS.find((preset) => preset.id === id)
+}
+
+export function defaultCharacterSelection(name = "You"): CharacterSelection {
   return {
     kind: "custom",
     presetId: null,
     name: sanitizeCharacterName(name),
-    bodyId: "standard",
-    outfitId: "casual",
-    colours: {
-      scarf: "#c44536",
-      hat: "#2d4c6e",
-      bag: "#8c7a66",
-      accent: "#c44536",
-    },
-    hat: "none",
-    glasses: false,
-    bag: "none",
+    baseModelId: "hero",
+    scarfColour: null,
   }
 }
 
@@ -283,26 +253,9 @@ export function selectionFromPreset(preset: FamilyPreset): CharacterSelection {
     kind: "preset",
     presetId: preset.id,
     name: preset.defaults.name,
-    bodyId: preset.defaults.bodyId,
-    outfitId: preset.defaults.outfitId,
-    colours: { ...preset.defaults.colours },
-    hat: preset.defaults.hat,
-    glasses: preset.defaults.glasses,
-    bag: preset.defaults.bag,
+    baseModelId: preset.fallbackModelId,
+    scarfColour: preset.defaults.scarfColour,
   }
-}
-
-export function familyPresetById(id: string | null | undefined): FamilyPreset | undefined {
-  if (!id) return undefined
-  return FAMILY_PRESETS.find((preset) => preset.id === id)
-}
-
-export function bodyOptionById(id: CharacterBodyId): BodyOption {
-  return BODY_OPTIONS.find((option) => option.id === id) ?? BODY_OPTIONS[1]
-}
-
-export function outfitOptionById(id: CharacterOutfitId): OutfitOption {
-  return OUTFIT_OPTIONS.find((option) => option.id === id) ?? OUTFIT_OPTIONS[0]
 }
 
 export function sanitizeCharacterName(raw: string): string {
@@ -310,38 +263,27 @@ export function sanitizeCharacterName(raw: string): string {
   return cleaned || "Visitor"
 }
 
-function safeHex(value: unknown, fallback: string): string {
-  return typeof value === "string" && HEX_COLOUR.test(value) ? value : fallback
+function safeOptionalHex(value: unknown): string | null {
+  return typeof value === "string" && HEX_COLOUR.test(value) ? value : null
 }
 
-export function normalizeCharacterSelection(raw: unknown, fallbackName = "Visitor"): CharacterSelection {
+export function normalizeCharacterSelection(raw: unknown, fallbackName = "You"): CharacterSelection {
   const base = defaultCharacterSelection(fallbackName)
   if (!raw || typeof raw !== "object") return base
   const obj = raw as Partial<CharacterSelection>
   const preset = obj.kind === "preset" ? familyPresetById(obj.presetId) : undefined
-  const bodyId: CharacterBodyId =
-    obj.bodyId === "compact" || obj.bodyId === "standard" || obj.bodyId === "tall" ? obj.bodyId : base.bodyId
-  const outfitId: CharacterOutfitId = OUTFIT_OPTIONS.some((o) => o.id === obj.outfitId)
-    ? (obj.outfitId as CharacterOutfitId)
-    : base.outfitId
-  const hat: CharacterHatId = obj.hat === "none" || obj.hat === "beanie" || obj.hat === "cap" ? obj.hat : base.hat
-  const bag: CharacterBagId = obj.bag === "none" || obj.bag === "backpack" || obj.bag === "tote" ? obj.bag : base.bag
-  const colours = obj.colours && typeof obj.colours === "object" ? obj.colours : base.colours
+  const modelId =
+    typeof obj.baseModelId === "string" && BASE_MODELS.some((m) => m.id === obj.baseModelId)
+      ? obj.baseModelId
+      : preset
+        ? preset.fallbackModelId
+        : base.baseModelId
   return {
     kind: preset ? "preset" : "custom",
     presetId: preset ? preset.id : null,
     name: sanitizeCharacterName(typeof obj.name === "string" ? obj.name : base.name),
-    bodyId,
-    outfitId,
-    colours: {
-      scarf: safeHex(colours.scarf, base.colours.scarf),
-      hat: safeHex(colours.hat, base.colours.hat),
-      bag: safeHex(colours.bag, base.colours.bag),
-      accent: safeHex(colours.accent, base.colours.accent),
-    },
-    hat,
-    glasses: Boolean(obj.glasses),
-    bag,
+    baseModelId: modelId,
+    scarfColour: safeOptionalHex(obj.scarfColour),
   }
 }
 
@@ -349,14 +291,14 @@ export function resolveCharacterModelUrl(selection: CharacterSelection): string 
   if (selection.kind === "preset") {
     const preset = familyPresetById(selection.presetId)
     if (preset) {
-      return preset.hasDedicatedGlb ? preset.modelUrl : preset.fallbackModelUrl
+      return preset.hasDedicatedGlb ? preset.modelUrl : baseModelById(preset.fallbackModelId).modelUrl
     }
   }
-  return "/models/hero_animated.glb"
+  return baseModelById(selection.baseModelId).modelUrl
 }
 
 /**
- * Checks whether the current session may select the 6 Family & Friends presets.
+ * Checks whether the current session may select the 7 Family & Friends presets.
  * In Phase 2 this will also accept Supabase profile `family_access`.
  * For Phase 1 local review, `?invited=1` or `?unlock=all` unlocks the invited tab.
  */
@@ -367,7 +309,7 @@ export function hasInvitedFamilyAccess(search: string, accountFamilyAccess = fal
   return params.get("invited") === "1" || params.get("unlock") === "all"
 }
 
-export function loadCharacterSelection(fallbackName = "Visitor"): CharacterSelection | null {
+export function loadCharacterSelection(fallbackName = "You"): CharacterSelection | null {
   try {
     const raw = localStorage.getItem(CHARACTER_STORAGE_KEY)
     if (!raw) return null
@@ -377,9 +319,10 @@ export function loadCharacterSelection(fallbackName = "Visitor"): CharacterSelec
   }
 }
 
-export function storeCharacterSelection(selection: CharacterSelection): void {
+export function storeCharacterSelection(selection: CharacterSelection | null): void {
   try {
-    localStorage.setItem(CHARACTER_STORAGE_KEY, JSON.stringify(selection))
+    if (selection) localStorage.setItem(CHARACTER_STORAGE_KEY, JSON.stringify(selection))
+    else localStorage.removeItem(CHARACTER_STORAGE_KEY)
   } catch {
     /* ignore private browsing or full storage */
   }

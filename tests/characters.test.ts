@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  BASE_MODELS,
   FAMILY_PRESETS,
   defaultCharacterSelection,
   familyPresetById,
@@ -34,11 +35,15 @@ describe("characters registry and phone memory caps", () => {
     }
   })
 
-  it("applies the 1024 phone character texture cap to /characters/ GLBs", () => {
+  it("applies the 1024 phone character texture cap to /characters/ and base GLBs", () => {
     for (const preset of FAMILY_PRESETS) {
       expect(isCharacterAssetUrl(preset.modelUrl)).toBe(true)
       expect(textureCapForUrl(preset.modelUrl, true)).toBe(PHONE_CHARACTER_TEXTURE_MAX)
       expect(textureCapForUrl(preset.modelUrl, false)).toBeNull()
+    }
+    for (const model of BASE_MODELS) {
+      expect(isCharacterAssetUrl(model.modelUrl)).toBe(true)
+      expect(textureCapForUrl(model.modelUrl, true)).toBe(PHONE_CHARACTER_TEXTURE_MAX)
     }
   })
 
@@ -58,33 +63,27 @@ describe("characters registry and phone memory caps", () => {
       kind: "preset",
       presetId: "nonexistent",
       name: "  Alex  ",
-      bodyId: "giant" as never,
-      outfitId: "unknown" as never,
-      hat: "crown" as never,
-      bag: "trunk" as never,
-      glasses: true,
-      colours: { scarf: "not-a-hex", hat: "#123456", bag: "#abcdef", accent: "oops" },
+      baseModelId: "unknown_model",
+      scarfColour: "not-a-hex",
     })
 
     const fallback = defaultCharacterSelection("Alex")
     expect(normalized.kind).toBe("custom")
     expect(normalized.presetId).toBeNull()
     expect(normalized.name).toBe("Alex")
-    expect(normalized.bodyId).toBe(fallback.bodyId)
-    expect(normalized.outfitId).toBe(fallback.outfitId)
-    expect(normalized.hat).toBe(fallback.hat)
-    expect(normalized.bag).toBe(fallback.bag)
-    expect(normalized.glasses).toBe(true)
-    expect(normalized.colours.scarf).toBe(fallback.colours.scarf)
-    expect(normalized.colours.hat).toBe("#123456")
-    expect(normalized.colours.bag).toBe("#abcdef")
+    expect(normalized.baseModelId).toBe(fallback.baseModelId)
+    expect(normalized.scarfColour).toBeNull()
   })
 
-  it("resolves fallback model URL while dedicated GLB is not yet added", () => {
+  it("resolves sculpted Mixamo fallback model URLs while bespoke GLBs are pending", () => {
     const jay = familyPresetById("jay")!
     const sel = selectionFromPreset(jay)
     expect(sel.kind).toBe("preset")
     expect(sel.presetId).toBe("jay")
-    expect(resolveCharacterModelUrl(sel)).toBe("/models/hero_animated.glb")
+    expect(sel.scarfColour).toBeNull()
+    expect(resolveCharacterModelUrl(sel)).toBe("/npcs/leo_martins.glb")
+
+    const delilah = familyPresetById("delilah")!
+    expect(resolveCharacterModelUrl(selectionFromPreset(delilah))).toBe("/models/hero_animated.glb")
   })
 })

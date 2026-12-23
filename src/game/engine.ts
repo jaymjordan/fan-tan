@@ -1792,15 +1792,27 @@ export function boot(root: HTMLElement): void {
         focusGame()
         sync()
       },
+      onReset: () => {
+        savedCharacter = null
+        storeCharacterSelection(null)
+        characterCreator = null
+        cameraOverride = null
+        applyCharacterAppearance(defaultCharacterSelection(save?.playerName || "You"))
+        if (riggedHero && save) riggedHero.setOutfit?.(save.outfit)
+        pushToast("Restored original hero")
+        focusGame()
+        sync()
+      },
       onCancel: (previous) => {
         characterCreator = null
         cameraOverride = null
         if (savedCharacter) {
           applyCharacterAppearance(savedCharacter)
-        } else if (riggedHero && save) {
-          riggedHero.applyCharacter?.(previous)
-          riggedHero.setOutfit?.(save.outfit)
+        } else {
+          applyCharacterAppearance(defaultCharacterSelection(save?.playerName || "You"))
+          if (riggedHero && save) riggedHero.setOutfit?.(save.outfit)
         }
+        void previous
         focusGame()
         sync()
       },
