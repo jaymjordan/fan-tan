@@ -24,8 +24,8 @@ There are 22 rigged GLBs on the hero's skeleton: 65 Mixamo bones with the same n
 | Sofia Reyes, classmate | `sofia_reyes.glb` | 9.8 MB | 1.63 m | 0.844 m | `idle`, `walk`, `wave` 2 s |
 | Jamal Wright, dog walker | `jamal_wright.glb` | 8.4 MB | 1.88 m | 0.973 m | `idle`, `walk`, `idle_leash` 3 s |
 | Keira Joseph, ferry skipper | `keira_joseph.glb` | 8.6 MB | 1.70 m | 0.880 m | `idle`, `walk`, `wave` 2 s |
-| Delilah, hero's mother | `delilah.glb` | 4.4 MB | 1.66 m | 0.859 m | `idle` 2 s, `walk` 1.03 s, `wave` 2 s |
-| Jay | `jay.glb` | 5.6 MB | 1.78 m | 0.922 m | `idle` 2 s, `walk` 1.03 s, `wave` 2 s |
+| Delilah, hero's mother | `delilah.glb` | 3.8 MB | 1.66 m | 0.859 m | `idle` 2 s, `walk` 1.03 s, `wave` 2 s |
+| Jay | `jay.glb` | 3.5 MB | 1.78 m | 0.922 m | `idle` 2 s, `walk` 1.03 s, `wave` 2 s |
 
 `idle` is 2 s and `walk` is 1.03 s on every NPC. Every clip loops: it starts at t = 0 and ends on its first pose.
 
