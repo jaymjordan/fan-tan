@@ -1117,6 +1117,7 @@ export function boot(root: HTMLElement): void {
     onCityLoaded: () => {
       lastClockApplied = Number.NaN
       applyClock()
+      npcsManager.setSurfaceSampler((x, z) => worldAssets.victoriaWorld.surfaceAt(x, z).y)
     },
     onBusLoaded: (bus) => npcsManager.setBus(bus),
     onMapDataLoaded: (data) => {

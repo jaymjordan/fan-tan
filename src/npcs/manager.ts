@@ -58,6 +58,31 @@ export type NpcTalkHit = {
   distance: number
 }
 
+function createContactShadow(): THREE.Mesh {
+  const canvas = document.createElement("canvas")
+  canvas.width = 64
+  canvas.height = 64
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30)
+    g.addColorStop(0, "rgba(18, 14, 10, 0.55)")
+    g.addColorStop(1, "rgba(18, 14, 10, 0)")
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, 64, 64)
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  })
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18), mat)
+  disc.rotation.x = -Math.PI / 2
+  disc.position.y = 0.025
+  return disc
+}
+
 export class NpcManager {
   private readonly scene: THREE.Scene
   private readonly entries: NpcInstance[]
@@ -68,6 +93,8 @@ export class NpcManager {
   private lastCamX = 0
   private lastCamZ = 0
   private publicMode = false
+  private surfaceSampler: ((x: number, z: number) => number) | null = null
+  private shadowDiscTemplate: THREE.Mesh | null = null
 
   constructor(scene: THREE.Scene, cast: NpcConfig[] = NPC_CAST) {
     this.scene = scene
@@ -103,15 +130,45 @@ export class NpcManager {
     })
   }
 
+  /** Sets a ground-height sampler so NPCs snap cleanly to sidewalks, roads, and plazas. */
+  setSurfaceSampler(sampler: (x: number, z: number) => number): void {
+    this.surfaceSampler = sampler
+    for (const entry of this.entries) {
+      if (entry.cfg.attachToBus) continue
+      const y = this.sampleGround(entry.basePos.x, entry.basePos.z, entry.basePos.y)
+      entry.basePos.y = y
+      entry.worldPos.y = this.sampleGround(entry.worldPos.x, entry.worldPos.z, y)
+      if (entry.root) entry.root.position.y = entry.worldPos.y
+      if (entry.counterMesh) this.placeCounter(entry)
+    }
+  }
+
+  /** Shares the cached GLB loader for story-spot NPCs. */
+  loadModel(url: string): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+    let cached = this.modelCache.get(url)
+    if (!cached) {
+      cached = loadGameGltf(url)
+      this.modelCache.set(url, cached)
+    }
+    return cached
+  }
+
+  private sampleGround(x: number, z: number, fallbackY = 0): number {
+    if (!this.surfaceSampler) return fallbackY
+    const y = this.surfaceSampler(x, z)
+    return Number.isFinite(y) ? y : fallbackY
+  }
+
   /** Updates anchor positions once `map_data.json` landmarks are available. */
   setLandmarks(landmarks: LandmarkLike[]): void {
     for (const entry of this.entries) {
       if (entry.cfg.attachToBus) continue
-      const [x, y, z] = resolveNpcPosition(entry.cfg, landmarks)
+      const [x, rawY, z] = resolveNpcPosition(entry.cfg, landmarks)
+      const y = this.sampleGround(x, z, rawY)
       entry.basePos.set(x, y, z)
       entry.worldPos.set(x, y, z)
       entry.patrolPoints = (entry.cfg.patrolOffsets ?? []).map(
-        ([dx, dz]) => new THREE.Vector3(x + dx, y, z + dz),
+        ([dx, dz]) => new THREE.Vector3(x + dx, this.sampleGround(x + dx, z + dz, y), z + dz),
       )
       if (entry.root) entry.root.position.copy(entry.worldPos)
       if (entry.counterMesh) this.placeCounter(entry)
@@ -309,8 +366,12 @@ export class NpcManager {
         model.rotation.set(0, entry.cfg.yaw, 0)
         this.busObject.add(model)
       } else {
+        entry.worldPos.y = this.sampleGround(entry.worldPos.x, entry.worldPos.z, entry.worldPos.y)
         model.position.copy(entry.worldPos)
         model.rotation.set(0, entry.facingYaw, 0)
+        if (!this.shadowDiscTemplate) this.shadowDiscTemplate = createContactShadow()
+        const disc = this.shadowDiscTemplate.clone()
+        model.add(disc)
         this.scene.add(model)
       }
 
@@ -444,6 +505,7 @@ export class NpcManager {
     const step = Math.min(dist, PATROL_SPEED * dt)
     entry.worldPos.x += (dx / dist) * step
     entry.worldPos.z += (dz / dist) * step
+    entry.worldPos.y = this.sampleGround(entry.worldPos.x, entry.worldPos.z, entry.worldPos.y)
 
     const targetYaw = Math.atan2(dx, dz)
     const diff = Math.atan2(Math.sin(targetYaw - entry.facingYaw), Math.cos(targetYaw - entry.facingYaw))
