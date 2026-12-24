@@ -9,10 +9,12 @@ import {
   selectionFromPreset,
   type CharacterSelection,
 } from "../content/characters"
+import { PASSPORT_SCARF_UNLOCKS } from "./publicMode"
 
 export type CharacterCreatorOptions = {
   container: HTMLElement
   invitedAccess: boolean
+  passportStampCount?: number
   initial: CharacterSelection
   onPreview: (draft: CharacterSelection) => void
   onSave: (finalSelection: CharacterSelection) => void
@@ -62,6 +64,8 @@ export function openCharacterCreator(opts: CharacterCreatorOptions): CharacterCr
     opts.onPreview(cloneSelection(draft))
   }
 
+  const stampCount = opts.passportStampCount ?? 0
+
   const renderScarfSwatches = (): string => `
     <div class="char-swatches" role="group" aria-label="Scarf colour">
       <button type="button" class="mini${draft.scarfColour === null ? " active" : ""}" data-scarf="none">None</button>
@@ -73,6 +77,23 @@ export function openCharacterCreator(opts: CharacterCreatorOptions): CharacterCr
             swatch.name,
           )}" style="background:${swatch.hex}"></button>`,
       ).join("")}
+    </div>
+    <div class="char-unlock-row">
+      <span class="char-sub">Passport rewards (${stampCount} stamps):</span>
+      <div class="char-swatches" role="group" aria-label="Passport reward scarf colours">
+        ${PASSPORT_SCARF_UNLOCKS.map((reward) => {
+          const unlocked = stampCount >= reward.requiredStamps
+          const active = draft.scarfColour?.toLowerCase() === reward.hex.toLowerCase()
+          const tip = unlocked
+            ? `${reward.name} (Unlocked)`
+            : `${reward.name} (Unlock at ${reward.requiredStamps} Passport stamps)`
+          return `<button type="button" class="char-swatch${active ? " active" : ""}${unlocked ? "" : " locked"}" ${
+            unlocked ? `data-scarf="${reward.hex}"` : "disabled"
+          } title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}" style="background:${reward.hex}">${
+            unlocked ? "" : "🔒"
+          }</button>`
+        }).join("")}
+      </div>
     </div>`
 
   const renderFamilyTab = (): string => {

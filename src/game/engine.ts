@@ -72,7 +72,7 @@ import {
 import { getVolume, loadMute, playChime, playMotif, setMuted, setTune, setVolume, unlockAudio, updateAmbience, updateSpatialAudio } from "./audio"
 import { adventYear, birthdayAge, birthdayUnlocked, calendarBanner, isDoorUnlocked, isTodayDoor, readOverride, wantsRevealPreview, weekdayFor } from "./calendar"
 import { birthdayChoice, recordBirthday } from "./birthday"
-import { activeGuides, currentDest, currentLead, displayName, enterDay, fill, guideMarkers, isJittery, newGame, questViews } from "./logic"
+import { currentDest, currentLead, displayName, enterDay, fill, isJittery, newGame, questViews } from "./logic"
 import { pumpQueue } from "./runner"
 import {
   approveMarks,
@@ -106,9 +106,15 @@ import { openCharacterCreator, type CharacterCreatorHandle } from "./characterCr
 import {
   QUICK_JUMP_SPOTS,
   canAccessDecemberStory,
+  checkNearbyLandmark,
+  emoteDefById,
+  minigamePromptForSpot,
+  recordNpcMet,
   recordPassportStamp,
+  totalPassportStamps,
   type GameMode,
 } from "./publicMode"
+import { createMinigameSigns } from "../world/minigameSigns"
 import { PublicPlayersManager } from "./publicPlayers"
 import { configuredStoryToken, isSupabaseConfigured } from "../supabase/client"
 import {
@@ -127,7 +133,7 @@ import {
   saveCloudProgress,
   type PublicProgress,
 } from "../supabase/storage"
-import { mount, type View, type WalkHud } from "./ui"
+import { mount, type PassportTab, type View, type WalkHud } from "./ui"
 
 const RADIUS = 0.32
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
@@ -179,6 +185,8 @@ export function boot(root: HTMLElement): void {
   let authNote: string | null = null
   let authBusy = false
   let passportOpen = false
+  let passportTab: PassportTab = "minigames"
+  let emoteSitting = false
   let publicOnlineCount = 1
   let publicProgress: PublicProgress = loadLocalPublicProgress()
   let lastPublicProgressSaveMs = 0
@@ -337,19 +345,64 @@ export function boot(root: HTMLElement): void {
       }
       sync()
     },
+    passportTab: (tab) => {
+      passportTab = tab
+      sync()
+    },
     quickJump: (spotId) => {
       const spot = QUICK_JUMP_SPOTS.find((s) => s.id === spotId)
       if (!spot) return
       passportOpen = false
+      emoteSitting = false
       place({ map: spot.map, x: spot.x, y: spot.z, facing: facingFromYaw(spot.yaw), yaw: spot.yaw })
       pushToast(`Arrived at ${spot.label}`)
       focusGame()
       sync()
     },
+    jumpToCoords: (x, z, targetYaw, label) => {
+      passportOpen = false
+      emoteSitting = false
+      place({ map: "chinatown", x, y: z, facing: facingFromYaw(targetYaw), yaw: targetYaw })
+      pushToast(`Arrived at ${label}`)
+      focusGame()
+      sync()
+    },
+    startFamilyRoomHere: () => {
+      const activeName = savedCharacter?.name || accountProfile?.displayName || save?.playerName || "You"
+      passportOpen = false
+      pauseOpen = false
+      void multiplayer
+        .createRoom(activeName)
+        .then((roomCode) => {
+          coopOpen = true
+          const url = shareableInviteUrl(location.href, roomCode) ?? `${location.origin}${location.pathname}?room=${roomCode}`
+          void navigator.clipboard?.writeText(url).then(
+            () => pushToast(`Family Room ${roomCode} ready. Invite link copied!`),
+            () => pushToast(`Family Room ${roomCode} ready.`),
+          )
+          sync()
+        })
+        .catch((e) => {
+          pushToast(e instanceof Error ? e.message : "Family Room server is unavailable right now.")
+          sync()
+        })
+    },
     publicEmote: (kind) => {
       if (gameMode !== "public") return
+      const def = emoteDefById(kind)
+      if (kind === "sit") {
+        emoteSitting = !emoteSitting
+        if (emoteSitting) {
+          publicPlayers.sendEmote("sit")
+          if (def) pushToast(`You: ${def.label}`)
+        }
+        sync()
+        return
+      }
+      if (emoteSitting) emoteSitting = false
       publicPlayers.sendEmote(kind)
-      pushToast(kind === "wave" ? "You wave hello" : "You cheer")
+      if (def) pushToast(def.selfToast)
+      sync()
     },
     askReset: () => {
       confirmReset = true
@@ -966,6 +1019,8 @@ export function boot(root: HTMLElement): void {
     }
     scenery.group.add(mysteryBoard)
   }
+  const minigameSigns = createMinigameSigns()
+  scenery.group.add(minigameSigns.group)
   let comms: CommsManager | null = null
   let commsUi: CommsUiHandle | null = null
   const multiplayer = new MultiplayerManager(scene, pushToast, () => {
@@ -1901,6 +1956,7 @@ export function boot(root: HTMLElement): void {
     characterCreator = openCharacterCreator({
       container: stageEl,
       invitedAccess: hasFamilyInvite(),
+      passportStampCount: totalPassportStamps(publicProgress.stamps),
       initial,
       onPreview: (draft) => {
         applyCharacterAppearance(draft)
@@ -2034,11 +2090,6 @@ export function boot(root: HTMLElement): void {
       obj.receiveShadow = true
     }
   })
-  const marker = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.22, 0),
-    new THREE.MeshBasicMaterial({ color: "#f0d78a" }),
-  )
-  scene.add(marker)
   const rainGeo = new THREE.BufferGeometry()
   const rainCount = quality === "high" ? 520 : quality === "medium" ? 360 : 200
   const rainPos = new Float32Array(rainCount * 3)
@@ -3695,6 +3746,11 @@ export function boot(root: HTMLElement): void {
     }
     if (hit.kind === "npc") {
       applyNpcTalk(save)
+      if (gameMode === "public" && recordNpcMet(publicProgress, hit.npc.id)) {
+        playChime("clue")
+        pushToast(`Met ${hit.npc.name} · Passport updated`)
+        void saveCloudProgress(accountProfile?.userId ?? null, publicProgress)
+      }
       if (hit.npc.id === "arjun_gill") {
         freezeInput()
         bubble = {
@@ -3774,6 +3830,10 @@ export function boot(root: HTMLElement): void {
       launchSalishCrossing()
       return
     }
+    if (hit.spot.id === "douglas_bus_race") {
+      launchBusRace()
+      return
+    }
     if (hit.spot.id === "bus_driver") {
       pluginContext.choose("Denise Okada", "Want to take the 30 double-decker for an after-hours run up Douglas?", [
         { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
@@ -3836,17 +3896,22 @@ export function boot(root: HTMLElement): void {
               ? `Press E to talk · ${hit.npc.name}`
               : hit.kind === "dog"
                 ? `Press E to pet ${current.dogName}`
-                : `Look · ${hit.spot.label}`
+                : (minigamePromptForSpot(hit.spot.id) ?? `Look · ${hit.spot.label}`)
       : null
     const hour = Math.floor(clock)
     const minute = Math.floor((clock % 1) * 60)
+    const timeStr = `${hour}:${minute.toString().padStart(2, "0")}`
+    const dayStr =
+      gameMode === "public"
+        ? `Public Victoria · ${timeStr}`
+        : `${current.activeDay ? `Dec ${current.activeDay} · ${weekdayFor(current.activeDay, year)}` : ""} · ${timeStr}`
     return {
       place: worldAssets.victoriaWorld.isInHomeInterior()
         ? "101-555 Chatham St · Home"
         : isInsideFoodCourt(px, pz)
           ? "Uptown Food Court"
           : zoneAt(px, pz).name,
-      when: `${current.activeDay ? `Dec ${current.activeDay} · ${weekdayFor(current.activeDay, year)}` : ""} · ${hour}:${minute.toString().padStart(2, "0")}${debug ? ` · ${px.toFixed(0)},${pz.toFixed(0)}` : ""}`,
+      when: `${dayStr}${debug ? ` · ${px.toFixed(0)},${pz.toFixed(0)}` : ""}`,
       prompt,
     }
   }
@@ -3979,8 +4044,10 @@ export function boot(root: HTMLElement): void {
       mode: gameMode,
       publicOnlineCount,
       passportOpen,
+      passportTab,
       passportStamps: publicProgress.stamps,
       passportBestScores: publicProgress.bestScores,
+      emoteSitting,
     }
   }
 
@@ -4153,6 +4220,10 @@ export function boot(root: HTMLElement): void {
       let targetZ = 0
       const activeSpeed = (shiftHeld ? RUN_SPEED : feel.speed) * speedScale
       if (movementStrength(inputLength) > 0) {
+        if (emoteSitting) {
+          emoteSitting = false
+          sync()
+        }
         const strength = movementStrength(inputLength)
         fwd /= inputLength
         strafe /= inputLength
@@ -4277,7 +4348,7 @@ export function boot(root: HTMLElement): void {
         if (shouldFollowCamera(fwd, strafe, moving, dragging || now <= dragUntil, camExtra)) {
           cameraYaw += yawDelta * (1 - Math.exp(-dt * feel.follow))
         }
-        hero.group.position.set(px, py, pz)
+        hero.group.position.set(px, py - (emoteSitting && riggedHero ? 0.34 : 0), pz)
         hero.group.rotation.y = yaw
         if (shotParam === "bus_cab") {
           hero.group.visible = false
@@ -4292,7 +4363,7 @@ export function boot(root: HTMLElement): void {
         const heroSpeedMps = dt > 0 ? moved / dt : 0
         if (!riggedHero) hero.tick(moving, dt)
         if (riggedHero) {
-          const atFoodSeat = pluginSeated || (Math.hypot(px - 66, pz - 66) < 2.4 && heroSpeedMps < 0.12)
+          const atFoodSeat = emoteSitting || pluginSeated || (Math.hypot(px - 66, pz - 66) < 2.4 && heroSpeedMps < 0.12)
           riggedHero.updateMotion(heroSpeedMps, atFoodSeat, dt)
         }
         const heel = computeHeelTarget(px, pz, yaw, (x, z, r) => worldAssets.victoriaWorld.blocked(x, z, r, dogY))
@@ -4362,6 +4433,14 @@ export function boot(root: HTMLElement): void {
         watchingRain,
       )
       if (gameMode === "public") {
+        if (!worldAssets.victoriaWorld.isInHomeInterior() && !worldAssets.victoriaWorld.getActiveRoom()) {
+          const lm = checkNearbyLandmark(publicProgress, px, pz)
+          if (lm) {
+            playChime("quest")
+            pushToast(`Landmark stamped: ${lm.title}`)
+            void saveCloudProgress(accountProfile?.userId ?? null, publicProgress)
+          }
+        }
         const activeSel = savedCharacter ?? defaultCharacterSelection(accountProfile?.displayName || "Visitor")
         publicPlayers.switchMap(mpMap, activeSel)
         publicPlayers.update(
@@ -4375,7 +4454,7 @@ export function boot(root: HTMLElement): void {
             vx: walkX,
             vz: walkZ,
             speed: dt > 0 ? moved / dt : 0,
-            atSeat: !!seatedAt || !!ridingBus || !!pluginSeated,
+            atSeat: !!seatedAt || !!ridingBus || !!pluginSeated || emoteSitting,
             map: mpMap,
           },
           watchingRain,
@@ -4425,20 +4504,12 @@ export function boot(root: HTMLElement): void {
       if (inHome) {
         worldAssets.getHomeInterior()?.updateDoors(dt, now)
       }
-      const guides = guideMarkers(save)
-      const active = activeGuides(save)[0]
-      const mark = guides.find((item) => item.id === active?.objectId) ?? guides[0]
-      marker.visible = !!mark && !bubble && !shotParam
-      if (mark) {
-        const markBaseY = insideBusPack(mark.x, mark.z) ? (py >= 1.2 ? 3.6 : 1.72) : 2.1
-        marker.position.set(mark.x, markBaseY + Math.sin(now / 280) * 0.15, mark.z)
-        ;(marker.material as THREE.MeshBasicMaterial).color.set(mark.side ? "#7dcea0" : "#f0d78a")
-      }
       if (!pauseOpen) {
         clock += dt * 0.003
         if (clock > 21.5) clock = 7.6
       }
       applyClock()
+      minigameSigns.update(now, nightW)
       if (cameraOverride) {
         cameraOverride(dt, camera, cameraLook)
         camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)

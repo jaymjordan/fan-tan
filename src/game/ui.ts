@@ -2,7 +2,22 @@ import type { HuntStop, HuntVisit } from "./hunt"
 import { partyProgress, type PartyState } from "./party"
 import type { ControlFeel } from "./controls"
 import { BIRTHDAY_CHOICES, type BirthdayChoice } from "./birthday"
-import { PASSPORT_STAMPS, QUICK_JUMP_SPOTS, type GameMode } from "./publicMode"
+import {
+  LANDMARK_STAMPS,
+  PASSPORT_SCARF_UNLOCKS,
+  PASSPORT_STAMPS,
+  PUBLIC_EMOTES,
+  QUICK_JUMP_SPOTS,
+  formatPassportBest,
+  nextPassportUnlock,
+  type GameMode,
+  type PublicEmoteKind,
+} from "./publicMode"
+import { NPC_CAST } from "../npcs/cast"
+
+export type PassportTab = "minigames" | "places" | "rewards"
+
+const OUTDOOR_NEIGHBOURS = NPC_CAST.filter((c) => !c.attachToBus && !c.interiorRoom)
 
 export type DoorView = {
   day: number
@@ -110,8 +125,10 @@ export type View =
       mode: GameMode
       publicOnlineCount: number
       passportOpen: boolean
+      passportTab: PassportTab
       passportStamps: string[]
       passportBestScores: Record<string, number>
+      emoteSitting: boolean
     }
 
 export type Hooks = {
@@ -122,8 +139,11 @@ export type Hooks = {
   authGuest: () => void
   authSignOut: () => void
   passport: (open: boolean) => void
+  passportTab: (tab: PassportTab) => void
   quickJump: (spotId: string) => void
-  publicEmote: (kind: "wave" | "cheer") => void
+  jumpToCoords: (x: number, z: number, yaw: number, label: string) => void
+  startFamilyRoomHere: () => void
+  publicEmote: (kind: PublicEmoteKind) => void
   askReset: () => void
   cancelReset: () => void
   openDay: (day: number) => void
@@ -170,7 +190,6 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
             <button type="button" data-act="days">Days</button>
             <button type="button" data-act="journal">Journal</button>
             <button type="button" data-act="passport" hidden>Passport</button>
-            <button type="button" data-act="public-wave" hidden>Wave</button>
             <span class="online-pill" data-online-pill hidden>1 in Victoria</span>
             <button type="button" data-act="quality" data-debug-only="1">Gfx</button>
             <button type="button" data-act="fur" data-debug-only="1" aria-label="Toggle dog fur">Fur</button>
@@ -193,6 +212,12 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
       <div class="stage">
         <canvas tabindex="0" aria-label="Walk around Victoria"></canvas>
         <div class="prompt" hidden></div>
+        <div class="emote-bar" role="toolbar" aria-label="Emotes" hidden>
+          ${PUBLIC_EMOTES.map(
+            (e) =>
+              `<button type="button" class="emote-btn" data-emote="${e.id}" aria-label="${escapeHtml(e.label)}" title="${escapeHtml(e.label)}"><span aria-hidden="true">${e.icon}</span><span class="emote-label">${escapeHtml(e.id === "drink" ? "Drink" : e.label)}</span></button>`,
+          ).join("")}
+        </div>
         <div class="fx-hearts" aria-hidden="true"></div>
         <div class="toasts"></div>
         <div class="osm-credit" style="position:absolute;left:12px;bottom:8px;font:500 11px/1.2 system-ui,sans-serif;color:rgba(255,255,255,0.78);background:rgba(15,20,28,0.45);padding:2px 6px;border-radius:4px;pointer-events:none;z-index:3;">© OpenStreetMap contributors</div>
@@ -233,7 +258,15 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
               </div>
               <button type="button" class="mini" data-act="close-passport">Close</button>
             </div>
+            <div class="passport-tabs" role="tablist" aria-label="Passport sections">
+              <button type="button" role="tab" data-passport-tab="minigames">Minigames</button>
+              <button type="button" role="tab" data-passport-tab="places">Places &amp; People</button>
+              <button type="button" role="tab" data-passport-tab="rewards">Rewards &amp; Travel</button>
+            </div>
             <div class="passport-body"></div>
+            <div class="passport-footer">
+              <button type="button" class="btn" data-act="start-family-room">Start Family Room Here</button>
+            </div>
           </div>
         </div>
         <div class="fade"></div>
@@ -304,7 +337,32 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     if (action === "auth-signout") hooks.authSignOut()
     if (action === "passport") hooks.passport(true)
     if (action === "close-passport") hooks.passport(false)
-    if (action === "public-wave") hooks.publicEmote("wave")
+    if (action === "start-family-room") {
+      hooks.startFamilyRoomHere()
+      return
+    }
+    const emoteId = target.closest<HTMLElement>("[data-emote]")?.dataset.emote
+    if (emoteId === "wave" || emoteId === "cheer" || emoteId === "drink" || emoteId === "sit") {
+      hooks.publicEmote(emoteId)
+      return
+    }
+    const pTab = target.closest<HTMLElement>("[data-passport-tab]")?.dataset.passportTab
+    if (pTab === "minigames" || pTab === "places" || pTab === "rewards") {
+      hooks.passportTab(pTab)
+      return
+    }
+    const jumpMiniId = target.closest<HTMLElement>("[data-jump-minigame]")?.dataset.jumpMinigame
+    if (jumpMiniId) {
+      const def = PASSPORT_STAMPS.find((s) => s.id === jumpMiniId)
+      if (def) hooks.jumpToCoords(def.jump.x, def.jump.z, def.jump.yaw, def.title)
+      return
+    }
+    const jumpLmId = target.closest<HTMLElement>("[data-jump-landmark]")?.dataset.jumpLandmark
+    if (jumpLmId) {
+      const lm = LANDMARK_STAMPS.find((l) => l.id === jumpLmId)
+      if (lm) hooks.jumpToCoords(lm.x, lm.z, lm.yaw, lm.title)
+      return
+    }
     const jumpId = target.closest<HTMLElement>("[data-jump]")?.dataset.jump
     if (jumpId) {
       hooks.quickJump(jumpId)
@@ -608,7 +666,13 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     q<HTMLButtonElement>('[data-act="days"]').hidden = isPublic
     q<HTMLButtonElement>('[data-act="journal"]').hidden = isPublic
     q<HTMLButtonElement>('[data-act="passport"]').hidden = !isPublic
-    q<HTMLButtonElement>('[data-act="public-wave"]').hidden = !isPublic
+    const emoteBar = q<HTMLElement>(".emote-bar")
+    emoteBar.hidden = !isPublic || Boolean(view.dialogue) || view.pauseOpen || view.passportOpen || view.coopOpen
+    for (const btn of emoteBar.querySelectorAll<HTMLButtonElement>("[data-emote]")) {
+      const active = btn.dataset.emote === "sit" && view.emoteSitting
+      btn.classList.toggle("active", active)
+      btn.setAttribute("aria-pressed", String(active))
+    }
     const onlinePill = q<HTMLElement>("[data-online-pill]")
     onlinePill.hidden = !isPublic
     if (isPublic) {
@@ -645,7 +709,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
            </div>`
         : `<p>Walk around Victoria together with up to 10 friends.</p>
            <div class="row">
-             <button type="button" class="btn" data-coop="create">Create room</button>
+             <button type="button" class="btn" data-act="start-family-room">Start Family Room Here</button>
            </div>
            <label>Or join with 8-character code
              <input id="coop-code" maxlength="8" autocomplete="off" placeholder="ABCD2345" style="text-transform:uppercase">
@@ -678,23 +742,87 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     passportEl.hidden = !view.passportOpen
     if (view.passportOpen) {
       const stampCount = view.passportStamps.length
-      q<HTMLElement>(".passport-body").innerHTML = `
-        <p class="fine" style="margin-top:0">Stamps collected: <strong>${stampCount}/${PASSPORT_STAMPS.length}</strong></p>
-        <div class="passport-grid">
-          ${PASSPORT_STAMPS.map((s) => {
-            const done = view.passportStamps.includes(s.id)
-            const best = view.passportBestScores[s.id]
-            return `<div class="passport-stamp${done ? " done" : ""}">
-              <strong>${escapeHtml(s.title)}</strong>
-              <small>${escapeHtml(s.place)}</small>
-              <span>${done ? (best !== undefined && s.scoreLabel ? `${escapeHtml(s.scoreLabel)}: ${best}` : "Stamped") : "Not stamped yet"}</span>
-            </div>`
-          }).join("")}
-        </div>
-        <h3 class="passport-sub">Quick jump around Victoria</h3>
-        <div class="row" style="margin-top:8px">
-          ${QUICK_JUMP_SPOTS.map((spot) => `<button type="button" class="mini" data-jump="${spot.id}">${escapeHtml(spot.label)}</button>`).join("")}
+      const goalMax = PASSPORT_SCARF_UNLOCKS[PASSPORT_SCARF_UNLOCKS.length - 1]?.requiredStamps ?? 12
+      const pct = Math.min(100, Math.round((stampCount / goalMax) * 100))
+      const nextUnlock = nextPassportUnlock(stampCount)
+      for (const tabBtn of passportEl.querySelectorAll<HTMLButtonElement>("[data-passport-tab]")) {
+        const active = tabBtn.dataset.passportTab === view.passportTab
+        tabBtn.classList.toggle("active", active)
+        tabBtn.setAttribute("aria-selected", String(active))
+      }
+      const progressHeader = `
+        <div class="passport-progress-wrap">
+          <div class="passport-progress-row">
+            <span><strong>${stampCount}</strong> stamps collected</span>
+            <small>${nextUnlock ? `Next scarf: ${escapeHtml(nextUnlock.name)} (${nextUnlock.requiredStamps - stampCount} more)` : "All reward scarves unlocked!"}</small>
+          </div>
+          <div class="passport-progress"><i style="width:${pct}%"></i></div>
         </div>`
+
+      let bodyHtml = ""
+      if (view.passportTab === "minigames") {
+        const miniDone = PASSPORT_STAMPS.filter((s) => view.passportStamps.includes(s.id)).length
+        bodyHtml = `
+          <p class="fine" style="margin-top:6px">Minigame stamps: <strong>${miniDone}/${PASSPORT_STAMPS.length}</strong></p>
+          <div class="passport-grid">
+            ${PASSPORT_STAMPS.map((s) => {
+              const done = view.passportStamps.includes(s.id)
+              const best = view.passportBestScores[s.id]
+              const scoreText =
+                best !== undefined ? formatPassportBest(s, best) : done ? "Stamped" : "Not stamped yet"
+              return `<div class="passport-stamp${done ? " done" : ""}">
+                <strong>${done ? "✦ " : ""}${escapeHtml(s.title)}</strong>
+                <small>${escapeHtml(s.place)}</small>
+                <span>${escapeHtml(scoreText)}</span>
+                <button type="button" class="mini passport-go" data-jump-minigame="${s.id}">Go there</button>
+              </div>`
+            }).join("")}
+          </div>`
+      } else if (view.passportTab === "places") {
+        const lmDone = LANDMARK_STAMPS.filter((l) => view.passportStamps.includes(l.id)).length
+        const metCount = OUTDOOR_NEIGHBOURS.filter((n) => view.passportStamps.includes(`npc:${n.id}`)).length
+        bodyHtml = `
+          <h3 class="passport-sub">Victoria Landmarks (${lmDone}/${LANDMARK_STAMPS.length})</h3>
+          <div class="passport-grid">
+            ${LANDMARK_STAMPS.map((lm) => {
+              const done = view.passportStamps.includes(lm.id)
+              return `<div class="passport-stamp${done ? " done" : ""}">
+                <strong>${done ? "✦ " : ""}${escapeHtml(lm.title)}</strong>
+                <small>${escapeHtml(lm.neighbourhood)}</small>
+                <span>${done ? "Visited" : "Walk nearby to stamp"}</span>
+                <button type="button" class="mini passport-go" data-jump-landmark="${lm.id}">Go there</button>
+              </div>`
+            }).join("")}
+          </div>
+          <h3 class="passport-sub">Victoria Neighbours Met (${metCount}/${OUTDOOR_NEIGHBOURS.length})</h3>
+          <div class="passport-npc-chips">
+            ${OUTDOOR_NEIGHBOURS.map((npc) => {
+              const met = view.passportStamps.includes(`npc:${npc.id}`)
+              return `<span class="passport-npc-chip${met ? " met" : ""}">${met ? "✦ " : ""}${escapeHtml(npc.name)}</span>`
+            }).join("")}
+          </div>`
+      } else {
+        bodyHtml = `
+          <h3 class="passport-sub">Scarf Colour Rewards</h3>
+          <p class="fine" style="margin-top:4px">Earned scarves appear in the Character selector. Zero extra textures, safe on phones.</p>
+          <div class="passport-grid">
+            ${PASSPORT_SCARF_UNLOCKS.map((r) => {
+              const unlocked = stampCount >= r.requiredStamps
+              return `<div class="passport-reward-card${unlocked ? " unlocked" : ""}">
+                <span class="reward-dot" style="background:${r.hex}"></span>
+                <div>
+                  <strong>${escapeHtml(r.name)}</strong>
+                  <small>${unlocked ? "Unlocked in Character" : `${r.requiredStamps} stamps required`}</small>
+                </div>
+              </div>`
+            }).join("")}
+          </div>
+          <h3 class="passport-sub">Quick Jump Around Victoria</h3>
+          <div class="row" style="margin-top:8px">
+            ${QUICK_JUMP_SPOTS.map((spot) => `<button type="button" class="mini" data-jump="${spot.id}">${escapeHtml(spot.label)}</button>`).join("")}
+          </div>`
+      }
+      q<HTMLElement>(".passport-body").innerHTML = `${progressHeader}${bodyHtml}`
     }
     const tracker = q<HTMLElement>(".tracker")
     tracker.hidden = isPublic

@@ -1,10 +1,26 @@
 import { describe, expect, it } from "vitest"
 import {
+  LANDMARK_STAMPS,
+  MINIGAME_SPOT_PROMPTS,
+  PASSPORT_SCARF_UNLOCKS,
   PASSPORT_STAMPS,
+  PUBLIC_EMOTES,
   QUICK_JUMP_SPOTS,
   canAccessDecemberStory,
+  checkNearbyLandmark,
+  collectedLandmarkIds,
+  collectedMinigameIds,
+  emoteDefById,
+  formatPassportBest,
+  metNpcIds,
+  minigamePromptForSpot,
+  nextPassportUnlock,
+  recordNpcMet,
   recordPassportStamp,
+  totalPassportStamps,
+  unlockedPassportScarves,
 } from "../src/game/publicMode"
+import { MINIGAME_SIGN_PLACEMENTS, createMinigameSigns } from "../src/world/minigameSigns"
 import {
   PHONE_MAX_UNIQUE_REMOTE_GLBS,
   smoothRemotePose,
@@ -191,5 +207,56 @@ describe("remote player smoothing, phone caps, and Victoria Passport", () => {
     const normalized = normalizePublicProgress({ stamps: ["pinball", "pinball", "ferry"], bestScores: { pinball: 18400 } })
     expect(normalized.stamps).toEqual(["pinball", "ferry"])
     expect(normalized.bestScores.pinball).toBe(18400)
+  })
+
+  it("provides uniform Play prompts and brass-and-lantern signs for all 7 minigames", () => {
+    expect(Object.keys(MINIGAME_SPOT_PROMPTS).length).toBe(7)
+    expect(MINIGAME_SIGN_PLACEMENTS.length).toBe(7)
+    for (const stamp of PASSPORT_STAMPS) {
+      const prompt = minigamePromptForSpot(stamp.spotId)
+      expect(prompt).toMatch(/^Play /)
+      expect(MINIGAME_SIGN_PLACEMENTS.some((s) => s.spotId === stamp.spotId)).toBe(true)
+    }
+    expect(minigamePromptForSpot("nonexistent_spot")).toBeNull()
+    expect(formatPassportBest(PASSPORT_STAMPS[0], 5)).toBe("Best rating: 5 / 5")
+    expect(formatPassportBest(PASSPORT_STAMPS[2], 12500)).toBe("High score: 12,500 pts")
+
+    // Safe to construct in Node without DOM canvas
+    const signs = createMinigameSigns()
+    expect(signs.group.children.length).toBe(7)
+    signs.update(1000, 0.5)
+  })
+
+  it("tracks landmarks, neighbours met, and zero-texture scarf reward unlocks", () => {
+    const prog = defaultPublicProgress()
+    expect(checkNearbyLandmark(prog, 999, 999)).toBeNull()
+
+    const gate = checkNearbyLandmark(prog, 0, -2)
+    expect(gate?.id).toBe("landmark:gate")
+    expect(checkNearbyLandmark(prog, 0, -2)).toBeNull() // no duplicate stamp
+
+    expect(recordNpcMet(prog, "june_lau")).toBe(true)
+    expect(recordNpcMet(prog, "june_lau")).toBe(false)
+    expect(recordNpcMet(prog, "walter_leung")).toBe(true)
+    recordPassportStamp(prog, "ferry", 4)
+
+    expect(LANDMARK_STAMPS.length).toBe(6)
+    expect(collectedLandmarkIds(prog)).toEqual(["landmark:gate"])
+    expect(metNpcIds(prog)).toEqual(["june_lau", "walter_leung"])
+    expect(collectedMinigameIds(prog)).toEqual(["ferry"])
+    expect(totalPassportStamps(prog.stamps)).toBe(4)
+
+    expect(PASSPORT_SCARF_UNLOCKS.map((s) => s.requiredStamps)).toEqual([3, 6, 9, 12])
+    expect(unlockedPassportScarves(2).length).toBe(0)
+    expect(unlockedPassportScarves(4).map((s) => s.id)).toEqual(["copper"])
+    expect(nextPassportUnlock(4)?.id).toBe("seafoam")
+    expect(nextPassportUnlock(12)).toBeNull()
+  })
+
+  it("defines all 4 non-verbal cozy emotes", () => {
+    expect(PUBLIC_EMOTES.map((e) => e.id)).toEqual(["wave", "cheer", "drink", "sit"])
+    expect(emoteDefById("wave")?.toastSuffix).toBe("waves hello")
+    expect(emoteDefById("drink")?.badgeText).toContain("Warm drink")
+    expect(emoteDefById("unknown")).toBeUndefined()
   })
 })
