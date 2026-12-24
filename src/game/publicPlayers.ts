@@ -20,9 +20,84 @@ import {
   shouldUnloadNpc,
 } from "../world/memory"
 import { heroTimeScaleForSpeed } from "./controls"
+import { emoteDefById, type PublicEmoteKind } from "./publicMode"
 
 /** Phone cap on simultaneously loaded unique remote character GLBs to protect iPhone Safari memory. */
 export const PHONE_MAX_UNIQUE_REMOTE_GLBS = 6
+
+const EMOTE_BADGE_DURATION_MS = 3500
+const EMOTE_BADGE_FADE_MS = 800
+
+export type EmoteBadgeEntry = {
+  sprite: THREE.Sprite
+  mat: THREE.SpriteMaterial
+  tex: THREE.CanvasTexture
+  startedAt: number
+  expiresAt: number
+}
+
+/** Builds a lightweight warm lantern-styled overhead pill sprite for public-world emotes. */
+export function createEmoteBadgeSprite(text: string, nowMs: number): EmoteBadgeEntry {
+  const canvas = document.createElement("canvas")
+  canvas.width = 256
+  canvas.height = 64
+  const ctx = canvas.getContext("2d")
+  if (ctx) {
+    ctx.clearRect(0, 0, 256, 64)
+    ctx.fillStyle = "rgba(22, 18, 15, 0.9)"
+    ctx.strokeStyle = "#f0d78a"
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.roundRect(10, 10, 236, 44, 22)
+    ctx.fill()
+    ctx.stroke()
+    ctx.font = "600 22px system-ui, -apple-system, sans-serif"
+    ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
+    ctx.fillStyle = "#faf3e4"
+    ctx.fillText(text.slice(0, 22), 128, 33)
+  }
+  const tex = new THREE.CanvasTexture(canvas)
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 1 })
+  const sprite = new THREE.Sprite(mat)
+  sprite.position.set(0, 2.34, 0)
+  sprite.scale.set(1.45, 0.36, 1)
+  return {
+    sprite,
+    mat,
+    tex,
+    startedAt: nowMs,
+    expiresAt: nowMs + EMOTE_BADGE_DURATION_MS,
+  }
+}
+
+export function disposeEmoteBadge(parent: THREE.Object3D, entry: EmoteBadgeEntry | null): void {
+  if (!entry) return
+  parent.remove(entry.sprite)
+  entry.tex.dispose()
+  entry.mat.dispose()
+}
+
+function animateEmoteBadge(
+  parent: THREE.Object3D,
+  entry: EmoteBadgeEntry | null,
+  baseX: number,
+  baseY: number,
+  baseZ: number,
+  nowMs: number,
+): EmoteBadgeEntry | null {
+  if (!entry) return null
+  const remaining = entry.expiresAt - nowMs
+  if (remaining <= 0) {
+    disposeEmoteBadge(parent, entry)
+    return null
+  }
+  const ageSec = Math.max(0, (nowMs - entry.startedAt) / 1000)
+  const rise = Math.min(0.24, ageSec * 0.14)
+  entry.sprite.position.set(baseX, baseY + 2.34 + rise, baseZ)
+  entry.mat.opacity = remaining < EMOTE_BADGE_FADE_MS ? Math.max(0, remaining / EMOTE_BADGE_FADE_MS) : 1
+  return entry
+}
 
 export type SmoothedPoseInput = {
   curX: number
@@ -73,6 +148,7 @@ type RemotePublicPlayer = {
   root: THREE.Group
   nameplate: THREE.Sprite
   nameplateTex: THREE.CanvasTexture
+  emoteBadge: EmoteBadgeEntry | null
   modelRoot: THREE.Object3D | null
   accessories: AvatarAccessoryRig | null
   mixer: THREE.AnimationMixer | null
@@ -131,6 +207,7 @@ export class PublicPlayersManager {
   private heroTemplate: THREE.Group | null = null
   private heroClips: THREE.AnimationClip[] = []
   private pendingEmote = ""
+  private localEmoteBadge: EmoteBadgeEntry | null = null
   private active = false
   private currentMap = "chinatown"
   private readonly phone = isPhoneDevice()
@@ -176,9 +253,19 @@ export class PublicPlayersManager {
     this.realtime.updatePresenceCharacter(selection)
   }
 
-  sendEmote(kind: "wave" | "cheer"): void {
+  sendEmote(kind: PublicEmoteKind): void {
     if (!this.active) return
+    this.showLocalEmoteBadge(kind)
     this.pendingEmote = `${kind}:${Date.now()}`
+  }
+
+  showLocalEmoteBadge(kind: PublicEmoteKind): void {
+    const def = emoteDefById(kind)
+    if (!def || typeof document === "undefined") return
+    disposeEmoteBadge(this.group, this.localEmoteBadge)
+    const entry = createEmoteBadgeSprite(def.badgeText, performance.now())
+    this.group.add(entry.sprite)
+    this.localEmoteBadge = entry
   }
 
   stop(): void {
@@ -229,6 +316,7 @@ export class PublicPlayersManager {
           root,
           nameplate: np.sprite,
           nameplateTex: np.tex,
+          emoteBadge: null,
           modelRoot: null,
           accessories: null,
           mixer: null,
@@ -293,8 +381,16 @@ export class PublicPlayersManager {
     if (packet.em && packet.em !== entry.lastEmote) {
       entry.lastEmote = packet.em
       const kind = packet.em.split(":")[0]
-      if (kind === "wave") this.onToast(`${entry.meta.name} waves hello`)
-      else if (kind === "cheer") this.onToast(`${entry.meta.name} cheers`)
+      const def = emoteDefById(kind)
+      if (def) {
+        if (typeof document !== "undefined") {
+          disposeEmoteBadge(entry.root, entry.emoteBadge)
+          const badge = createEmoteBadgeSprite(def.badgeText, performance.now())
+          entry.root.add(badge.sprite)
+          entry.emoteBadge = badge
+        }
+        this.onToast(`${entry.meta.name} ${def.toastSuffix}`)
+      }
     }
   }
 
@@ -408,6 +504,8 @@ export class PublicPlayersManager {
   }
 
   private disposePlayer(entry: RemotePublicPlayer): void {
+    disposeEmoteBadge(entry.root, entry.emoteBadge)
+    entry.emoteBadge = null
     this.unloadPlayerModel(entry)
     entry.nameplateTex.dispose()
     ;(entry.nameplate.material as THREE.SpriteMaterial).dispose()
@@ -415,6 +513,8 @@ export class PublicPlayersManager {
   }
 
   private clearAll(): void {
+    disposeEmoteBadge(this.group, this.localEmoteBadge)
+    this.localEmoteBadge = null
     for (const entry of this.players.values()) {
       this.disposePlayer(entry)
     }
@@ -444,10 +544,21 @@ export class PublicPlayersManager {
     const sent = this.realtime.maybeBroadcastPose(nowMs, { ...local, emote })
     if (sent && emote) this.pendingEmote = ""
 
+    this.localEmoteBadge = animateEmoteBadge(
+      this.group,
+      this.localEmoteBadge,
+      local.x,
+      local.y,
+      local.z,
+      nowMs,
+    )
+
     for (const entry of this.players.values()) {
       const sameMap = entry.hasPose && entry.map === local.map
       entry.root.visible = sameMap
       if (!sameMap) continue
+
+      entry.emoteBadge = animateEmoteBadge(entry.root, entry.emoteBadge, 0, 0, 0, nowMs)
 
       const dist = Math.hypot(entry.targetX - local.x, entry.targetZ - local.z)
       if (!entry.modelRoot && !entry.loading && shouldLoadNpc(dist)) {

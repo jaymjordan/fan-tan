@@ -320,6 +320,7 @@ export const SPOTS: Spot[] = [
   { id: "market_trivia", x: -128.5, z: 142.6, radius: 2.4, label: "You Don't Know Victoria" },
   { id: "fantan_mystery", x: -42.627, z: 84.397, radius: 2.2, label: "Fan Tan Mystery" },
   { id: "harbour_ferry_berth", x: -194.3, z: 920.4, radius: 3.2, label: "MV Salish Crossing Ferry Berth" },
+  { id: "douglas_bus_race", x: -32.2, z: -196.2, radius: 2.2, label: "Douglas Bus Race" },
 ]
 
 export const ZONES: Zone[] = [
