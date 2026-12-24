@@ -72,7 +72,7 @@ import {
 import { getVolume, loadMute, playChime, playMotif, setMuted, setTune, setVolume, unlockAudio, updateAmbience, updateSpatialAudio } from "./audio"
 import { adventYear, birthdayAge, birthdayUnlocked, calendarBanner, isDoorUnlocked, isTodayDoor, readOverride, wantsRevealPreview, weekdayFor } from "./calendar"
 import { birthdayChoice, recordBirthday } from "./birthday"
-import { activeGuides, currentDest, currentLead, displayName, enterDay, fill, guideMarkers, isJittery, newGame, questViews } from "./logic"
+import { currentDest, currentLead, displayName, enterDay, fill, isJittery, newGame, questViews } from "./logic"
 import { pumpQueue } from "./runner"
 import {
   approveMarks,
@@ -2090,11 +2090,6 @@ export function boot(root: HTMLElement): void {
       obj.receiveShadow = true
     }
   })
-  const marker = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.22, 0),
-    new THREE.MeshBasicMaterial({ color: "#f0d78a" }),
-  )
-  scene.add(marker)
   const rainGeo = new THREE.BufferGeometry()
   const rainCount = quality === "high" ? 520 : quality === "medium" ? 360 : 200
   const rainPos = new Float32Array(rainCount * 3)
@@ -4508,15 +4503,6 @@ export function boot(root: HTMLElement): void {
       const inHome = worldAssets.victoriaWorld.isInHomeInterior()
       if (inHome) {
         worldAssets.getHomeInterior()?.updateDoors(dt, now)
-      }
-      const guides = guideMarkers(save)
-      const active = activeGuides(save)[0]
-      const mark = guides.find((item) => item.id === active?.objectId) ?? guides[0]
-      marker.visible = !!mark && !bubble && !shotParam
-      if (mark) {
-        const markBaseY = insideBusPack(mark.x, mark.z) ? (py >= 1.2 ? 3.6 : 1.72) : 2.1
-        marker.position.set(mark.x, markBaseY + Math.sin(now / 280) * 0.15, mark.z)
-        ;(marker.material as THREE.MeshBasicMaterial).color.set(mark.side ? "#7dcea0" : "#f0d78a")
       }
       if (!pauseOpen) {
         clock += dt * 0.003
