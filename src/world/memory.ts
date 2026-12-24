@@ -83,6 +83,7 @@ export function readDeviceHints(): DeviceHints {
 export function isCharacterAssetUrl(url: string): boolean {
   return (
     url.includes("/npcs/") ||
+    url.includes("/characters/") ||
     url.includes("hero_animated") ||
     url.includes("dog_animated") ||
     url.includes("/models/hero.glb")

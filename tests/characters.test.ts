@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest"
+import {
+  BASE_MODELS,
+  FAMILY_PRESETS,
+  defaultCharacterSelection,
+  familyPresetById,
+  hasInvitedFamilyAccess,
+  normalizeCharacterSelection,
+  resolveCharacterModelUrl,
+  sanitizeCharacterName,
+  selectionFromPreset,
+} from "../src/content/characters"
+import {
+  PHONE_CHARACTER_TEXTURE_MAX,
+  isCharacterAssetUrl,
+  textureCapForUrl,
+} from "../src/world/memory"
+
+describe("characters registry and phone memory caps", () => {
+  it("defines the 7 invited family and friends presets", () => {
+    expect(FAMILY_PRESETS.map((p) => p.name)).toEqual([
+      "Delilah",
+      "Jay",
+      "Scott",
+      "Paula",
+      "Duane",
+      "Sharon",
+      "Jupiter",
+    ])
+    for (const preset of FAMILY_PRESETS) {
+      expect(preset.access).toBe("invited")
+      expect(preset.modelUrl).toBe(`/characters/${preset.id}.glb`)
+      expect(preset.heightM).toBeGreaterThanOrEqual(1.5)
+      expect(preset.heightM).toBeLessThanOrEqual(2.0)
+    }
+  })
+
+  it("applies the 1024 phone character texture cap to /characters/ and base GLBs", () => {
+    for (const preset of FAMILY_PRESETS) {
+      expect(isCharacterAssetUrl(preset.modelUrl)).toBe(true)
+      expect(textureCapForUrl(preset.modelUrl, true)).toBe(PHONE_CHARACTER_TEXTURE_MAX)
+      expect(textureCapForUrl(preset.modelUrl, false)).toBeNull()
+    }
+    for (const model of BASE_MODELS) {
+      expect(isCharacterAssetUrl(model.modelUrl)).toBe(true)
+      expect(textureCapForUrl(model.modelUrl, true)).toBe(PHONE_CHARACTER_TEXTURE_MAX)
+    }
+  })
+
+  it("gates family presets to invited accounts or preview query flag", () => {
+    expect(hasInvitedFamilyAccess("")).toBe(false)
+    expect(hasInvitedFamilyAccess("?day=1")).toBe(false)
+    expect(hasInvitedFamilyAccess("?invited=1")).toBe(true)
+    expect(hasInvitedFamilyAccess("?unlock=all")).toBe(true)
+    expect(hasInvitedFamilyAccess("", true)).toBe(true)
+  })
+
+  it("sanitizes names and normalizes invalid character payloads safely", () => {
+    expect(sanitizeCharacterName("   ")).toBe("Visitor")
+    expect(sanitizeCharacterName("  Very   Long   Victoria   Walker  ")).toBe("Very Long Victoria")
+
+    const normalized = normalizeCharacterSelection({
+      kind: "preset",
+      presetId: "nonexistent",
+      name: "  Alex  ",
+      baseModelId: "unknown_model",
+      scarfColour: "not-a-hex",
+    })
+
+    const fallback = defaultCharacterSelection("Alex")
+    expect(normalized.kind).toBe("custom")
+    expect(normalized.presetId).toBeNull()
+    expect(normalized.name).toBe("Alex")
+    expect(normalized.baseModelId).toBe(fallback.baseModelId)
+    expect(normalized.scarfColour).toBeNull()
+  })
+
+  it("resolves sculpted Mixamo fallback model URLs while bespoke GLBs are pending", () => {
+    const jay = familyPresetById("jay")!
+    const sel = selectionFromPreset(jay)
+    expect(sel.kind).toBe("preset")
+    expect(sel.presetId).toBe("jay")
+    expect(sel.scarfColour).toBeNull()
+    expect(resolveCharacterModelUrl(sel)).toBe("/npcs/leo_martins.glb")
+
+    const delilah = familyPresetById("delilah")!
+    expect(resolveCharacterModelUrl(selectionFromPreset(delilah))).toBe("/models/hero_animated.glb")
+  })
+})

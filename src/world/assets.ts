@@ -1,6 +1,8 @@
 import * as THREE from "three"
 import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
 import { outfitById } from "../content/config"
+import type { CharacterSelection } from "../content/characters"
+import { attachAvatarAccessories } from "./avatarFactory"
 import { dogGaitForSpeed, heroTimeScaleForSpeed } from "../game/controls"
 import { prepareCityMaterials, type WetGroundEntry } from "./atmosphere"
 import { loadBuildingDetails } from "./buildingDetails"
@@ -53,12 +55,13 @@ export type RiggedHero = {
   animations: THREE.AnimationClip[]
   updateMotion(speedNorm: number, atSeat: boolean, dt: number): void
   setOutfit?(outfitId: string): void
+  applyCharacter?(selection: CharacterSelection): void
 }
 
-/** Loads `/models/hero_animated.glb` (1.6m, +Z forward) and drives its AnimationMixer without altering materials. */
-export async function loadHeroModel(): Promise<RiggedHero | null> {
+/** Loads a Mixamo-rigged character GLB (default `/models/hero_animated.glb`, 1.6m, +Z forward) and drives its AnimationMixer. */
+export async function loadHeroModel(modelUrl = "/models/hero_animated.glb"): Promise<RiggedHero | null> {
   try {
-    const gltf = await loadGameGltf("/models/hero_animated.glb")
+    const gltf = await loadGameGltf(modelUrl)
     const model = gltf.scene
     model.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -107,41 +110,19 @@ export async function loadHeroModel(): Promise<RiggedHero | null> {
       currentState = state
     }
 
-    let scarfGroup: THREE.Group | null = null
-    let scarfMat: THREE.MeshStandardMaterial | null = null
-    let neckBone: THREE.Object3D | null = null
-    model.traverse((obj) => {
-      const named = obj as THREE.Object3D & { name?: string }
-      if (!neckBone && (named.name === "mixamorigNeck" || named.name === "mixamorig:Neck")) {
-        neckBone = obj
-      }
-    })
-    if (neckBone) {
-      scarfMat = new THREE.MeshStandardMaterial({ color: "#81766a", roughness: 0.85, metalness: 0.02 })
-      scarfGroup = new THREE.Group()
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.026, 8, 20), scarfMat)
-      collar.rotation.x = Math.PI / 2 - 0.12
-      collar.position.set(0, 0.02, 0.01)
-      collar.castShadow = true
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.022), scarfMat)
-      tail.position.set(0.045, -0.09, 0.095)
-      tail.rotation.set(-0.18, 0, -0.1)
-      tail.castShadow = true
-      scarfGroup.add(collar, tail)
-      scarfGroup.visible = false
-      ;(neckBone as THREE.Object3D).add(scarfGroup)
-    }
+    const accessories = attachAvatarAccessories(model)
 
     return {
       model,
       mixer,
       animations: gltf.animations,
       setOutfit(outfitId: string) {
-        if (!scarfGroup || !scarfMat) return
         const outfit = outfitById(outfitId)
         const tint = outfit.scarf ?? (outfit.id !== "casual" ? outfit.shirt : null)
-        scarfGroup.visible = !!tint
-        if (tint) scarfMat.color.set(tint)
+        accessories.setScarfTint(tint)
+      },
+      applyCharacter(selection: CharacterSelection) {
+        accessories.apply(selection)
       },
       updateMotion(speedMps, atSeat, dt) {
         if (atSeat && sit) {
