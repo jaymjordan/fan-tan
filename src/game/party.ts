@@ -3,6 +3,13 @@ import type { HuntVisit } from "./hunt"
 export type PartySession = { code: string; token: string }
 export type PartyState = { code: string; members: { id: string; name: string; visits: HuntVisit[] }[] }
 
+export type PartyAvatarSummary = {
+  kind: "preset" | "custom"
+  presetId: string | null
+  baseModelId: string
+  scarfColour: string | null
+}
+
 export type RemotePose = {
   x: number
   y: number
@@ -13,6 +20,7 @@ export type RemotePose = {
   map: string
   outfit: string
   emote: string
+  avatar?: PartyAvatarSummary | null
 }
 
 export type RemoteMember = {

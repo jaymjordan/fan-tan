@@ -394,6 +394,7 @@ export function boot(root: HTMLElement): void {
         emoteSitting = !emoteSitting
         if (emoteSitting) {
           publicPlayers.sendEmote("sit")
+          if (multiplayer.isConnected()) multiplayer.sendEmote("sit")
           if (def) pushToast(`You: ${def.label}`)
         }
         sync()
@@ -401,6 +402,7 @@ export function boot(root: HTMLElement): void {
       }
       if (emoteSitting) emoteSitting = false
       publicPlayers.sendEmote(kind)
+      if (multiplayer.isConnected()) multiplayer.sendEmote(kind)
       if (def) pushToast(def.selfToast)
       sync()
     },
@@ -4426,9 +4428,17 @@ export function boot(root: HTMLElement): void {
           z: pz,
           yaw,
           speed: dt > 0 ? moved / dt : 0,
-          atSeat: !!seatedAt || !!ridingBus || !!pluginSeated,
+          atSeat: !!seatedAt || !!ridingBus || !!pluginSeated || emoteSitting,
           map: mpMap,
           outfit: save?.outfit ?? "casual",
+          avatar: savedCharacter
+            ? {
+                kind: savedCharacter.kind,
+                presetId: savedCharacter.presetId,
+                baseModelId: savedCharacter.baseModelId,
+                scarfColour: savedCharacter.scarfColour,
+              }
+            : null,
         },
         watchingRain,
       )

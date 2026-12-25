@@ -404,3 +404,68 @@ test("room chat, private DMs, WebRTC signaling (32 KB body), and members events"
 
   ac.abort()
 })
+
+test("sanitizes and preserves avatar summaries on party poses", async () => {
+  const created = await post("create", { name: "Jay" })
+  const roomCode = created.value.state.code
+  const p1 = { code: roomCode, token: created.value.token }
+  const joined = await post("join", { code: roomCode, name: "Delilah" })
+  const p2 = { code: roomCode, token: joined.value.token }
+
+  const res1 = await post("pose", {
+    ...p1,
+    x: 1,
+    y: 0,
+    z: 2,
+    yaw: 0,
+    speed: 0,
+    atSeat: false,
+    map: "victoria",
+    outfit: "casual",
+    emote: "drink:1234567890123",
+    avatar: {
+      kind: "preset",
+      presetId: "jay",
+      baseModelId: "leo",
+      scarfColour: "#2f6d5a",
+    },
+  })
+  assert.equal(res1.status, 200)
+
+  const res2 = await post("pose", {
+    ...p2,
+    x: 3,
+    y: 0,
+    z: 4,
+    yaw: 0,
+    speed: 0,
+    atSeat: false,
+    map: "victoria",
+    outfit: "casual",
+    emote: "",
+    avatar: {
+      kind: "invalid",
+      presetId: null,
+      baseModelId: "hero",
+      scarfColour: "not-a-hex",
+    },
+  })
+  assert.equal(res2.status, 200)
+
+  const posesForP2 = await (await fetch(`${base}/api/party/poses?code=${roomCode}&token=${p2.token}`)).json()
+  assert.deepEqual(posesForP2.members[0].pose.avatar, {
+    kind: "preset",
+    presetId: "jay",
+    baseModelId: "leo",
+    scarfColour: "#2f6d5a",
+  })
+  assert.equal(posesForP2.members[0].pose.emote, "drink:1234567890123")
+
+  const posesForP1 = await (await fetch(`${base}/api/party/poses?code=${roomCode}&token=${p1.token}`)).json()
+  assert.deepEqual(posesForP1.members[0].pose.avatar, {
+    kind: "custom",
+    presetId: null,
+    baseModelId: "hero",
+    scarfColour: null,
+  })
+})

@@ -711,6 +711,21 @@ function clampNum(v, lo, hi, fallback = 0) {
   return typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback
 }
 
+const HEX_COLOUR_RE = /^#[0-9a-f]{6}$/i
+
+function normalizeAvatar(input) {
+  if (!input || typeof input !== "object") return null
+  return {
+    kind: input.kind === "preset" ? "preset" : "custom",
+    presetId: typeof input.presetId === "string" ? input.presetId.slice(0, 24) : null,
+    baseModelId: typeof input.baseModelId === "string" ? input.baseModelId.slice(0, 24) : "hero",
+    scarfColour:
+      typeof input.scarfColour === "string" && HEX_COLOUR_RE.test(input.scarfColour)
+        ? input.scarfColour
+        : null,
+  }
+}
+
 function sanitizePose(input) {
   return {
     x: clampNum(input?.x, -10000, 10000, 0),
@@ -721,7 +736,8 @@ function sanitizePose(input) {
     atSeat: input?.atSeat === true,
     map: typeof input?.map === "string" ? input.map.slice(0, 24) : "chinatown",
     outfit: typeof input?.outfit === "string" ? input.outfit.slice(0, 24) : "casual",
-    emote: typeof input?.emote === "string" ? input.emote.slice(0, 16) : "",
+    emote: typeof input?.emote === "string" ? input.emote.slice(0, 28) : "",
+    avatar: normalizeAvatar(input?.avatar),
   }
 }
 
