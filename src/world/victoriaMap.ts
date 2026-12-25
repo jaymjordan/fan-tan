@@ -129,6 +129,7 @@ export class VictoriaWorld {
   private homeInterior: HomeInteriorController | null = null
   private inHomeInterior = false
   private activeRoom: RoomLike | null = null
+  private dynamicColliders: Array<(x: number, z: number, radius: number, feetY: number) => boolean> = []
   private raycaster = new THREE.Raycaster()
   private rayOrigin = new THREE.Vector3()
   private rayDir = new THREE.Vector3(0, -1, 0)
@@ -169,6 +170,11 @@ export class VictoriaWorld {
 
   setColliderCarve(carve: ColliderCarve | null): void {
     this.colliderCarve = carve
+  }
+
+  /** Registers dynamic collision predicates (traffic, street life, NPCs) skipped by camera probes. */
+  setDynamicColliders(fns: Array<(x: number, z: number, radius: number, feetY: number) => boolean>): void {
+    this.dynamicColliders = fns
   }
 
   setHomeInterior(ctrl: HomeInteriorController | null): void {
@@ -304,7 +310,7 @@ export class VictoriaWorld {
     return res
   }
 
-  blocked(x: number, z: number, radius = 0.3, feetY = 0): boolean {
+  blocked(x: number, z: number, radius = 0.3, feetY = 0, includeDynamic = true): boolean {
     if (this.inHomeInterior && this.homeInterior) {
       return this.homeInterior.blocked(x, z, radius, feetY)
     }
@@ -313,6 +319,11 @@ export class VictoriaWorld {
     }
     if (this.buildingBlocked(x, z, radius)) return true
     if (busInteriorBlocked(x, z, feetY, radius)) return true
+    if (includeDynamic) {
+      for (const fn of this.dynamicColliders) {
+        if (fn(x, z, radius, feetY)) return true
+      }
+    }
     return !this.surfaceAt(x, z, feetY).walkable
   }
 
@@ -325,8 +336,8 @@ export class VictoriaWorld {
     }
     let nx = x
     let nz = z
-    if (!this.blocked(x + dx, z, radius, feetY)) nx = x + dx
-    if (!this.blocked(nx, z + dz, radius, feetY)) nz = z + dz
+    if (!this.blocked(x + dx, z, radius, feetY, true)) nx = x + dx
+    if (!this.blocked(nx, z + dz, radius, feetY, true)) nz = z + dz
     const surf = this.surfaceAt(nx, nz, feetY)
     return { x: nx, z: nz, y: surf.walkable ? surf.y : 0 }
   }
@@ -613,17 +624,28 @@ function polygonsOverlap(
 
 /**
  * Extrude ground-floor podiums for OSM buildings where `rendered_in_glb` is false
- * but upper `building:part` storeys (`min_height_m > 0`) were exported in the GLB.
+ * but upper `building:part` storeys (`min_height_m > 0`) are not already supported
+ * by a ground-level rendered building part directly underneath them.
  */
 export function createMissingBuildingBases(buildings: MapBuilding[]): THREE.Group {
   const group = new THREE.Group()
   const floatingParts = buildings.filter((b) => b.rendered_in_glb !== false && (b.min_height_m ?? 0) > 0 && b.centre)
   if (!floatingParts.length) return group
 
+  const groundParts: Array<{ centre: [number, number]; ring: [number, number][] }> = []
+  for (const b of buildings) {
+    if (b.rendered_in_glb === false || (b.min_height_m ?? 0) > 0.1 || !b.centre) continue
+    const ring = extractOuterRing(b.footprint)
+    if (ring) groundParts.push({ centre: b.centre, ring })
+  }
+
   const baseMat = new THREE.MeshStandardMaterial({
     color: "#6d4e42",
     roughness: 0.88,
     metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: 2,
+    polygonOffsetUnits: 2,
   })
 
   for (const u of buildings) {
@@ -639,7 +661,18 @@ export function createMissingBuildingBases(buildings: MapBuilding[]): THREE.Grou
     })
     if (!above.length) continue
 
-    const minFloatingY = above.reduce((m, b) => Math.min(m, b.min_height_m), Infinity)
+    // Skip buildings (such as the BC Parliament Buildings) whose upper parts already sit on rendered ground walls
+    const unsupported = above.filter(
+      (a) =>
+        !groundParts.some(
+          (g) =>
+            Math.hypot(g.centre[0] - a.centre![0], g.centre[1] - a.centre![1]) <= 80 &&
+            pointInRing(a.centre![0], a.centre![1], g.ring),
+        ),
+    )
+    if (!unsupported.length) continue
+
+    const minFloatingY = unsupported.reduce((m, b) => Math.min(m, b.min_height_m), Infinity)
     const topY = (Number.isFinite(minFloatingY) ? minFloatingY : u.height_m ?? 3.5) + 0.06
     const depth = topY + 0.15
 
@@ -666,6 +699,7 @@ export function createMissingBuildingBases(buildings: MapBuilding[]): THREE.Grou
 
     const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false })
     const mesh = new THREE.Mesh(geom, baseMat)
+    ;(mesh as unknown as { name: string }).name = `missing_base_${u.osm_id}`
     mesh.rotation.x = -Math.PI / 2
     mesh.position.y = -0.15
     mesh.castShadow = true

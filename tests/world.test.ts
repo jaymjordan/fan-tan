@@ -7,7 +7,7 @@ import { ROOMS } from "../src/content/maps"
 import { SCRIPTS } from "../src/content/scripts"
 import { APARTMENT_START, DOG_HOME, blocked, SPOTS, zoneAt } from "../src/world/city"
 import { PropColliderHash } from "../src/world/streetProps"
-import { VictoriaWorld, type VictoriaMapData } from "../src/world/victoriaMap"
+import { VictoriaWorld, createMissingBuildingBases, type VictoriaMapData } from "../src/world/victoriaMap"
 
 function reachable(ax: number, az: number, bx: number, bz: number): boolean {
   const step = 1
@@ -127,5 +127,17 @@ describe("3d victoria", () => {
     expect(vw.buildingBlocked(-80.035, -75, 0.32)).toBe(true)
     vw.setColliderCarve(manifest.colliderCarve)
     expect(vw.buildingBlocked(-80.035, -75, 0.32)).toBe(false)
+  })
+
+  it("skips redundant missing-building bases on Parliament Buildings while keeping unsupported podiums", () => {
+    const mapData = JSON.parse(
+      // @ts-expect-error process used in Vitest only
+      fs.readFileSync(path.resolve(process.cwd(), "public/map/map_data.json"), "utf8"),
+    ) as VictoriaMapData
+    const bases = createMissingBuildingBases(mapData.buildings ?? [])
+    const names = bases.children.map((c) => (c as { name?: string }).name ?? "")
+    expect(names).not.toContain("missing_base_r1371742")
+    expect(names).not.toContain("missing_base_w358723723")
+    expect(names).toContain("missing_base_w95037252")
   })
 })

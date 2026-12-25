@@ -38,10 +38,16 @@ export type StreetLifeDebugAgent = {
   z: number
 }
 
+export type StreetLifeUpdateOpts = {
+  obstacleBlocked?: (x: number, z: number, r: number) => boolean
+  vehicleBlocked?: (x: number, z: number, r: number) => boolean
+}
+
 export interface StreetLifeController {
   group: THREE.Group
   setQuality(quality: Quality): void
   setHidden(hidden: boolean): void
+  blocked(x: number, z: number, radius?: number): boolean
   update(
     dt: number,
     px: number,
@@ -49,6 +55,7 @@ export interface StreetLifeController {
     nightWeight: number,
     duskWeight: number,
     rainBlend: number,
+    opts?: StreetLifeUpdateOpts,
   ): void
   debugAgents(): StreetLifeDebugAgent[]
 }
@@ -67,6 +74,7 @@ type LimbRig = {
   legL: THREE.Object3D
   legR: THREE.Object3D
   torso: THREE.Object3D
+  headPivot: THREE.Object3D
 }
 
 type LifeAgent = {
@@ -84,82 +92,177 @@ type LifeAgent = {
   phase: number
   avoidRadius: number
   avoidShift: number
+  bodyRadius: number
+  lateralOffset: number
+  pauseTimer: number
 }
 
 const SIDEWALK_Y = 0
 const ROAD_Y = -0.15
 
-const COAT_COLOURS = ["#3d4c5c", "#6b3a38", "#3f5348", "#5a4a3c", "#2f3a4a", "#6a5348", "#445066", "#704850"]
-const PANTS_COLOURS = ["#2a3140", "#3a342c", "#243044", "#3c3834"]
-const SKIN_COLOURS = ["#f0cbb6", "#e5ba9e", "#d8a888", "#c99578", "#f2c8b4"]
-const HAIR_COLOURS = ["#2b2421", "#5a4638", "#1a191c", "#8a7048", "#c4b49a"]
-const SCARF_COLOURS = ["#8e3430", "#c4a05a", "#3d6a58", "#6a4a68"]
+const COAT_COLOURS = ["#344b60", "#763638", "#355548", "#5e493b", "#2a3548", "#6d5244", "#44546d", "#7a4654", "#8a6842"]
+const PANTS_COLOURS = ["#262f3e", "#3a352d", "#203048", "#3d3a36", "#2f333a"]
+const SKIN_COLOURS = ["#f0cbb6", "#e5ba9e", "#d8a888", "#c99578", "#f2c8b4", "#a9785c"]
+const HAIR_COLOURS = ["#2b2421", "#5a4638", "#1a191c", "#8a7048", "#c4b49a", "#6e422e"]
+const SCARF_COLOURS = ["#9e3530", "#c99e4e", "#356c58", "#6d486e", "#355070"]
+const SHOE_COLOURS = ["#24201e", "#4b3528", "#2d3238", "#3a2e25"]
 
 type SharedLifeAssets = {
   head: THREE.SphereGeometry
-  torso: THREE.BoxGeometry
-  limb: THREE.BoxGeometry
+  neck: THREE.CylinderGeometry
+  torso: THREE.CapsuleGeometry
+  coatSkirt: THREE.CylinderGeometry
+  arm: THREE.CapsuleGeometry
+  hand: THREE.SphereGeometry
+  leg: THREE.CapsuleGeometry
+  boot: THREE.BoxGeometry
   beanie: THREE.SphereGeometry
+  beanieCuff: THREE.TorusGeometry
+  bobHair: THREE.CylinderGeometry
+  ponytail: THREE.CapsuleGeometry
   scarf: THREE.TorusGeometry
+  scarfTail: THREE.BoxGeometry
   pack: THREE.BoxGeometry
   umbrella: THREE.ConeGeometry
   umbrellaStick: THREE.CylinderGeometry
-  bikeWheel: THREE.TorusGeometry
+  bikeTyre: THREE.TorusGeometry
+  bikeRim: THREE.TorusGeometry
   scooterWheel: THREE.CylinderGeometry
   skateWheel: THREE.CylinderGeometry
+  shadowGeo: THREE.CircleGeometry
+  shadowMat: THREE.MeshBasicMaterial
   skinMats: THREE.MeshStandardMaterial[]
   coatMats: THREE.MeshStandardMaterial[]
   pantsMats: THREE.MeshStandardMaterial[]
   hairMats: THREE.MeshStandardMaterial[]
   scarfMats: THREE.MeshStandardMaterial[]
+  shoeMats: THREE.MeshStandardMaterial[]
   metal: THREE.MeshStandardMaterial
+  alloy: THREE.MeshStandardMaterial
   rubber: THREE.MeshStandardMaterial
   wood: THREE.MeshStandardMaterial
   helmet: THREE.MeshStandardMaterial
 }
 
-function mat(colour: string, roughness = 0.72): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color: colour, roughness, metalness: 0.04 })
+function mat(colour: string, roughness = 0.72, metalness = 0.04): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: colour, roughness, metalness })
+}
+
+function createPersonShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null
+  const canvas = document.createElement("canvas")
+  canvas.width = 64
+  canvas.height = 64
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return null
+  const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30)
+  g.addColorStop(0, "rgba(12, 14, 18, 0.56)")
+  g.addColorStop(1, "rgba(12, 14, 18, 0)")
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(canvas)
 }
 
 function makeSharedLifeAssets(): SharedLifeAssets {
-  const bikeWheel = new THREE.TorusGeometry(0.32, 0.035, 6, 12)
-  bikeWheel.rotateY(Math.PI / 2)
-  const scooterWheel = new THREE.CylinderGeometry(0.09, 0.09, 0.05, 8)
+  const bikeTyre = new THREE.TorusGeometry(0.32, 0.032, 8, 16)
+  bikeTyre.rotateY(Math.PI / 2)
+  const bikeRim = new THREE.TorusGeometry(0.285, 0.012, 6, 16)
+  bikeRim.rotateY(Math.PI / 2)
+  const scooterWheel = new THREE.CylinderGeometry(0.09, 0.09, 0.055, 10)
   scooterWheel.rotateZ(Math.PI / 2)
   const skateWheel = new THREE.CylinderGeometry(0.035, 0.035, 0.04, 8)
   skateWheel.rotateZ(Math.PI / 2)
+  const shadowTex = createPersonShadowTexture()
   return {
-    head: new THREE.SphereGeometry(0.13, 8, 6),
-    torso: new THREE.BoxGeometry(0.34, 0.46, 0.2),
-    limb: new THREE.BoxGeometry(0.09, 0.38, 0.09),
-    beanie: new THREE.SphereGeometry(0.135, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    scarf: new THREE.TorusGeometry(0.11, 0.028, 6, 12),
-    pack: new THREE.BoxGeometry(0.22, 0.28, 0.12),
-    umbrella: new THREE.ConeGeometry(0.42, 0.16, 8),
-    umbrellaStick: new THREE.CylinderGeometry(0.012, 0.012, 0.7, 6),
-    bikeWheel,
+    head: new THREE.SphereGeometry(0.112, 12, 10),
+    neck: new THREE.CylinderGeometry(0.048, 0.055, 0.09, 8),
+    torso: new THREE.CapsuleGeometry(0.155, 0.34, 6, 10),
+    coatSkirt: new THREE.CylinderGeometry(0.18, 0.215, 0.28, 10),
+    arm: new THREE.CapsuleGeometry(0.052, 0.34, 5, 8),
+    hand: new THREE.SphereGeometry(0.042, 7, 6),
+    leg: new THREE.CapsuleGeometry(0.078, 0.54, 5, 8),
+    boot: new THREE.BoxGeometry(0.11, 0.09, 0.23),
+    beanie: new THREE.SphereGeometry(0.122, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    beanieCuff: new THREE.TorusGeometry(0.116, 0.022, 6, 12),
+    bobHair: new THREE.CylinderGeometry(0.116, 0.128, 0.13, 10),
+    ponytail: new THREE.CapsuleGeometry(0.036, 0.09, 4, 6),
+    scarf: new THREE.TorusGeometry(0.092, 0.03, 6, 12),
+    scarfTail: new THREE.BoxGeometry(0.055, 0.18, 0.022),
+    pack: new THREE.BoxGeometry(0.24, 0.32, 0.13),
+    umbrella: new THREE.ConeGeometry(0.46, 0.17, 10),
+    umbrellaStick: new THREE.CylinderGeometry(0.012, 0.012, 0.74, 6),
+    bikeTyre,
+    bikeRim,
     scooterWheel,
     skateWheel,
+    shadowGeo: new THREE.CircleGeometry(0.46, 14),
+    shadowMat: new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      color: "#090b0f",
+      transparent: true,
+      opacity: shadowTex ? 0.62 : 0.22,
+      depthWrite: false,
+    }),
     skinMats: SKIN_COLOURS.map((c) => mat(c, 0.62)),
-    coatMats: COAT_COLOURS.map((c) => mat(c, 0.78)),
+    coatMats: COAT_COLOURS.map((c) => mat(c, 0.76)),
     pantsMats: PANTS_COLOURS.map((c) => mat(c, 0.82)),
-    hairMats: HAIR_COLOURS.map((c) => mat(c, 0.7)),
-    scarfMats: SCARF_COLOURS.map((c) => mat(c, 0.74)),
-    metal: mat("#4a5158", 0.38),
-    rubber: mat("#1a1c20", 0.88),
+    hairMats: HAIR_COLOURS.map((c) => mat(c, 0.68)),
+    scarfMats: SCARF_COLOURS.map((c) => mat(c, 0.76)),
+    shoeMats: SHOE_COLOURS.map((c) => mat(c, 0.58)),
+    metal: mat("#3a424c", 0.36, 0.58),
+    alloy: mat("#b6bec6", 0.28, 0.75),
+    rubber: mat("#181a1e", 0.88),
     wood: mat("#8a6238", 0.7),
-    helmet: mat("#d8d2c4", 0.45),
+    helmet: mat("#d6d0c4", 0.42),
   }
 }
 
-function addLimb(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material, x: number, y: number): THREE.Group {
+function addShadowDisc(parent: THREE.Object3D, assets: SharedLifeAssets, scale = 1): void {
+  const disc = new THREE.Mesh(assets.shadowGeo, assets.shadowMat)
+  disc.rotation.x = -Math.PI / 2
+  disc.position.y = 0.022
+  disc.scale.set(scale, scale, 1)
+  parent.add(disc)
+}
+
+function addArm(
+  parent: THREE.Object3D,
+  assets: SharedLifeAssets,
+  coatMat: THREE.Material,
+  skinMat: THREE.Material,
+  x: number,
+  y: number,
+): THREE.Group {
   const pivot = new THREE.Group()
   pivot.position.set(x, y, 0)
-  const mesh = new THREE.Mesh(geo, material)
-  mesh.position.y = -0.18
-  mesh.castShadow = true
-  pivot.add(mesh)
+  const arm = new THREE.Mesh(assets.arm, coatMat)
+  arm.position.y = -0.22
+  arm.castShadow = true
+  const hand = new THREE.Mesh(assets.hand, skinMat)
+  hand.position.y = -0.45
+  pivot.add(arm, hand)
+  parent.add(pivot)
+  return pivot
+}
+
+function addLeg(
+  parent: THREE.Object3D,
+  assets: SharedLifeAssets,
+  pantsMat: THREE.Material,
+  shoeMat: THREE.Material,
+  x: number,
+  y: number,
+): THREE.Group {
+  const pivot = new THREE.Group()
+  pivot.position.set(x, y, 0)
+  const leg = new THREE.Mesh(assets.leg, pantsMat)
+  // Top cap extends up to y = +0.02 inside the hips/pelvis so there is never a gap
+  leg.position.y = -0.33
+  leg.castShadow = true
+  const boot = new THREE.Mesh(assets.boot, shoeMat)
+  boot.position.set(0, -0.71, 0.045)
+  boot.castShadow = true
+  pivot.add(leg, boot)
   parent.add(pivot)
   return pivot
 }
@@ -174,63 +277,120 @@ function buildPerson(
   const coat = assets.coatMats[index % assets.coatMats.length]
   const pants = assets.pantsMats[index % assets.pantsMats.length]
   const hair = assets.hairMats[index % assets.hairMats.length]
-  const torso = new THREE.Mesh(assets.torso, coat)
-  torso.position.y = 1.08
-  torso.castShadow = true
-  const head = new THREE.Mesh(assets.head, skin)
-  head.position.y = 1.44
-  head.castShadow = true
-  const hairCap = new THREE.Mesh(assets.head, hair)
-  hairCap.position.y = 1.5
-  hairCap.scale.set(1.02, 0.72, 1.02)
-  root.add(torso, head, hairCap)
+  const shoe = assets.shoeMats[index % assets.shoeMats.length]
 
-  if (index % 3 !== 1) {
-    const beanie = new THREE.Mesh(assets.beanie, assets.coatMats[(index + 3) % assets.coatMats.length])
-    beanie.position.y = 1.52
-    root.add(beanie)
+  const torso = new THREE.Group()
+  torso.position.y = 1.01
+  const chest = new THREE.Mesh(assets.torso, coat)
+  chest.scale.set(1.18, 1.0, 0.82)
+  chest.castShadow = true
+  torso.add(chest)
+
+  // Solid pelvis bridge overlapping both torso bottom and thigh tops (zero gap in stride)
+  const pelvis = new THREE.Mesh(assets.coatSkirt, pants)
+  pelvis.position.y = -0.22
+  pelvis.scale.set(0.95, 0.65, 0.72)
+  torso.add(pelvis)
+
+  // Longer winter coat hem on ~half of pedestrians
+  if (index % 2 === 0 && pose !== "ride") {
+    const skirt = new THREE.Mesh(assets.coatSkirt, coat)
+    skirt.position.y = -0.2
+    skirt.scale.set(1.06, 1.0, 0.82)
+    skirt.castShadow = true
+    torso.add(skirt)
   }
-  if (index % 2 === 0) {
-    const scarf = new THREE.Mesh(assets.scarf, assets.scarfMats[index % assets.scarfMats.length])
+
+  if (index % 3 === 0) {
+    const scarfMat = assets.scarfMats[index % assets.scarfMats.length]
+    const scarf = new THREE.Mesh(assets.scarf, scarfMat)
     scarf.rotation.x = Math.PI / 2
-    scarf.position.y = 1.28
-    root.add(scarf)
+    scarf.position.y = 0.27
+    const tail = new THREE.Mesh(assets.scarfTail, scarfMat)
+    tail.position.set(0.055, 0.16, 0.105)
+    torso.add(scarf, tail)
   }
+
   if (index % 4 === 0) {
     const pack = new THREE.Mesh(assets.pack, assets.pantsMats[(index + 1) % assets.pantsMats.length])
-    pack.position.set(0, 1.1, -0.16)
-    root.add(pack)
+    pack.position.set(0, 0.06, -0.155)
+    pack.castShadow = true
+    torso.add(pack)
   }
 
-  const armL = addLimb(root, assets.limb, coat, -0.22, 1.26)
-  const armR = addLimb(root, assets.limb, coat, 0.22, 1.26)
-  const legL = addLimb(root, assets.limb, pants, -0.09, 0.84)
-  const legR = addLimb(root, assets.limb, pants, 0.09, 0.84)
+  const headPivot = new THREE.Group()
+  headPivot.position.y = 0.35
+  const neck = new THREE.Mesh(assets.neck, skin)
+  neck.position.y = -0.02
+  const head = new THREE.Mesh(assets.head, skin)
+  head.position.y = 0.095
+  head.scale.set(0.92, 1.05, 0.95)
+  head.castShadow = true
+  headPivot.add(neck, head)
+
+  const hairCap = new THREE.Mesh(assets.head, hair)
+  hairCap.position.set(0, 0.13, -0.015)
+  hairCap.scale.set(0.98, 0.82, 1.02)
+  headPivot.add(hairCap)
+
+  if (index % 3 === 1) {
+    const bob = new THREE.Mesh(assets.bobHair, hair)
+    bob.position.set(0, 0.065, -0.02)
+    headPivot.add(bob)
+  } else if (index % 5 === 2) {
+    const tail = new THREE.Mesh(assets.ponytail, hair)
+    tail.position.set(0, 0.085, -0.098)
+    tail.rotation.x = 0.28
+    headPivot.add(tail)
+  }
+
+  if (index % 3 === 0) {
+    const beanieMat = assets.coatMats[(index + 3) % assets.coatMats.length]
+    const beanie = new THREE.Mesh(assets.beanie, beanieMat)
+    beanie.position.y = 0.125
+    const cuff = new THREE.Mesh(assets.beanieCuff, beanieMat)
+    cuff.rotation.x = Math.PI / 2
+    cuff.position.y = 0.13
+    headPivot.add(beanie, cuff)
+  }
+
+  torso.add(headPivot)
+  root.add(torso)
+
+  const armL = addArm(root, assets, coat, skin, -0.225, 1.21)
+  const armR = addArm(root, assets, coat, skin, 0.225, 1.21)
+  const legL = addLeg(root, assets, pants, shoe, -0.09, 0.76)
+  const legR = addLeg(root, assets, pants, shoe, 0.09, 0.76)
+
+  // Subtle realistic height variation (1.60 m to 1.72 m, matching the hero scale)
+  const heightScale = 0.94 + (index % 5) * 0.02
+  root.scale.set(heightScale, heightScale, heightScale)
 
   if (pose === "ride") {
-    torso.rotation.x = 0.28
-    armL.rotation.x = -0.85
-    armR.rotation.x = -0.85
+    torso.rotation.x = 0.32
+    headPivot.rotation.x = -0.24
+    armL.rotation.x = -0.82
+    armR.rotation.x = -0.82
   } else if (pose === "stand") {
-    armL.rotation.x = -1.05
-    armR.rotation.x = -1.05
+    armL.rotation.x = -0.95
+    armR.rotation.x = -0.95
   } else if (pose === "skate") {
-    torso.rotation.x = 0.12
-    armL.rotation.z = 0.35
-    armR.rotation.z = -0.35
+    torso.rotation.x = 0.14
+    armL.rotation.z = 0.36
+    armR.rotation.z = -0.36
   }
 
   const umbrella = new THREE.Group()
   const canopy = new THREE.Mesh(assets.umbrella, assets.coatMats[(index + 2) % assets.coatMats.length])
-  canopy.position.y = 0.62
+  canopy.position.y = 0.68
   const stick = new THREE.Mesh(assets.umbrellaStick, assets.metal)
-  stick.position.y = 0.28
+  stick.position.y = 0.31
   umbrella.add(canopy, stick)
   umbrella.position.set(0.18, 1.22, 0.04)
   umbrella.visible = false
   root.add(umbrella)
 
-  return { root, rig: { armL, armR, legL, legR, torso }, umbrella }
+  return { root, rig: { armL, armR, legL, legR, torso, headPivot }, umbrella }
 }
 
 function buildBike(assets: SharedLifeAssets, index: number): {
@@ -242,39 +402,54 @@ function buildBike(assets: SharedLifeAssets, index: number): {
   tailMat: THREE.MeshBasicMaterial
 } {
   const group = new THREE.Group()
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.92), assets.metal)
-  frame.position.set(0, 0.52, 0)
-  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), assets.metal)
-  stem.position.set(0, 0.72, 0.38)
-  const bars = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.04), assets.metal)
-  bars.position.set(0, 0.92, 0.4)
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.22), assets.rubber)
-  seat.position.set(0, 0.78, -0.18)
-  group.add(frame, stem, bars, seat)
+  addShadowDisc(group, assets, 1.25)
+
+  const frameMat = assets.coatMats[(index + 4) % assets.coatMats.length]
+  const topTube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.54, 6), frameMat)
+  topTube.rotation.x = Math.PI / 2
+  topTube.position.set(0, 0.72, 0.05)
+  const downTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.62, 6), frameMat)
+  downTube.rotation.x = -0.78
+  downTube.position.set(0, 0.5, 0.12)
+  const seatTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.54, 6), frameMat)
+  seatTube.rotation.x = 0.25
+  seatTube.position.set(0, 0.56, -0.14)
+  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.58, 6), assets.metal)
+  fork.rotation.x = -0.32
+  fork.position.set(0, 0.62, 0.38)
+  const bars = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.48, 6), assets.alloy)
+  bars.rotation.z = Math.PI / 2
+  bars.position.set(0, 0.94, 0.32)
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.055, 0.24), assets.rubber)
+  saddle.position.set(0, 0.84, -0.2)
+  const rack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.34), assets.metal)
+  rack.position.set(0, 0.69, -0.44)
+  group.add(topTube, downTube, seatTube, fork, bars, saddle, rack)
 
   const wheels: THREE.Object3D[] = []
-  for (const wz of [-0.42, 0.42]) {
+  for (const wz of [-0.46, 0.46]) {
     const pivot = new THREE.Group()
     pivot.position.set(0, 0.32, wz)
-    pivot.add(new THREE.Mesh(assets.bikeWheel, assets.rubber))
+    pivot.add(new THREE.Mesh(assets.bikeTyre, assets.rubber))
+    pivot.add(new THREE.Mesh(assets.bikeRim, assets.alloy))
     group.add(pivot)
     wheels.push(pivot)
   }
 
   const person = buildPerson(assets, index, "ride")
-  person.root.position.y = 0.18
-  const helmet = new THREE.Mesh(assets.head, assets.helmet)
-  helmet.position.y = 1.5
-  helmet.scale.set(1.12, 0.7, 1.12)
-  person.root.add(helmet)
+  person.root.position.y = 0.2
+  const helmet = new THREE.Mesh(assets.beanie, assets.helmet)
+  helmet.position.y = 0.125
+  helmet.scale.set(1.12, 0.92, 1.12)
+  person.rig.headPivot.add(helmet)
   group.add(person.root)
 
   const headMat = new THREE.MeshBasicMaterial({ color: "#fff4d8" })
   const tailMat = new THREE.MeshBasicMaterial({ color: "#ff3b30" })
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 5), headMat)
-  head.position.set(0, 0.78, 0.5)
+  head.position.set(0, 0.92, 0.39)
   const tail = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 5), tailMat)
-  tail.position.set(0, 0.62, -0.5)
+  tail.position.set(0, 0.68, -0.62)
   group.add(head, tail)
 
   return { group, rig: person.rig, wheels, umbrella: person.umbrella, headMat, tailMat }
@@ -287,12 +462,15 @@ function buildSkater(assets: SharedLifeAssets, index: number): {
   umbrella: THREE.Group
 } {
   const group = new THREE.Group()
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.78), assets.wood)
-  deck.position.y = 0.08
+  addShadowDisc(group, assets, 0.98)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.78), assets.wood)
+  deck.position.y = 0.085
   deck.castShadow = true
-  group.add(deck)
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.012, 0.72), assets.rubber)
+  grip.position.y = 0.105
+  group.add(deck, grip)
   const wheels: THREE.Object3D[] = []
-  for (const wx of [-0.08, 0.08]) {
+  for (const wx of [-0.085, 0.085]) {
     for (const wz of [-0.26, 0.26]) {
       const pivot = new THREE.Group()
       pivot.position.set(wx, 0.035, wz)
@@ -302,7 +480,7 @@ function buildSkater(assets: SharedLifeAssets, index: number): {
     }
   }
   const person = buildPerson(assets, index, "skate")
-  person.root.position.y = 0.08
+  person.root.position.y = 0.1
   group.add(person.root)
   return { group, rig: person.rig, wheels, umbrella: person.umbrella }
 }
@@ -316,15 +494,18 @@ function buildScooter(assets: SharedLifeAssets, index: number): {
   tailMat: THREE.MeshBasicMaterial
 } {
   const group = new THREE.Group()
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.72), assets.metal)
-  deck.position.y = 0.1
-  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.78, 0.04), assets.metal)
-  stem.position.set(0, 0.5, 0.3)
-  const bars = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.035, 0.035), assets.metal)
-  bars.position.set(0, 0.9, 0.3)
+  addShadowDisc(group, assets, 1.0)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.76), assets.metal)
+  deck.position.y = 0.11
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.88, 6), assets.metal)
+  stem.rotation.x = -0.14
+  stem.position.set(0, 0.54, 0.28)
+  const bars = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.44, 6), assets.alloy)
+  bars.rotation.z = Math.PI / 2
+  bars.position.set(0, 0.96, 0.22)
   group.add(deck, stem, bars)
   const wheels: THREE.Object3D[] = []
-  for (const wz of [-0.28, 0.3]) {
+  for (const wz of [-0.3, 0.34]) {
     const pivot = new THREE.Group()
     pivot.position.set(0, 0.09, wz)
     pivot.add(new THREE.Mesh(assets.scooterWheel, assets.rubber))
@@ -332,15 +513,15 @@ function buildScooter(assets: SharedLifeAssets, index: number): {
     wheels.push(pivot)
   }
   const person = buildPerson(assets, index, "stand")
-  person.root.position.y = 0.1
+  person.root.position.y = 0.11
   group.add(person.root)
 
   const headMat = new THREE.MeshBasicMaterial({ color: "#f4fbff" })
   const tailMat = new THREE.MeshBasicMaterial({ color: "#ff3b30" })
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), headMat)
-  head.position.set(0, 0.86, 0.34)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.036, 6, 5), headMat)
+  head.position.set(0, 0.94, 0.28)
   const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.04), tailMat)
-  tail.position.set(0, 0.12, -0.36)
+  tail.position.set(0, 0.13, -0.39)
   group.add(head, tail)
   return { group, rig: person.rig, wheels, umbrella: person.umbrella, headMat, tailMat }
 }
@@ -355,22 +536,22 @@ function loopRoute(id: string, points: readonly PathPoint[], y = SIDEWALK_Y): Li
 
 function buildLifeRoutes(): Record<StreetLifeKind, LifeRoute[]> {
   const bike: LifeRoute[] = [
-    sidewalkRoute("pandora-bike", PANDORA_CENTRE, 3.4, ROAD_Y),
-    sidewalkRoute("wharf-bike", WHARF_CENTRE, 2.8, ROAD_Y),
-    sidewalkRoute("wharf-harbour-bike", WHARF_HARBOUR_CENTRE, 2.8, ROAD_Y),
-    sidewalkRoute("government-bike", GOVERNMENT_CENTRE, 3.1, ROAD_Y),
-    sidewalkRoute("fort-bike", FORT_CENTRE, 2.8, ROAD_Y),
-    sidewalkRoute("store-bike", STORE_CENTRE, 2.7, ROAD_Y),
-    sidewalkRoute("fisgard-bike", FISGARD_CORE, 3.0, ROAD_Y),
-    sidewalkRoute("fisgard-bike-b", FISGARD_CORE, -3.0, ROAD_Y),
+    sidewalkRoute("pandora-bike", PANDORA_CENTRE, 3.0, ROAD_Y),
+    sidewalkRoute("wharf-bike", WHARF_CENTRE, 2.4, ROAD_Y),
+    sidewalkRoute("wharf-harbour-bike", WHARF_HARBOUR_CENTRE, 2.4, ROAD_Y),
+    sidewalkRoute("government-bike", GOVERNMENT_CENTRE, 2.8, ROAD_Y),
+    sidewalkRoute("fort-bike", FORT_CENTRE, 2.6, ROAD_Y),
+    sidewalkRoute("store-bike", STORE_CENTRE, 2.5, ROAD_Y),
+    sidewalkRoute("fisgard-bike", FISGARD_CORE, 2.8, ROAD_Y),
+    sidewalkRoute("fisgard-bike-b", FISGARD_CORE, -2.8, ROAD_Y),
   ]
   const scooter: LifeRoute[] = [
-    sidewalkRoute("pandora-scooter", PANDORA_CENTRE, -3.2, ROAD_Y),
-    sidewalkRoute("government-scooter", GOVERNMENT_CENTRE, -3.0, ROAD_Y),
-    sidewalkRoute("fisgard-scooter", FISGARD_CORE, -2.8, ROAD_Y),
-    sidewalkRoute("government-scooter-b", GOVERNMENT_CENTRE, 3.0, ROAD_Y),
-    sidewalkRoute("store-scooter", STORE_CENTRE, -2.6, ROAD_Y),
-    sidewalkRoute("wharf-scooter", WHARF_CENTRE, -2.7, ROAD_Y),
+    sidewalkRoute("pandora-scooter", PANDORA_CENTRE, -2.9, ROAD_Y),
+    sidewalkRoute("government-scooter", GOVERNMENT_CENTRE, -2.7, ROAD_Y),
+    sidewalkRoute("fisgard-scooter", FISGARD_CORE, -2.6, ROAD_Y),
+    sidewalkRoute("government-scooter-b", GOVERNMENT_CENTRE, 2.7, ROAD_Y),
+    sidewalkRoute("store-scooter", STORE_CENTRE, -2.4, ROAD_Y),
+    sidewalkRoute("wharf-scooter", WHARF_CENTRE, -2.3, ROAD_Y),
   ]
   const skater: LifeRoute[] = [
     sidewalkRoute("store-skate", STORE_CENTRE, 5.4),
@@ -419,31 +600,40 @@ function cruiseFor(kind: StreetLifeKind, index: number): number {
   return 1.15 + (index % 4) * 0.08
 }
 
-function animateAgent(agent: LifeAgent, dt: number, rainBlend: number, lightGlow: number, blink: number): void {
-  const moving = agent.cruise
-  agent.phase += dt * (agent.kind === "jogger" ? 8.4 : agent.kind === "bike" ? 7.2 : agent.kind === "skater" ? 5.6 : 4.4)
-  const swing = Math.sin(agent.phase)
+function bodyRadiusFor(kind: StreetLifeKind): number {
+  if (kind === "bike") return 0.52
+  if (kind === "scooter" || kind === "skater") return 0.44
+  return 0.36
+}
+
+function animateAgent(agent: LifeAgent, dt: number, rainBlend: number, lightGlow: number, blink: number, paused: boolean): void {
+  const moving = paused ? 0 : agent.cruise
+  if (!paused) {
+    agent.phase += dt * (agent.kind === "jogger" ? 8.4 : agent.kind === "bike" ? 7.2 : agent.kind === "skater" ? 5.6 : 4.4)
+  }
+  const swing = paused ? 0 : Math.sin(agent.phase)
   if (agent.kind === "bike") {
-    agent.rig.legL.rotation.x = swing * 0.7
-    agent.rig.legR.rotation.x = -swing * 0.7
-    agent.rig.armL.rotation.x = -0.85
-    agent.rig.armR.rotation.x = -0.85
+    agent.rig.legL.rotation.x = swing * 0.65
+    agent.rig.legR.rotation.x = -swing * 0.65
+    agent.rig.armL.rotation.x = -0.82
+    agent.rig.armR.rotation.x = -0.82
   } else if (agent.kind === "scooter") {
     agent.rig.legL.rotation.x = 0.04
     agent.rig.legR.rotation.x = -0.02
-    agent.rig.torso.position.y = 1.08 + Math.abs(swing) * 0.012
+    agent.rig.torso.position.y = 1.01 + Math.abs(swing) * 0.012
   } else if (agent.kind === "skater") {
-    const kick = Math.max(0, Math.sin(agent.phase * 0.55))
-    agent.rig.legL.rotation.x = swing * 0.18
-    agent.rig.legR.rotation.x = -kick * 0.95
-    agent.group.rotation.z = Math.sin(agent.phase * 0.7) * 0.12
+    const kick = paused ? 0 : Math.max(0, Math.sin(agent.phase * 0.55))
+    agent.rig.legL.rotation.x = swing * 0.16
+    agent.rig.legR.rotation.x = -kick * 0.9
+    agent.group.rotation.z = paused ? 0 : Math.sin(agent.phase * 0.7) * 0.1
   } else {
-    const amp = agent.kind === "jogger" ? 0.62 : 0.42
+    const amp = agent.kind === "jogger" ? 0.6 : 0.4
     agent.rig.legL.rotation.x = swing * amp
     agent.rig.legR.rotation.x = -swing * amp
-    agent.rig.armL.rotation.x = -swing * amp * 0.75
-    agent.rig.armR.rotation.x = swing * amp * 0.75
-    agent.rig.torso.position.y = 1.08 + Math.abs(swing) * (agent.kind === "jogger" ? 0.03 : 0.018)
+    agent.rig.armL.rotation.x = -swing * amp * 0.72
+    agent.rig.armR.rotation.x = swing * amp * 0.72
+    agent.rig.torso.position.y = 1.01 + Math.abs(swing) * (agent.kind === "jogger" ? 0.028 : 0.016)
+    agent.rig.torso.rotation.y = swing * 0.06
   }
 
   if (agent.umbrella) agent.umbrella.visible = rainBlend > 0.35 && agent.kind !== "bike" && agent.kind !== "scooter"
@@ -458,6 +648,8 @@ function animateAgent(agent: LifeAgent, dt: number, rainBlend: number, lightGlow
   const spin = (moving * dt) / (agent.kind === "scooter" ? 0.09 : agent.kind === "skater" ? 0.035 : 0.32)
   for (const wheel of agent.wheels) wheel.rotation.x += spin * agent.dir
 }
+
+const SIDE_OFFSETS = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8]
 
 /**
  * Ambient cyclists, skateboarders, e-scooter riders, walkers, and joggers
@@ -511,6 +703,7 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
       } else {
         const person = buildPerson(assets, i + (kind === "jogger" ? 17 : 1), "walk")
         groupMesh = new THREE.Group()
+        addShadowDisc(groupMesh, assets, 0.92)
         groupMesh.add(person.root)
         rig = person.rig
         wheels = []
@@ -535,6 +728,9 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
         phase: i * 0.7,
         avoidRadius: route.narrow ? 1.35 : kind === "pedestrian" || kind === "jogger" ? 1.7 : 2.1,
         avoidShift: route.narrow ? 0.38 : 0.85,
+        bodyRadius: bodyRadiusFor(kind),
+        lateralOffset: 0,
+        pauseTimer: 0,
       })
     }
   }
@@ -580,6 +776,17 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
       group.visible = !next
       applyQualityVisibility()
     },
+    blocked(x, z, radius = 0.3) {
+      if (hidden) return false
+      for (const agent of agents) {
+        if (!agent.group.userData.qualityVisible) continue
+        const dx = x - agent.group.position.x
+        const dz = z - agent.group.position.z
+        const hitR = agent.bodyRadius + radius
+        if (dx * dx + dz * dz < hitR * hitR) return true
+      }
+      return false
+    },
     debugAgents() {
       return agents
         .filter((agent) => agent.group.userData.qualityVisible)
@@ -590,31 +797,96 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
           z: agent.group.position.z,
         }))
     },
-    update(dt, px, pz, nightWeight, duskWeight, rainBlend) {
+    update(dt, px, pz, nightWeight, duskWeight, rainBlend, opts) {
       if (hidden) return
       blinkClock += dt
       const blink = 0.5 + 0.5 * Math.sin(blinkClock * 7.5)
       const lightGlow = Math.max(0.18, Math.min(1, nightWeight + duskWeight * 0.8))
       const cull = streetLifeCullDistance(activeQuality)
+      const obstacleBlocked = opts?.obstacleBlocked
+      const vehicleBlocked = opts?.vehicleBlocked
+      const active: LifeAgent[] = []
+      for (const a of agents) {
+        if (a.group.userData.qualityVisible) active.push(a)
+        else a.group.visible = false
+      }
 
-      for (const agent of agents) {
-        if (!agent.group.userData.qualityVisible) {
-          agent.group.visible = false
-          continue
-        }
-
+      for (const agent of active) {
         const probe = samplePath(agent.route.path, agent.dist)
+        const dirTx = probe.tx * agent.dir
+        const dirTz = probe.tz * agent.dir
+        const nx = -dirTz
+        const nz = dirTx
+
         const steered = steerAroundPlayer(
-          probe.x,
-          probe.z,
-          probe.tx * agent.dir,
-          probe.tz * agent.dir,
+          probe.x + nx * agent.lateralOffset,
+          probe.z + nz * agent.lateralOffset,
+          dirTx,
+          dirTz,
           px,
           pz,
           agent.avoidRadius,
           agent.avoidShift,
         )
-        const speed = agent.cruise * (steered.slowed ? 0.35 : 1)
+
+        let desiredOffset = agent.lateralOffset
+        let paused = false
+
+        // Pairwise separation from nearby street-life agents
+        for (const other of active) {
+          if (other === agent) continue
+          const dx = agent.group.position.x - other.group.position.x
+          const dz = agent.group.position.z - other.group.position.z
+          const d2 = dx * dx + dz * dz
+          if (d2 > 2.56 || d2 < 1e-6) continue
+          const push = (1.6 - Math.sqrt(d2)) * 0.25
+          desiredOffset += (dx * nx + dz * nz >= 0 ? 1 : -1) * push
+        }
+
+        // Static building/prop avoidance + vehicle yielding on lookahead
+        const lookDist = agent.dist + agent.dir * (agent.kind === "bike" || agent.kind === "scooter" ? 2.2 : 1.45)
+        const ahead = samplePath(agent.route.path, lookDist)
+        if (vehicleBlocked) {
+          const vx = ahead.x + nx * desiredOffset
+          const vz = ahead.z + nz * desiredOffset
+          if (vehicleBlocked(vx, vz, agent.bodyRadius + 0.55)) {
+            paused = true
+          }
+        }
+        if (obstacleBlocked && !paused) {
+          const checkClear = (lat: number) =>
+            !obstacleBlocked(ahead.x + nx * lat, ahead.z + nz * lat, agent.bodyRadius)
+          if (!checkClear(desiredOffset)) {
+            let found: number | null = null
+            for (const candidate of SIDE_OFFSETS) {
+              const lat = agent.route.narrow ? candidate * 0.35 : candidate
+              if (checkClear(lat)) {
+                found = lat
+                break
+              }
+            }
+            if (found !== null) {
+              desiredOffset = found
+            } else {
+              // Fully blocked ahead: reverse smoothly instead of clipping through a wall/bench
+              agent.pauseTimer += dt
+              paused = true
+              if (agent.pauseTimer > 0.35 && !agent.route.path.loop) {
+                agent.dir = agent.dir === 1 ? -1 : 1
+                agent.pauseTimer = 0
+              }
+            }
+          } else {
+            agent.pauseTimer = 0
+            // Gently relax lateral offset back toward route centre when clear
+            if (checkClear(0)) desiredOffset *= 0.85
+          }
+        }
+
+        desiredOffset = Math.max(agent.route.narrow ? -0.42 : -1.8, Math.min(agent.route.narrow ? 0.42 : 1.8, desiredOffset))
+        agent.lateralOffset += (desiredOffset - agent.lateralOffset) * (1 - Math.exp(-dt * 5.2))
+
+        const speed = paused ? 0 : agent.cruise * (steered.slowed ? 0.35 : 1)
         agent.dist += agent.dir * speed * dt
         if (agent.route.path.loop) {
           if (agent.dist > agent.route.path.total) agent.dist -= agent.route.path.total
@@ -628,24 +900,36 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
         }
 
         const sample = samplePath(agent.route.path, agent.dist)
-        const placed = steerAroundPlayer(
-          sample.x,
-          sample.z,
-          sample.tx * agent.dir,
-          sample.tz * agent.dir,
+        const sTx = sample.tx * agent.dir
+        const sTz = sample.tz * agent.dir
+        const sNx = -sTz
+        const sNz = sTx
+        const basePlaced = steerAroundPlayer(
+          sample.x + sNx * agent.lateralOffset,
+          sample.z + sNz * agent.lateralOffset,
+          sTx,
+          sTz,
           px,
           pz,
           agent.avoidRadius,
           agent.avoidShift,
         )
+        let fx = basePlaced.x
+        let fz = basePlaced.z
+        if (obstacleBlocked && obstacleBlocked(fx, fz, agent.bodyRadius)) {
+          // Never push into a building or prop while sidestepping the player
+          fx = agent.group.position.x
+          fz = agent.group.position.z
+          paused = true
+        }
         const yaw = agent.dir === 1 ? sample.yaw : sample.yaw + Math.PI
-        agent.group.position.set(placed.x, agent.route.y, placed.z)
+        agent.group.position.set(fx, agent.route.y, fz)
         agent.group.rotation.y = lerpAngle(agent.group.rotation.y, yaw, 1 - Math.exp(-dt * 8))
         if (agent.kind !== "skater") agent.group.rotation.z = 0
-        animateAgent(agent, dt, rainBlend, lightGlow, blink)
+        animateAgent(agent, dt, rainBlend, lightGlow, blink, paused)
 
-        const dx = placed.x - px
-        const dz = placed.z - pz
+        const dx = fx - px
+        const dz = fz - pz
         agent.group.visible = dx * dx + dz * dz < cull * cull
       }
     },

@@ -1173,6 +1173,7 @@ export function boot(root: HTMLElement): void {
       lastClockApplied = Number.NaN
       applyClock()
       npcsManager.setSurfaceSampler((x, z) => worldAssets.victoriaWorld.surfaceAt(x, z).y)
+      npcsManager.setWorldBlocked((x, z, r) => worldAssets.victoriaWorld.buildingBlocked(x, z, r))
     },
     onBusLoaded: (bus) => npcsManager.setBus(bus),
     onMapDataLoaded: (data) => {
@@ -1815,6 +1816,11 @@ export function boot(root: HTMLElement): void {
       getNpcStats: () => npcsManager.getStats(),
     }
   }
+  worldAssets.victoriaWorld.setDynamicColliders([
+    (x, z, r) => streetTraffic.blocked(x, z, r),
+    (x, z, r) => streetLife.blocked(x, z, r),
+    (x, z, r, y) => npcsManager.blocked(x, z, r, y),
+  ])
   const pluginContext: GamePluginContext = {
     scene,
     camera,
@@ -2734,7 +2740,7 @@ export function boot(root: HTMLElement): void {
     hero.group.rotation.y = yaw
     const behind = yaw + Math.PI
     const cameraObstructed = (x: number, z: number, r: number, y: number) =>
-      worldAssets.victoriaWorld.blocked(x, z, r, y)
+      worldAssets.victoriaWorld.blocked(x, z, r, y, false)
     const streetShot = !!shotParam && shotParam.startsWith("street_")
     const initialCameraLimit = spawnPos.map === "studio" ? Math.min(camDist, 1.45) : streetShot ? camDist : Math.min(camDist, 4.2)
     const safe = probeCameraDistance(px, py, pz, behind, initialCameraLimit, cameraObstructed)
@@ -4250,8 +4256,21 @@ export function boot(root: HTMLElement): void {
       streetTraffic.setHidden(!streetLifeOn)
       streetLife.setHidden(!streetLifeOn)
       if (streetLifeOn) {
-        streetTraffic.update(dt, px, pz, nightW, duskW)
-        streetLife.update(dt, px, pz, nightW, duskW, rainBlend)
+        const staticBlocked = (x: number, z: number, r: number) => worldAssets.victoriaWorld.buildingBlocked(x, z, r)
+        streetTraffic.update(dt, px, pz, nightW, duskW, staticBlocked)
+        streetLife.update(dt, px, pz, nightW, duskW, rainBlend, {
+          obstacleBlocked: staticBlocked,
+          vehicleBlocked: (x, z, r) => streetTraffic.blocked(x, z, r),
+        })
+        if (!ridingBus && !seatedAt && !watchingRain && !pluginSeated) {
+          const out = streetTraffic.pushOut(px, pz, RADIUS)
+          if (out) {
+            const resolved = worldAssets.victoriaWorld.slide(px, pz, out.x - px, out.z - pz, RADIUS, py)
+            px = resolved.x
+            pz = resolved.z
+            py = resolved.y
+          }
+        }
       }
       worldAssets.getStreetProps()?.update(now, camera.position.x, camera.position.y, camera.position.z, px, pz, yaw, quality, nightW, duskW)
       worldAssets.getDragonAlley()?.update(now * 0.001, px, pz, nightW, save.flags, () => {
@@ -4536,7 +4555,7 @@ export function boot(root: HTMLElement): void {
         }
       } else {
         const cameraObstructed = (x: number, z: number, r: number, y: number) =>
-          worldAssets.victoriaWorld.blocked(x, z, r, y)
+          worldAssets.victoriaWorld.blocked(x, z, r, y, false)
         const effectiveCamDist = zoneAt(px, pz)?.id === "studio" ? Math.min(camDist, 1.45) : camDist
         let camA = cameraYaw + Math.PI + camExtra
         let safe = probeCameraDistance(px, py, pz, camA, effectiveCamDist, cameraObstructed)

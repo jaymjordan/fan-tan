@@ -3,7 +3,9 @@ import fs from "node:fs"
 // @ts-expect-error node:path used in Vitest only
 import path from "node:path"
 import { describe, expect, it } from "vitest"
+import * as THREE from "three"
 import { NPC_CAST, npcStorySpotIds, resolveNpcPosition, storyNpcVisible } from "../src/npcs/cast"
+import { NpcManager } from "../src/npcs/manager"
 import { SPOTS, spotById } from "../src/world/city"
 
 function modelPath(file: string): string {
@@ -159,5 +161,19 @@ describe("story NPC GLB wiring", () => {
     ]) {
       expect(wired.has(id), id).toBe(true)
     }
+  })
+
+  it("blocks movement through visible outdoor NPCs and ignores hidden ones", () => {
+    const scene = new THREE.Scene()
+    const rowan = NPC_CAST.find((n) => n.id === "rowan")!
+    const mgr = new NpcManager(scene, [rowan])
+    const [rx, ry, rz] = resolveNpcPosition(rowan, null)
+    mgr.syncStoryPresence(1, {}, { inHome: false })
+    expect(mgr.blocked(rx, rz, 0.3, ry)).toBe(true)
+    expect(mgr.blocked(rx + 2, rz + 2, 0.3, ry)).toBe(false)
+    expect(mgr.blocked(rx, rz, 0.3, ry + 5)).toBe(false)
+    mgr.setPublicMode(true)
+    mgr.syncStoryPresence(1, {}, { inHome: true })
+    expect(mgr.blocked(rx, rz, 0.3, ry)).toBe(false)
   })
 })
