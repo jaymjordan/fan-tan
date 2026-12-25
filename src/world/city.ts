@@ -340,6 +340,11 @@ export const ZONES: Zone[] = [
   { id: "fisgard", name: "Fisgard St · Chinatown", music: "alley", minX: -42, maxX: 40, minZ: 33.6, maxZ: 38.4 },
   { id: "pandora", name: "Pandora Ave · Chinatown", music: "alley", minX: -42, maxX: 40, minZ: 47.4, maxZ: 51.6 },
   { id: "harbour", name: "Inner Harbour", music: "alley", minX: -40, maxX: 40, minZ: 51.6, maxZ: 74 },
+  { id: "market_square", name: "Market Square · Lower Johnson", music: "alley", minX: -145, maxX: -85, minZ: 115, maxZ: 170 },
+  { id: "centennial", name: "Centennial Square · City Hall", music: "alley", minX: 90, maxX: 165, minZ: 50, maxZ: 125 },
+  { id: "fisgard_west", name: "516 Fisgard · Chinatown", music: "alley", minX: -115, maxX: -60, minZ: -24, maxZ: 6 },
+  { id: "harbour_ferry", name: "Inner Harbour · Ferry Berth", music: "alley", minX: -240, maxX: -145, minZ: 880, maxZ: 990 },
+  { id: "douglas_stop", name: "Douglas Street · Bus Stop", music: "alley", minX: -48, maxX: -12, minZ: -210, maxZ: -180 },
   { id: "chinatown", name: "Chatham St · Chinatown", music: "alley", minX: -45, maxX: 44, minZ: -2, maxZ: 51.6 },
 ]
 

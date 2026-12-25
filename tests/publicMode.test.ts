@@ -21,6 +21,7 @@ import {
   unlockedPassportScarves,
 } from "../src/game/publicMode"
 import { MINIGAME_SIGN_PLACEMENTS, createMinigameSigns } from "../src/world/minigameSigns"
+import { zoneAt } from "../src/world/city"
 import {
   PHONE_MAX_UNIQUE_REMOTE_GLBS,
   smoothRemotePose,
@@ -258,5 +259,15 @@ describe("remote player smoothing, phone caps, and Victoria Passport", () => {
     expect(emoteDefById("wave")?.toastSuffix).toBe("waves hello")
     expect(emoteDefById("drink")?.badgeText).toContain("Warm drink")
     expect(emoteDefById("unknown")).toBeUndefined()
+  })
+
+  it("reports accurate downtown Victoria neighbourhood names for minigame hubs", () => {
+    expect(zoneAt(-115, 142).id).toBe("market_square")
+    expect(zoneAt(116, 72).id).toBe("centennial")
+    expect(zoneAt(-96, -10.5).id).toBe("fisgard_west")
+    expect(zoneAt(-194.3, 920.4).id).toBe("harbour_ferry")
+    expect(zoneAt(-32.2, -196.2).id).toBe("douglas_stop")
+    // Smaller bus interior zone still wins inside Douglas Street stop
+    expect(zoneAt(-24, -193).id).toBe("bus")
   })
 })
