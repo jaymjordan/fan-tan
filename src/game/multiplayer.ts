@@ -1,8 +1,27 @@
 import * as THREE from "three"
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js"
 import { outfitById } from "../content/config"
+import {
+  normalizeCharacterSelection,
+  resolveCharacterModelUrl,
+} from "../content/characters"
+import { attachAvatarAccessories, type AvatarAccessoryRig } from "../world/avatarFactory"
 import { buildProceduralHeroClips } from "../world/heroAnims"
+import {
+  disposeObject3D,
+  isPhoneDevice,
+  loadGameGltf,
+  shouldLoadNpc,
+  shouldUnloadNpc,
+} from "../world/memory"
 import { heroTimeScaleForSpeed } from "./controls"
+import { emoteDefById } from "./publicMode"
+import {
+  PHONE_MAX_UNIQUE_REMOTE_GLBS,
+  createEmoteBadgeSprite,
+  disposeEmoteBadge,
+  type EmoteBadgeEntry,
+} from "./publicPlayers"
 import type { CommsManager } from "./comms"
 import {
   createParty,
@@ -13,6 +32,7 @@ import {
   openPartyStream,
   sendPartyPose,
   storeParty,
+  type PartyAvatarSummary,
   type PartyPosesPayload,
   type PartySession,
   type RemoteMember,
@@ -35,14 +55,18 @@ interface RemoteAvatar {
   nameplateTex: THREE.CanvasTexture
   speaking: boolean
   bubble: SpeechBubbleEntry | null
+  emoteBadge: EmoteBadgeEntry | null
+  modelUrl: string
+  loadedUrl: string | null
+  loading: boolean
+  avatarSummary: PartyAvatarSummary | null
   modelRoot: THREE.Object3D | null
+  accessories: AvatarAccessoryRig | null
   mixer: THREE.AnimationMixer | null
   idleAction: THREE.AnimationAction | null
   walkAction: THREE.AnimationAction | null
   sitAction: THREE.AnimationAction | null
   animState: "idle" | "walk" | "sit"
-  scarfGroup: THREE.Group | null
-  scarfMat: THREE.MeshStandardMaterial | null
   targetPos: THREE.Vector3
   targetYaw: number
   speed: number
@@ -190,6 +214,8 @@ export class MultiplayerManager {
   private readonly scene: THREE.Scene
   private readonly group = new THREE.Group()
   private readonly avatars = new Map<string, RemoteAvatar>()
+  private readonly modelCache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>()
+  private readonly phone = isPhoneDevice()
   private readonly onToast: (text: string) => void
   private readonly onChange: () => void
   private session: PartySession | null = null
@@ -251,7 +277,9 @@ export class MultiplayerManager {
     this.heroTemplate = model
     this.heroClips = animations
     for (const avatar of this.avatars.values()) {
-      this.upgradeAvatarModel(avatar)
+      if (!avatar.modelRoot || avatar.loadedUrl === null) {
+        void this.upgradeAvatarModel(avatar)
+      }
     }
   }
 
@@ -382,9 +410,50 @@ export class MultiplayerManager {
   private disposeAvatar(avatar: RemoteAvatar): void {
     disposeSpeechBubble(avatar.root, avatar.bubble)
     avatar.bubble = null
+    disposeEmoteBadge(avatar.root, avatar.emoteBadge)
+    avatar.emoteBadge = null
+    this.unloadAvatarModel(avatar)
     ;(avatar.nameplateTex as THREE.CanvasTexture & { dispose(): void }).dispose()
     ;(avatar.nameplate.material as THREE.SpriteMaterial & { dispose(): void }).dispose()
     removeChild(this.group, avatar.root)
+  }
+
+  private unloadAvatarModel(avatar: RemoteAvatar): void {
+    const prevUrl = avatar.loadedUrl
+    if (avatar.accessories) {
+      avatar.accessories.dispose()
+      avatar.accessories = null
+    }
+    if (avatar.modelRoot) {
+      removeChild(avatar.root, avatar.modelRoot)
+      avatar.modelRoot = null
+    }
+    avatar.mixer = null
+    avatar.idleAction = null
+    avatar.walkAction = null
+    avatar.sitAction = null
+    avatar.loadedUrl = null
+    if (prevUrl) this.releaseUnusedCache(prevUrl)
+  }
+
+  private releaseUnusedCache(url: string): void {
+    if (url === "/models/hero_animated.glb") return
+    const stillUsed = [...this.avatars.values()].some(
+      (a) => a.loadedUrl === url || (a.loading && a.modelUrl === url),
+    )
+    if (stillUsed) return
+    const cached = this.modelCache.get(url)
+    this.modelCache.delete(url)
+    if (!cached) return
+    void cached.then((gltf) => disposeObject3D(gltf.scene)).catch(() => {})
+  }
+
+  private uniqueLoadedUrlCount(): number {
+    const urls = new Set<string>()
+    for (const a of this.avatars.values()) {
+      if (a.loadedUrl && a.loadedUrl !== "/models/hero_animated.glb") urls.add(a.loadedUrl)
+    }
+    return urls.size
   }
 
   private clearAvatars(): void {
@@ -416,6 +485,10 @@ export class MultiplayerManager {
   }
 
   private upsertAvatar(member: RemoteMember): void {
+    const summary = member.pose.avatar ?? null
+    const targetUrl = summary
+      ? resolveCharacterModelUrl(normalizeCharacterSelection(summary, member.name))
+      : "/models/hero_animated.glb"
     let avatar = this.avatars.get(member.id)
     if (!avatar) {
       const root = new THREE.Group()
@@ -433,14 +506,18 @@ export class MultiplayerManager {
         nameplateTex: np.tex,
         speaking: false,
         bubble: null,
+        emoteBadge: null,
+        modelUrl: targetUrl,
+        loadedUrl: null,
+        loading: false,
+        avatarSummary: summary,
         modelRoot: null,
+        accessories: null,
         mixer: null,
         idleAction: null,
         walkAction: null,
         sitAction: null,
         animState: "idle",
-        scarfGroup: null,
-        scarfMat: null,
         targetPos: new THREE.Vector3(member.pose.x, member.pose.y, member.pose.z),
         targetYaw: member.pose.yaw,
         speed: member.pose.speed,
@@ -450,7 +527,7 @@ export class MultiplayerManager {
         lastEmote: "",
       }
       this.avatars.set(member.id, avatar)
-      this.upgradeAvatarModel(avatar)
+      void this.upgradeAvatarModel(avatar)
       this.onChange()
     }
 
@@ -459,94 +536,129 @@ export class MultiplayerManager {
     avatar.speed = member.pose.speed
     avatar.atSeat = member.pose.atSeat
     avatar.map = member.pose.map
-    if (avatar.outfit !== member.pose.outfit) {
-      avatar.outfit = member.pose.outfit
+    const urlChanged = avatar.modelUrl !== targetUrl
+    avatar.avatarSummary = summary
+    avatar.modelUrl = targetUrl
+    avatar.outfit = member.pose.outfit
+    if (urlChanged && avatar.modelRoot) {
+      this.unloadAvatarModel(avatar)
+    } else {
       this.applyScarf(avatar)
     }
     if (member.pose.emote && member.pose.emote !== avatar.lastEmote) {
       avatar.lastEmote = member.pose.emote
       const kind = member.pose.emote.split(":")[0]
-      if (kind === "wave") this.onToast(`${avatar.name} waves hello`)
+      const def = emoteDefById(kind)
+      if (def) {
+        if (typeof document !== "undefined") {
+          disposeEmoteBadge(avatar.root, avatar.emoteBadge)
+          avatar.emoteBadge = createEmoteBadgeSprite(def.badgeText, performance.now())
+          avatar.root.add(avatar.emoteBadge.sprite)
+        }
+        this.onToast(`${avatar.name} ${def.toastSuffix}`)
+      }
     }
   }
 
-  private upgradeAvatarModel(avatar: RemoteAvatar): void {
-    if (avatar.modelRoot) {
-      removeChild(avatar.root, avatar.modelRoot)
-      avatar.modelRoot = null
-      avatar.mixer = null
-    }
-    if (!this.heroTemplate) {
-      const fallback = makeFallbackBody()
-      avatar.root.add(fallback)
-      avatar.modelRoot = fallback
-      return
-    }
-    const cloned = cloneSkinned(this.heroTemplate) as THREE.Group
-    cloned.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.castShadow = true
-        obj.receiveShadow = true
-        obj.frustumCulled = false
+  private async upgradeAvatarModel(avatar: RemoteAvatar): Promise<void> {
+    if (avatar.loading || avatar.modelRoot) return
+    avatar.loading = true
+    try {
+      const wantUrl = avatar.modelUrl
+      const useFallbackTemplate =
+        wantUrl === "/models/hero_animated.glb" ||
+        (this.phone && this.uniqueLoadedUrlCount() >= PHONE_MAX_UNIQUE_REMOTE_GLBS && !this.modelCache.has(wantUrl))
+
+      let cloned: THREE.Group | null = null
+      let clips: THREE.AnimationClip[] = []
+      let resolvedUrl: string | null = null
+
+      if (useFallbackTemplate && this.heroTemplate) {
+        cloned = cloneSkinned(this.heroTemplate) as THREE.Group
+        clips = this.heroClips
+        resolvedUrl = "/models/hero_animated.glb"
+      } else if (wantUrl !== "/models/hero_animated.glb") {
+        let cached = this.modelCache.get(wantUrl)
+        if (!cached) {
+          cached = loadGameGltf(wantUrl)
+          this.modelCache.set(wantUrl, cached)
+        }
+        const gltf = await cached
+        if (!this.avatars.has(avatar.id) || avatar.modelUrl !== wantUrl) {
+          this.releaseUnusedCache(wantUrl)
+          return
+        }
+        cloned = cloneSkinned(gltf.scene) as THREE.Group
+        clips = gltf.animations
+        resolvedUrl = wantUrl
       }
-    })
-    avatar.root.add(cloned)
-    avatar.modelRoot = cloned
 
-    const mixer = new THREE.AnimationMixer(cloned)
-    const clipMap = Object.fromEntries(this.heroClips.map((c) => [c.name, c]))
-    const procedural = buildProceduralHeroClips(cloned)
-    const walkClip = clipMap.walk ?? this.heroClips[0]
-    const idleClip = clipMap.idle ?? (procedural.idle.tracks.length ? procedural.idle : null)
-    const sitClip = clipMap.sit ?? (procedural.sit.tracks.length ? procedural.sit : null)
-
-    avatar.walkAction = walkClip ? mixer.clipAction(walkClip) : null
-    avatar.idleAction = idleClip ? mixer.clipAction(idleClip) : null
-    avatar.sitAction = sitClip ? mixer.clipAction(sitClip) : null
-    avatar.walkAction?.setLoop(THREE.LoopRepeat, Infinity)
-    avatar.idleAction?.setLoop(THREE.LoopRepeat, Infinity)
-    avatar.sitAction?.setLoop(THREE.LoopRepeat, Infinity)
-    avatar.idleAction?.play()
-    avatar.animState = "idle"
-    avatar.mixer = mixer
-
-    let neckBone: THREE.Object3D | null = null
-    cloned.traverse((obj) => {
-      const named = obj as THREE.Object3D & { name?: string }
-      if (!neckBone && (named.name === "mixamorigNeck" || named.name === "mixamorig:Neck")) {
-        neckBone = obj
+      if (!cloned) {
+        if (!avatar.modelRoot) {
+          const fallback = makeFallbackBody()
+          avatar.root.add(fallback)
+          avatar.modelRoot = fallback
+          avatar.loadedUrl = null
+        }
+        return
       }
-    })
-    if (neckBone) {
-      const scarfMat = new THREE.MeshStandardMaterial({ color: "#81766a", roughness: 0.85, metalness: 0.02 })
-      const scarfGroup = new THREE.Group()
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.026, 8, 20), scarfMat)
-      collar.rotation.x = Math.PI / 2 - 0.12
-      collar.position.set(0, 0.02, 0.01)
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.022), scarfMat)
-      tail.position.set(0.045, -0.09, 0.095)
-      tail.rotation.set(-0.18, 0, -0.1)
-      scarfGroup.add(collar, tail)
-      ;(neckBone as THREE.Object3D).add(scarfGroup)
-      avatar.scarfGroup = scarfGroup
-      avatar.scarfMat = scarfMat
+
+      cloned.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = true
+          obj.receiveShadow = true
+          obj.frustumCulled = false
+        }
+      })
+      avatar.root.add(cloned)
+      avatar.modelRoot = cloned
+      avatar.loadedUrl = resolvedUrl
+
+      const mixer = new THREE.AnimationMixer(cloned)
+      const clipMap = Object.fromEntries(clips.map((c) => [c.name, c]))
+      const procedural = buildProceduralHeroClips(cloned)
+      const walkClip = clipMap.walk ?? clips[0]
+      const idleClip = clipMap.idle ?? (procedural.idle.tracks.length ? procedural.idle : null)
+      const sitClip = clipMap.sit ?? (procedural.sit.tracks.length ? procedural.sit : null)
+
+      avatar.walkAction = walkClip ? mixer.clipAction(walkClip) : null
+      avatar.idleAction = idleClip ? mixer.clipAction(idleClip) : null
+      avatar.sitAction = sitClip ? mixer.clipAction(sitClip) : null
+      avatar.walkAction?.setLoop(THREE.LoopRepeat, Infinity)
+      avatar.idleAction?.setLoop(THREE.LoopRepeat, Infinity)
+      avatar.sitAction?.setLoop(THREE.LoopRepeat, Infinity)
+      avatar.idleAction?.play()
+      avatar.animState = "idle"
+      avatar.mixer = mixer
+
+      avatar.accessories = attachAvatarAccessories(cloned)
       this.applyScarf(avatar)
+    } catch {
+      /* ignore failed remote model fetch */
+    } finally {
+      avatar.loading = false
     }
   }
 
   private applyScarf(avatar: RemoteAvatar): void {
-    if (!avatar.scarfGroup || !avatar.scarfMat) return
+    if (!avatar.accessories) return
+    if (avatar.avatarSummary) {
+      avatar.accessories.apply(normalizeCharacterSelection(avatar.avatarSummary, avatar.name))
+      return
+    }
     const outfit = outfitById(avatar.outfit)
     const tint = outfit.scarf ?? (outfit.id !== "casual" ? outfit.shirt : null)
-    avatar.scarfGroup.visible = !!tint
-    if (tint) avatar.scarfMat.color.set(tint)
+    avatar.accessories.setScarfTint(tint)
   }
 
   update(dt: number, nowMs: number, local: Omit<RemotePose, "emote">, hideAll: boolean): void {
     this.group.visible = !hideAll && this.isConnected()
 
     if (this.session) {
-      const key = `${local.x.toFixed(2)}|${local.y.toFixed(2)}|${local.z.toFixed(2)}|${local.yaw.toFixed(2)}|${local.speed.toFixed(1)}|${local.atSeat ? 1 : 0}|${local.map}|${local.outfit}|${this.pendingEmote}`
+      const avKey = local.avatar
+        ? `${local.avatar.kind}:${local.avatar.presetId ?? ""}:${local.avatar.baseModelId}:${local.avatar.scarfColour ?? ""}`
+        : ""
+      const key = `${local.x.toFixed(2)}|${local.y.toFixed(2)}|${local.z.toFixed(2)}|${local.yaw.toFixed(2)}|${local.speed.toFixed(1)}|${local.atSeat ? 1 : 0}|${local.map}|${local.outfit}|${avKey}|${this.pendingEmote}`
       const interval = local.speed > 0.1 || key !== this.lastSentKey ? 95 : 1500
       if (nowMs - this.lastSendMs >= interval) {
         this.lastSendMs = nowMs
@@ -585,9 +697,28 @@ export class MultiplayerManager {
           avatar.bubble.mat.opacity = Math.max(0, remaining / 1000)
         }
       }
+      if (avatar.emoteBadge) {
+        const remaining = avatar.emoteBadge.expiresAt - nowMs
+        if (remaining <= 0) {
+          disposeEmoteBadge(avatar.root, avatar.emoteBadge)
+          avatar.emoteBadge = null
+        } else {
+          const ageSec = Math.max(0, (nowMs - avatar.emoteBadge.startedAt) / 1000)
+          const rise = Math.min(0.24, ageSec * 0.14)
+          avatar.emoteBadge.sprite.position.set(0, 2.34 + rise, 0)
+          avatar.emoteBadge.mat.opacity = remaining < 800 ? Math.max(0, remaining / 800) : 1
+        }
+      }
       const sameSpace = avatar.map === local.map
       avatar.root.visible = sameSpace
       if (!sameSpace) continue
+
+      const dist = Math.hypot(avatar.targetPos.x - local.x, avatar.targetPos.z - local.z)
+      if ((!avatar.modelRoot || avatar.loadedUrl === null) && !avatar.loading && shouldLoadNpc(dist)) {
+        void this.upgradeAvatarModel(avatar)
+      } else if (avatar.loadedUrl !== null && shouldUnloadNpc(dist)) {
+        this.unloadAvatarModel(avatar)
+      }
 
       const yOffset = avatar.atSeat && avatar.modelRoot && avatar.mixer ? -0.34 : 0
       avatar.root.position.x += (avatar.targetPos.x - avatar.root.position.x) * posEase

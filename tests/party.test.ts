@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { inviteCodeFromSearch, partyProgress, shareableInviteUrl, type PartyState } from "../src/game/party"
+import { inviteCodeFromSearch, partyProgress, shareableInviteUrl, type PartyState, type RemotePose } from "../src/game/party"
 
 const stops = ["gate", "fantan", "parliament", "causeway"] as const
 const visit = (id: string) => ({ id, at: 1, method: "self" as const })
@@ -33,5 +33,27 @@ describe("shared family route", () => {
     expect(partyProgress(state, stops).finished).toBe(true)
     state.members.push({ id: "two", name: "Cousin", visits: [] })
     expect(partyProgress(state, stops)).toEqual({ counts: [1, 1, 1, 1], together: 0, finished: false })
+  })
+
+  it("supports optional avatar summary on RemotePose", () => {
+    const pose: RemotePose = {
+      x: 1,
+      y: 0,
+      z: 2,
+      yaw: 0,
+      speed: 1.4,
+      atSeat: false,
+      map: "victoria",
+      outfit: "casual",
+      emote: "cheer:123",
+      avatar: {
+        kind: "preset",
+        presetId: "jay",
+        baseModelId: "leo",
+        scarfColour: "#2f6d5a",
+      },
+    }
+    expect(pose.avatar?.presetId).toBe("jay")
+    expect(pose.avatar?.scarfColour).toBe("#2f6d5a")
   })
 })
