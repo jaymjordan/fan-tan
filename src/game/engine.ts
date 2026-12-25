@@ -57,6 +57,7 @@ import { outdoorStreetLifeActive } from "../world/streetPaths"
 import { createStreetTraffic } from "../world/traffic"
 import { makeEnvironmentTexture } from "../world/textures"
 import { insideBusPack } from "../world/busPackGeometry"
+import { DOUGLAS_SHOT } from "../world/douglasSidewalks"
 import { THRIFT_STREET_SHOT } from "../world/thriftShop"
 import {
   busFloorY,
@@ -1483,6 +1484,18 @@ export function boot(root: HTMLElement): void {
         dogYaw = THRIFT_STREET_SHOT.yaw
         return
       }
+      if (shotParam === "douglas_sidewalk") {
+        px = DOUGLAS_SHOT.x
+        py = 0
+        pz = DOUGLAS_SHOT.z
+        yaw = DOUGLAS_SHOT.yaw
+        cameraYaw = DOUGLAS_SHOT.yaw
+        camDist = DOUGLAS_SHOT.camDist
+        dogX = DOUGLAS_SHOT.x + 1.1
+        dogZ = DOUGLAS_SHOT.z + 0.4
+        dogYaw = DOUGLAS_SHOT.yaw
+        return
+      }
       if (shotParam === "home_east_gate") {
         px = -18.18
         py = 0
@@ -2380,7 +2393,24 @@ export function boot(root: HTMLElement): void {
       cameraLook.set(px + Math.sin(yaw) * 16.0, py + 7.5, pz + Math.cos(yaw) * 16.0)
       return
     }
-    if (shotParam === "street_fisgard" || shotParam === "street_store" || shotParam === "street_gov" || shotParam === "street_harbour") {
+    if (shotParam === "street_fisgard" || shotParam === "street_store" || shotParam === "street_gov" || shotParam === "street_harbour" || shotParam === "douglas_sidewalk") {
+      if (shotParam === "douglas_sidewalk") {
+        px = DOUGLAS_SHOT.x
+        py = 0
+        pz = DOUGLAS_SHOT.z
+        yaw = DOUGLAS_SHOT.yaw
+        cameraYaw = DOUGLAS_SHOT.yaw
+        camDist = DOUGLAS_SHOT.camDist
+        dogX = DOUGLAS_SHOT.x + 1.1
+        dogZ = DOUGLAS_SHOT.z + 0.4
+        dogYaw = DOUGLAS_SHOT.yaw
+        hero.group.position.set(px, py, pz)
+        hero.group.rotation.y = yaw
+        const behind = yaw + Math.PI
+        camera.position.set(px + Math.sin(behind) * camDist, py + 2.4, pz + Math.cos(behind) * camDist)
+        cameraLook.set(px + Math.sin(yaw) * 10, py + 1.6, pz + Math.cos(yaw) * 10)
+        return
+      }
       if (shotParam === "street_fisgard") {
         px = 8.4
         pz = -8.4

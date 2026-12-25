@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { labelTexture } from "./textures"
 import { foodCourtBlocked } from "./foodCourt"
+import { adjustDouglasBusKerbLane, type MapStreetLike } from "./douglasSidewalks"
 import type { PropColliderHash } from "./streetProps"
 import type { HomeInteriorController } from "./home"
 import { busFloorY, busInteriorBlocked, insideBusPack } from "./busPackGeometry"
@@ -44,6 +45,7 @@ export type VictoriaMapData = {
   spawn_points: MapSpawn[]
   bus_paths: MapBusPath[]
   buildings: MapBuilding[]
+  streets?: MapStreetLike[]
 }
 
 type BuildingCollider = {
@@ -370,8 +372,12 @@ export function createDouglasBusController(bus: THREE.Object3D, paths: MapBusPat
       "centripetal",
     )
 
-  const northCurve = makeCurve(northData.points_kerb_lane)
-  const southCurve = southData?.points_kerb_lane?.length ? makeCurve(southData.points_kerb_lane) : null
+  const northKerb = adjustDouglasBusKerbLane(northData.points ?? [], northData.points_kerb_lane)
+  const southKerb = southData?.points_kerb_lane?.length
+    ? adjustDouglasBusKerbLane(southData.points ?? [], southData.points_kerb_lane)
+    : null
+  const northCurve = makeCurve(northKerb)
+  const southCurve = southKerb?.length ? makeCurve(southKerb) : null
   const wheels: THREE.Object3D[] = []
   let doorFrontA: THREE.Object3D | null = null
   let doorFrontB: THREE.Object3D | null = null

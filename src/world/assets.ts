@@ -31,6 +31,7 @@ import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
 import { downscaleTexture, loadGameGltf, releaseTexture, worldTextureCap } from "./memory"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
+import { createDouglasSidewalks } from "./douglasSidewalks"
 import { cullThriftShopBuilding, loadThriftShop, THRIFT_DETAIL_EXCLUDES } from "./thriftShop"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
@@ -841,6 +842,11 @@ export function loadWorldAssets(opts: {
       loadedMapData = data
       victoriaWorld.setMapData(data)
       scenery.group.add(createMissingBuildingBases(data.buildings ?? []))
+      const douglasSw = createDouglasSidewalks(data.streets ?? [])
+      if (douglasSw.spanCount > 0) {
+        scenery.group.add(douglasSw.group)
+        for (const m of douglasSw.walkMeshes) victoriaWorld.addWalkMesh(m)
+      }
       if (searchParams?.get("labels") === "1") {
         scenery.group.add(createLandmarkLabels(data.landmarks))
         if (skipLandmarks) scenery.group.add(createFanTanPlaceholder(data.spawn_points))
