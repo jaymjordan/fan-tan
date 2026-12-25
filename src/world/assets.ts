@@ -34,6 +34,7 @@ import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, 
 import { createDouglasSidewalks } from "./douglasSidewalks"
 import { CARILLON_DETAIL_EXCLUDES, cullCarillonBuilding, loadCarillonTower } from "./carillonTower"
 import { cullThriftShopBuilding, loadThriftShop, THRIFT_DETAIL_EXCLUDES } from "./thriftShop"
+import { createEmpressHotel, cullEmpressBuilding, cullEmpressRoofs } from "./empressHotel"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
 import { buildProceduralHeroClips } from "./heroAnims"
@@ -646,7 +647,25 @@ export function loadWorldAssets(opts: {
         if (streetProps) attach(streetProps)
         else pendingPropsAttach.push(attach)
       },
+      onRoofsLoaded: (roofs) => {
+        const removed = cullEmpressRoofs(roofs)
+        console.info(`cullEmpressRoofs: removed ${removed} triangles`)
+      },
     })
+  }
+
+  if (!skipLandmarks) {
+    const empress = createEmpressHotel()
+    scenery.group.add(empress.group)
+    for (const wm of empress.windowMats) {
+      if (!scenery.windows.includes(wm)) scenery.windows.push(wm)
+    }
+    const attachEmpress = (ctrl: StreetPropsController) => {
+      ctrl.addNightMats(empress.nightMats)
+      ctrl.addLampPoints(empress.lampPoints)
+    }
+    if (streetProps) attachEmpress(streetProps)
+    else pendingPropsAttach.push(attachEmpress)
   }
 
   loadThriftShop({
@@ -808,6 +827,10 @@ export function loadWorldAssets(opts: {
       console.info(`cullThriftShopBuilding: removed ${thriftRemoved} triangles`)
       const carillonRemoved = cullCarillonBuilding(root)
       console.info(`cullCarillonBuilding: removed ${carillonRemoved} triangles`)
+      if (!skipLandmarks) {
+        const empressRemoved = cullEmpressBuilding(root)
+        console.info(`cullEmpressBuilding: removed ${empressRemoved} triangles`)
+      }
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
