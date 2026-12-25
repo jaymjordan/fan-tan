@@ -94,6 +94,7 @@ export class NpcManager {
   private lastCamZ = 0
   private publicMode = false
   private surfaceSampler: ((x: number, z: number) => number) | null = null
+  private worldBlocked: ((x: number, z: number, radius: number) => boolean) | null = null
   private shadowDiscTemplate: THREE.Mesh | null = null
 
   constructor(scene: THREE.Scene, cast: NpcConfig[] = NPC_CAST) {
@@ -141,6 +142,25 @@ export class NpcManager {
       if (entry.root) entry.root.position.y = entry.worldPos.y
       if (entry.counterMesh) this.placeCounter(entry)
     }
+  }
+
+  /** Sets a static obstacle predicate so patrolling NPCs avoid buildings and street props. */
+  setWorldBlocked(fn: (x: number, z: number, radius: number) => boolean): void {
+    this.worldBlocked = fn
+  }
+
+  /** Returns true when a circle at (x, z) overlaps a visible non-bus NPC capsule. */
+  blocked(x: number, z: number, radius = 0.3, feetY = 0): boolean {
+    const hitR = 0.38 + radius
+    const hitRSq = hitR * hitR
+    for (const entry of this.entries) {
+      if (!entry.wantedVisible || entry.cfg.attachToBus) continue
+      if (Math.abs(entry.worldPos.y - feetY) > 1.8) continue
+      const dx = x - entry.worldPos.x
+      const dz = z - entry.worldPos.z
+      if (dx * dx + dz * dz < hitRSq) return true
+    }
+    return false
   }
 
   /** Shares the cached GLB loader for story-spot NPCs. */
@@ -506,8 +526,46 @@ export class NpcManager {
 
     this.playClip(entry, "walk", 0.25)
     const step = Math.min(dist, PATROL_SPEED * dt)
-    entry.worldPos.x += (dx / dist) * step
-    entry.worldPos.z += (dz / dist) * step
+    const dirX = dx / dist
+    const dirZ = dz / dist
+    let nextX = entry.worldPos.x + dirX * step
+    let nextZ = entry.worldPos.z + dirZ * step
+
+    // Yield politely if the hero is standing right in the NPC's path
+    const heroDx = this.lastHeroX - entry.worldPos.x
+    const heroDz = this.lastHeroZ - entry.worldPos.z
+    const heroDist = Math.hypot(heroDx, heroDz)
+    const heroAhead = heroDx * dirX + heroDz * dirZ
+    if (heroDist < 1.05 && heroAhead > 0.1) {
+      this.playClip(entry, entry.cfg.roleClip, 0.3)
+      return
+    }
+
+    // Avoid walking through static buildings or street props
+    if (this.worldBlocked?.(nextX, nextZ, 0.34)) {
+      const perpX = -dirZ
+      const perpZ = dirX
+      const leftX = entry.worldPos.x + perpX * 0.5
+      const leftZ = entry.worldPos.z + perpZ * 0.5
+      const rightX = entry.worldPos.x - perpX * 0.5
+      const rightZ = entry.worldPos.z - perpZ * 0.5
+      if (!this.worldBlocked(leftX, leftZ, 0.34)) {
+        nextX = entry.worldPos.x + perpX * Math.min(0.5, step)
+        nextZ = entry.worldPos.z + perpZ * Math.min(0.5, step)
+      } else if (!this.worldBlocked(rightX, rightZ, 0.34)) {
+        nextX = entry.worldPos.x - perpX * Math.min(0.5, step)
+        nextZ = entry.worldPos.z - perpZ * Math.min(0.5, step)
+      } else {
+        entry.patrolPause = PATROL_PAUSE_SECONDS * 0.5
+        entry.patrolIndex = (entry.patrolIndex + 1) % entry.patrolPoints.length
+        this.playClip(entry, entry.cfg.roleClip, 0.35)
+        return
+      }
+    }
+
+    this.playClip(entry, "walk", 0.25)
+    entry.worldPos.x = nextX
+    entry.worldPos.z = nextZ
     entry.worldPos.y = this.sampleGround(entry.worldPos.x, entry.worldPos.z, entry.worldPos.y)
 
     const targetYaw = Math.atan2(dx, dz)

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest"
 import * as THREE from "three"
 import { NPC_CAST, npcStorySpotIds, resolveNpcPosition, storyNpcVisible } from "../src/npcs/cast"
 import { createGuitarProp } from "../src/npcs/props"
+import { NpcManager } from "../src/npcs/manager"
 import { SPOTS, spotById } from "../src/world/city"
 
 function modelPath(file: string): string {
@@ -178,5 +179,19 @@ describe("story NPC GLB wiring", () => {
     // Slim acoustic depth keeps the back near the coat and front behind the strumming fingers
     expect(size.z).toBeLessThan(0.088)
     expect(size.x).toBeGreaterThan(0.8)
+  })
+
+  it("blocks movement through visible outdoor NPCs and ignores hidden ones", () => {
+    const scene = new THREE.Scene()
+    const rowan = NPC_CAST.find((n) => n.id === "rowan")!
+    const mgr = new NpcManager(scene, [rowan])
+    const [rx, ry, rz] = resolveNpcPosition(rowan, null)
+    mgr.syncStoryPresence(1, {}, { inHome: false })
+    expect(mgr.blocked(rx, rz, 0.3, ry)).toBe(true)
+    expect(mgr.blocked(rx + 2, rz + 2, 0.3, ry)).toBe(false)
+    expect(mgr.blocked(rx, rz, 0.3, ry + 5)).toBe(false)
+    mgr.setPublicMode(true)
+    mgr.syncStoryPresence(1, {}, { inHome: true })
+    expect(mgr.blocked(rx, rz, 0.3, ry)).toBe(false)
   })
 })

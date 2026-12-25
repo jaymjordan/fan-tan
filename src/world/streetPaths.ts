@@ -114,16 +114,68 @@ export function offsetPath(points: readonly PathPoint[], offset: number): PathPo
   if (points.length < 2) return points.map((p) => [p[0], p[1]])
   const out: PathPoint[] = []
   for (let i = 0; i < points.length; i++) {
-    const prev = points[Math.max(0, i - 1)]
-    const next = points[Math.min(points.length - 1, i + 1)]
-    let tx = next[0] - prev[0]
-    let tz = next[1] - prev[1]
-    const len = Math.hypot(tx, tz) || 1
-    tx /= len
-    tz /= len
-    out.push([points[i][0] - tz * offset, points[i][1] + tx * offset])
+    const p = points[i]
+    if (i === 0 || i === points.length - 1) {
+      const a = i === 0 ? points[0] : points[i - 1]
+      const b = i === 0 ? points[1] : points[i]
+      let tx = b[0] - a[0]
+      let tz = b[1] - a[1]
+      const len = Math.hypot(tx, tz) || 1
+      tx /= len
+      tz /= len
+      out.push([p[0] - tz * offset, p[1] + tx * offset])
+      continue
+    }
+    const prev = points[i - 1]
+    const next = points[i + 1]
+    let t1x = p[0] - prev[0]
+    let t1z = p[1] - prev[1]
+    const l1 = Math.hypot(t1x, t1z) || 1
+    t1x /= l1
+    t1z /= l1
+    let t2x = next[0] - p[0]
+    let t2z = next[1] - p[1]
+    const l2 = Math.hypot(t2x, t2z) || 1
+    t2x /= l2
+    t2z /= l2
+    const n1x = -t1z
+    const n1z = t1x
+    const n2x = -t2z
+    const n2z = t2x
+    let mx = n1x + n2x
+    let mz = n1z + n2z
+    const mlen = Math.hypot(mx, mz)
+    if (mlen < 1e-4) {
+      out.push([p[0] + n1x * offset, p[1] + n1z * offset])
+    } else {
+      mx /= mlen
+      mz /= mlen
+      const denom = Math.max(0.65, mx * n1x + mz * n1z)
+      const scale = Math.min(1.55, 1 / denom)
+      out.push([p[0] + mx * offset * scale, p[1] + mz * offset * scale])
+    }
   }
   return out
+}
+
+/** True when a circle at (x, z) overlaps an oriented box centred at (cx, cz) with facing yaw. */
+export function pointInOrientedBox(
+  x: number,
+  z: number,
+  cx: number,
+  cz: number,
+  yaw: number,
+  halfW: number,
+  halfL: number,
+  pad = 0,
+): boolean {
+  const dx = x - cx
+  const dz = z - cz
+  const sinY = Math.sin(yaw)
+  const cosY = Math.cos(yaw)
+  const localForward = dx * sinY + dz * cosY
+  const localRight = dx * cosY - dz * sinY
+  return Math.abs(localRight) <= halfW + pad && Math.abs(localForward) <= halfL + pad
 }
 
 export function reversePoints(points: readonly PathPoint[]): PathPoint[] {
@@ -138,11 +190,18 @@ export function followSpeed(gap: number, minGap: number, cruise: number): number
   return cruise * Math.max(0, Math.min(1, t))
 }
 
-/** Slow or stop when the player is standing in the lane ahead. */
-export function yieldToPlayer(alongAhead: number, lateral: number, laneHalf: number, cruise: number): number {
-  if (lateral > laneHalf || alongAhead <= 0 || alongAhead > 12) return cruise
-  if (alongAhead < 3.4) return 0
-  return cruise * ((alongAhead - 3.4) / 8.6)
+/** Slow or stop when the player is standing in the lane ahead (frontOffset subtracts vehicle half-length). */
+export function yieldToPlayer(
+  alongAhead: number,
+  lateral: number,
+  laneHalf: number,
+  cruise: number,
+  frontOffset = 0,
+): number {
+  const bumperDist = alongAhead - frontOffset
+  if (lateral > laneHalf || alongAhead <= -frontOffset || bumperDist > 12) return cruise
+  if (bumperDist < 3.4) return 0
+  return cruise * ((bumperDist - 3.4) / 8.6)
 }
 
 /**
@@ -248,18 +307,28 @@ export const FISGARD_CORE: PathPoint[] = [
 
 export const STORE_CENTRE: PathPoint[] = [
   [-174.08, -183.19],
+  [-171.61, -89.71],
   [-171.44, -81.9],
+  [-169.47, -21.96],
   [-168.86, 3.31],
   [-168.09, 41.05],
   [-167.84, 52.05],
+  [-167.99, 77.0],
+  [-169.74, 91.2],
   [-172.41, 98.36],
 ]
 
 export const PANDORA_CENTRE: PathPoint[] = [
   [73.25, 117.64],
+  [53.74, 104.83],
+  [40.74, 100.22],
+  [31.16, 98.09],
   [21.14, 96.52],
+  [4.55, 95.03],
   [-42.37, 95.89],
+  [-88.78, 96.9],
   [-133.22, 97.48],
+  [-159.78, 98.19],
   [-172.41, 98.36],
 ]
 
@@ -280,24 +349,46 @@ export const JOHNSON_CENTRE: PathPoint[] = [
 export const WHARF_CENTRE: PathPoint[] = [
   [-172.41, 98.36],
   [-177.83, 114.03],
+  [-189.06, 142.81],
   [-196.91, 163.0],
+  [-204.17, 185.16],
+  [-210.43, 208.73],
+  [-213.69, 228.4],
+  [-215.89, 245.08],
+  [-219.94, 256.98],
+  [-219.57, 263.78],
   [-216.92, 279.39],
 ]
 
 export const WHARF_HARBOUR_CENTRE: PathPoint[] = [
   [-182.86, 426.27],
+  [-179.02, 470.53],
+  [-178.35, 478.26],
   [-176.09, 506.43],
+  [-172.34, 549.45],
   [-171.45, 570.6],
+  [-168.09, 597.37],
   [-155.71, 637.98],
+  [-150.36, 657.54],
   [-145.35, 671.23],
+  [-135.72, 682.86],
+  [-121.86, 691.14],
   [-114.34, 695.56],
+  [-87.45, 710.7],
+  [-72.04, 716.05],
+  [-73.32, 734.1],
+  [-77.68, 758.24],
+  [-88.48, 818.95],
   [-93.23, 848.61],
+  [-103.45, 912.43],
 ]
 
 export const FORT_CENTRE: PathPoint[] = [
   [-38.4, 500.17],
-  [20.4, 512.4],
-  [82.5, 526.1],
+  [-27.59, 502.1],
+  [52.95, 514.38],
+  [65.0, 516.22],
+  [130.94, 526.62],
   [147.5, 529.21],
 ]
 
@@ -320,11 +411,12 @@ export const DRAGON_ALLEY_CENTRE: PathPoint[] = [
 ]
 
 export const MARKET_SQUARE_LOOP: PathPoint[] = [
-  [-128.4, 136.2],
-  [-108.6, 132.8],
-  [-96.4, 148.6],
-  [-112.2, 164.8],
-  [-128.4, 136.2],
+  [-128.0, 134.0],
+  [-105.0, 132.5],
+  [-100.5, 147.0],
+  [-116.0, 150.5],
+  [-130.0, 145.0],
+  [-128.0, 134.0],
 ]
 
 export const CENTENNIAL_SQUARE_LOOP: PathPoint[] = [
