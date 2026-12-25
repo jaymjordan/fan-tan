@@ -31,6 +31,7 @@ import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
 import { downscaleTexture, loadGameGltf, releaseTexture, worldTextureCap } from "./memory"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
+import { CARILLON_DETAIL_EXCLUDES, cullCarillonBuilding, loadCarillonTower } from "./carillonTower"
 import { cullThriftShopBuilding, loadThriftShop, THRIFT_DETAIL_EXCLUDES } from "./thriftShop"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
@@ -609,6 +610,7 @@ export function loadWorldAssets(opts: {
       for (const k of bp.details) merged.add(k)
     }
     for (const k of THRIFT_DETAIL_EXCLUDES) merged.add(k)
+    for (const k of CARILLON_DETAIL_EXCLUDES) merged.add(k)
     return merged
   })
 
@@ -650,6 +652,16 @@ export function loadWorldAssets(opts: {
     cityGroup: scenery.group,
     windowMats: scenery.windows,
     signMats: scenery.signs,
+    onWindowsUpdated: opts.onCityLoaded,
+    onPropsAttach: (attach) => {
+      if (streetProps) attach(streetProps)
+      else pendingPropsAttach.push(attach)
+    },
+  })
+
+  loadCarillonTower({
+    cityGroup: scenery.group,
+    windowMats: scenery.windows,
     onWindowsUpdated: opts.onCityLoaded,
     onPropsAttach: (attach) => {
       if (streetProps) attach(streetProps)
@@ -793,6 +805,8 @@ export function loadWorldAssets(opts: {
       }
       const thriftRemoved = cullThriftShopBuilding(root)
       console.info(`cullThriftShopBuilding: removed ${thriftRemoved} triangles`)
+      const carillonRemoved = cullCarillonBuilding(root)
+      console.info(`cullCarillonBuilding: removed ${carillonRemoved} triangles`)
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

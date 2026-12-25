@@ -57,6 +57,7 @@ import { outdoorStreetLifeActive } from "../world/streetPaths"
 import { createStreetTraffic } from "../world/traffic"
 import { makeEnvironmentTexture } from "../world/textures"
 import { insideBusPack } from "../world/busPackGeometry"
+import { CARILLON_CENTRE, CARILLON_SHOT } from "../world/carillonTower"
 import { THRIFT_STREET_SHOT } from "../world/thriftShop"
 import {
   busFloorY,
@@ -1457,6 +1458,18 @@ export function boot(root: HTMLElement): void {
         dogYaw = THRIFT_STREET_SHOT.yaw
         return
       }
+      if (shotParam === "carillon" || shotParam === "carillon_dusk") {
+        px = CARILLON_SHOT.x
+        py = 0
+        pz = CARILLON_SHOT.z
+        yaw = CARILLON_SHOT.yaw
+        cameraYaw = CARILLON_SHOT.yaw
+        camDist = CARILLON_SHOT.camDist
+        dogX = CARILLON_SHOT.x + 1.1
+        dogZ = CARILLON_SHOT.z + 0.4
+        dogYaw = CARILLON_SHOT.yaw
+        return
+      }
       if (shotParam === "home_east_gate") {
         px = -18.18
         py = 0
@@ -1600,6 +1613,27 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * THRIFT_STREET_SHOT.camDist, py + 2.55, pz + Math.cos(behind) * THRIFT_STREET_SHOT.camDist)
       cameraLook.set(px + Math.sin(yaw) * 8.5, py + 2.15, pz + Math.cos(yaw) * 8.5)
+      return
+    }
+    if (shotParam === "carillon" || shotParam === "carillon_dusk") {
+      px = CARILLON_SHOT.x
+      py = 0
+      pz = CARILLON_SHOT.z
+      yaw = CARILLON_SHOT.yaw
+      cameraYaw = CARILLON_SHOT.yaw
+      camExtra = 0
+      camDist = CARILLON_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      const camX = px + Math.sin(behind) * CARILLON_SHOT.camDist
+      const camZ = pz + Math.cos(behind) * CARILLON_SHOT.camDist
+      camera.position.set(camX, py + 3.2, camZ)
+      cameraLook.set(CARILLON_CENTRE[0], 13.0, CARILLON_CENTRE[1])
+      cameraOverride = (_dt, cam, look) => {
+        cam.position.set(camX, py + 3.2, camZ)
+        look.set(CARILLON_CENTRE[0], 13.0, CARILLON_CENTRE[1])
+      }
       return
     }
     if (shotParam === "home_east_gate") {
@@ -2539,6 +2573,27 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * THRIFT_STREET_SHOT.camDist, py + 2.55, pz + Math.cos(behind) * THRIFT_STREET_SHOT.camDist)
       cameraLook.set(px + Math.sin(yaw) * 8.5, py + 2.15, pz + Math.cos(yaw) * 8.5)
+      return
+    }
+    if (shotParam === "carillon" || shotParam === "carillon_dusk") {
+      px = CARILLON_SHOT.x
+      py = 0
+      pz = CARILLON_SHOT.z
+      yaw = CARILLON_SHOT.yaw
+      cameraYaw = CARILLON_SHOT.yaw
+      camExtra = 0
+      camDist = CARILLON_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      const camX = px + Math.sin(behind) * CARILLON_SHOT.camDist
+      const camZ = pz + Math.cos(behind) * CARILLON_SHOT.camDist
+      camera.position.set(camX, py + 3.2, camZ)
+      cameraLook.set(CARILLON_CENTRE[0], 13.0, CARILLON_CENTRE[1])
+      cameraOverride = (_dt, cam, look) => {
+        cam.position.set(camX, py + 3.2, camZ)
+        look.set(CARILLON_CENTRE[0], 13.0, CARILLON_CENTRE[1])
+      }
       return
     }
     if (shotParam === "home_east_gate") {
