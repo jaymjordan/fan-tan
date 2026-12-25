@@ -3,7 +3,9 @@ import fs from "node:fs"
 // @ts-expect-error node:path used in Vitest only
 import path from "node:path"
 import { describe, expect, it } from "vitest"
+import * as THREE from "three"
 import { NPC_CAST, npcStorySpotIds, resolveNpcPosition, storyNpcVisible } from "../src/npcs/cast"
+import { createGuitarProp } from "../src/npcs/props"
 import { SPOTS, spotById } from "../src/world/city"
 
 function modelPath(file: string): string {
@@ -159,5 +161,22 @@ describe("story NPC GLB wiring", () => {
     ]) {
       expect(wired.has(id), id).toBe(true)
     }
+  })
+
+  it("tilts and spaces busker guitars clear of Leo and Noor hands", () => {
+    const leo = NPC_CAST.find((n) => n.id === "leo_martins")!
+    const noor = NPC_CAST.find((n) => n.id === "noor_haddad")!
+    expect(leo.propRestRot).toBeTruthy()
+    expect(noor.propRestRot).toBeTruthy()
+    expect(leo.propRestPos![2]).toBeGreaterThanOrEqual(0.2)
+    expect(noor.propRestPos![2]).toBeGreaterThanOrEqual(0.18)
+
+    const guitar = createGuitarProp()
+    const box = new THREE.Box3().setFromObject(guitar)
+    const size = new THREE.Vector3()
+    box.getSize(size)
+    // Slim acoustic depth keeps the back near the coat and front behind the strumming fingers
+    expect(size.z).toBeLessThan(0.088)
+    expect(size.x).toBeGreaterThan(0.8)
   })
 })
