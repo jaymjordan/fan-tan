@@ -1,5 +1,12 @@
 import * as THREE from "three"
+import { shouldLoadNpc, shouldUnloadNpc } from "./memory"
 import type { Quality } from "./quality"
+import {
+  CrowdSkinPool,
+  maxSkinnedCrowdCount,
+  pickCrowdModelUrl,
+  type SkinnedCrowdHandle,
+} from "./streetLifeSkins"
 import {
   CENTENNIAL_SQUARE_LOOP,
   DRAGON_ALLEY_CENTRE,
@@ -70,9 +77,14 @@ type LimbRig = {
 }
 
 type LifeAgent = {
+  index: number
   kind: StreetLifeKind
   route: LifeRoute
   group: THREE.Group
+  fallbackRoot: THREE.Group
+  skinMount: THREE.Group
+  skin: SkinnedCrowdHandle | null
+  skinLoading: boolean
   rig: LimbRig
   wheels: THREE.Object3D[]
   umbrella: THREE.Object3D | null
@@ -235,6 +247,7 @@ function buildPerson(
 
 function buildBike(assets: SharedLifeAssets, index: number): {
   group: THREE.Group
+  personRoot: THREE.Group
   rig: LimbRig
   wheels: THREE.Object3D[]
   umbrella: THREE.Group
@@ -277,11 +290,12 @@ function buildBike(assets: SharedLifeAssets, index: number): {
   tail.position.set(0, 0.62, -0.5)
   group.add(head, tail)
 
-  return { group, rig: person.rig, wheels, umbrella: person.umbrella, headMat, tailMat }
+  return { group, personRoot: person.root, rig: person.rig, wheels, umbrella: person.umbrella, headMat, tailMat }
 }
 
 function buildSkater(assets: SharedLifeAssets, index: number): {
   group: THREE.Group
+  personRoot: THREE.Group
   rig: LimbRig
   wheels: THREE.Object3D[]
   umbrella: THREE.Group
@@ -304,11 +318,12 @@ function buildSkater(assets: SharedLifeAssets, index: number): {
   const person = buildPerson(assets, index, "skate")
   person.root.position.y = 0.08
   group.add(person.root)
-  return { group, rig: person.rig, wheels, umbrella: person.umbrella }
+  return { group, personRoot: person.root, rig: person.rig, wheels, umbrella: person.umbrella }
 }
 
 function buildScooter(assets: SharedLifeAssets, index: number): {
   group: THREE.Group
+  personRoot: THREE.Group
   rig: LimbRig
   wheels: THREE.Object3D[]
   umbrella: THREE.Group
@@ -342,7 +357,7 @@ function buildScooter(assets: SharedLifeAssets, index: number): {
   const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.04), tailMat)
   tail.position.set(0, 0.12, -0.36)
   group.add(head, tail)
-  return { group, rig: person.rig, wheels, umbrella: person.umbrella, headMat, tailMat }
+  return { group, personRoot: person.root, rig: person.rig, wheels, umbrella: person.umbrella, headMat, tailMat }
 }
 
 function sidewalkRoute(id: string, centre: readonly PathPoint[], offset: number, y = SIDEWALK_Y, narrow = false): LifeRoute {
@@ -466,13 +481,16 @@ function animateAgent(agent: LifeAgent, dt: number, rainBlend: number, lightGlow
 export function createStreetLife(quality: Quality = "medium"): StreetLifeController {
   const group = new THREE.Group()
   const assets = makeSharedLifeAssets()
+  const skinPool = new CrowdSkinPool()
   const routes = buildLifeRoutes()
   const high = streetLifeCounts("high")
   const agents: LifeAgent[] = []
+  let globalIndex = 0
 
   const spawnKind = (kind: StreetLifeKind, count: number): void => {
     const pool = routes[kind]
     for (let i = 0; i < count; i++) {
+      const idx = globalIndex++
       const route = pool[i % pool.length]
       const slots = Math.max(1, Math.ceil(count / pool.length))
       const onRoute = Math.floor(i / pool.length)
@@ -481,6 +499,7 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
       const stagger = 8 + (i % 6) * 5.5 + onRoute * (route.path.total / slots)
       const dist = wrapSeed(seeded + stagger, route.path.total)
       let groupMesh: THREE.Group
+      let fallbackRoot: THREE.Group
       let rig: LimbRig
       let wheels: THREE.Object3D[]
       let umbrella: THREE.Group
@@ -489,6 +508,7 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
       if (kind === "bike") {
         const bike = buildBike(assets, i + 3)
         groupMesh = bike.group
+        fallbackRoot = bike.personRoot
         rig = bike.rig
         wheels = bike.wheels
         umbrella = bike.umbrella
@@ -497,6 +517,7 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
       } else if (kind === "scooter") {
         const scooter = buildScooter(assets, i + 7)
         groupMesh = scooter.group
+        fallbackRoot = scooter.personRoot
         rig = scooter.rig
         wheels = scooter.wheels
         umbrella = scooter.umbrella
@@ -505,25 +526,41 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
       } else if (kind === "skater") {
         const skater = buildSkater(assets, i + 11)
         groupMesh = skater.group
+        fallbackRoot = skater.personRoot
         rig = skater.rig
         wheels = skater.wheels
         umbrella = skater.umbrella
       } else {
         const person = buildPerson(assets, i + (kind === "jogger" ? 17 : 1), "walk")
         groupMesh = new THREE.Group()
+        fallbackRoot = person.root
         groupMesh.add(person.root)
         rig = person.rig
         wheels = []
         umbrella = person.umbrella
       }
+      // Reparent umbrella onto agent root so it remains visible when the skinned Mixamo mesh replaces fallbackRoot
+      if (umbrella.parent !== groupMesh) {
+        const uy = kind === "bike" ? 1.4 : 1.28
+        umbrella.position.set(0.24, uy, 0.06)
+        groupMesh.add(umbrella)
+      }
+      const skinMount = new THREE.Group()
+      groupMesh.add(skinMount)
+
       const sample = samplePath(route.path, dist)
       groupMesh.position.set(sample.x, route.y, sample.z)
       groupMesh.rotation.y = sample.yaw
       group.add(groupMesh)
       agents.push({
+        index: idx,
         kind,
         route,
         group: groupMesh,
+        fallbackRoot,
+        skinMount,
+        skin: null,
+        skinLoading: false,
         rig,
         wheels,
         umbrella,
@@ -548,9 +585,20 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
   let activeQuality = quality
   let hidden = false
   let blinkClock = 0
+  let lastPx = 0
+  let lastPz = 0
+
+  const releaseAgentSkin = (agent: LifeAgent): void => {
+    if (agent.skin) {
+      agent.skin.release()
+      agent.skin = null
+    }
+    agent.fallbackRoot.visible = true
+  }
 
   const applyQualityVisibility = (): void => {
     const counts = streetLifeCounts(activeQuality)
+    const skinCap = maxSkinnedCrowdCount(activeQuality)
     const seen: Record<StreetLifeKind, number> = { bike: 0, scooter: 0, skater: 0, pedestrian: 0, jogger: 0 }
     const limit: Record<StreetLifeKind, number> = {
       bike: counts.bikes,
@@ -559,11 +607,18 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
       pedestrian: counts.pedestrians,
       jogger: counts.joggers,
     }
+    let skinsKept = 0
     for (const agent of agents) {
       const show = seen[agent.kind] < limit[agent.kind]
       if (show) seen[agent.kind]++
       agent.group.userData.qualityVisible = show
       agent.group.visible = show && !hidden
+      if (!show || hidden) {
+        releaseAgentSkin(agent)
+      } else if (agent.skin) {
+        if (skinsKept >= skinCap) releaseAgentSkin(agent)
+        else skinsKept += 1
+      }
     }
   }
 
@@ -592,10 +647,14 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
     },
     update(dt, px, pz, nightWeight, duskWeight, rainBlend) {
       if (hidden) return
+      lastPx = px
+      lastPz = pz
       blinkClock += dt
       const blink = 0.5 + 0.5 * Math.sin(blinkClock * 7.5)
       const lightGlow = Math.max(0.18, Math.min(1, nightWeight + duskWeight * 0.8))
       const cull = streetLifeCullDistance(activeQuality)
+      const skinCap = maxSkinnedCrowdCount(activeQuality)
+      const candidates: Array<{ agent: LifeAgent; dist: number; speed: number }> = []
 
       for (const agent of agents) {
         if (!agent.group.userData.qualityVisible) {
@@ -646,7 +705,51 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
 
         const dx = placed.x - px
         const dz = placed.z - pz
+        const distToPlayer = Math.hypot(dx, dz)
         agent.group.visible = dx * dx + dz * dz < cull * cull
+        candidates.push({ agent, dist: distToPlayer, speed })
+      }
+
+      // Allocate skinned Mixamo GLBs strictly closest-first so foreground pedestrians are always skinned
+      candidates.sort((a, b) => a.dist - b.dist)
+      const wantSkin = new Set<LifeAgent>()
+      for (let i = 0; i < candidates.length && i < skinCap; i++) {
+        if (shouldLoadNpc(candidates[i].dist)) wantSkin.add(candidates[i].agent)
+      }
+      for (const { agent, dist } of candidates) {
+        if (agent.skin && (!wantSkin.has(agent) || shouldUnloadNpc(dist))) {
+          releaseAgentSkin(agent)
+        }
+      }
+      for (const { agent, dist, speed } of candidates) {
+        if (!agent.skin && !agent.skinLoading && wantSkin.has(agent) && skinPool.activeCount() < skinCap) {
+          agent.skinLoading = true
+          const url = pickCrowdModelUrl(agent.index, activeQuality)
+          void skinPool
+            .acquire(url, agent.kind, agent.phase)
+            .then((handle) => {
+              if (!handle) return
+              const liveDist = Math.hypot(agent.group.position.x - lastPx, agent.group.position.z - lastPz)
+              if (
+                hidden ||
+                !agent.group.userData.qualityVisible ||
+                shouldUnloadNpc(liveDist) ||
+                skinPool.activeCount() > maxSkinnedCrowdCount(activeQuality)
+              ) {
+                handle.release()
+                return
+              }
+              agent.skin = handle
+              agent.skinMount.add(handle.model)
+              agent.fallbackRoot.visible = false
+            })
+            .finally(() => {
+              agent.skinLoading = false
+            })
+        }
+        if (agent.skin) {
+          agent.skin.update(dt, speed, dist <= 40)
+        }
       }
     },
   }
