@@ -32,6 +32,7 @@ import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } f
 import { downscaleTexture, loadGameGltf, releaseTexture, worldTextureCap } from "./memory"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
 import { cullThriftShopBuilding, loadThriftShop, THRIFT_DETAIL_EXCLUDES } from "./thriftShop"
+import { createEmpressHotel, cullEmpressBuilding, cullEmpressRoofs } from "./empressHotel"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
 import { buildProceduralHeroClips } from "./heroAnims"
@@ -643,7 +644,25 @@ export function loadWorldAssets(opts: {
         if (streetProps) attach(streetProps)
         else pendingPropsAttach.push(attach)
       },
+      onRoofsLoaded: (roofs) => {
+        const removed = cullEmpressRoofs(roofs)
+        console.info(`cullEmpressRoofs: removed ${removed} triangles`)
+      },
     })
+  }
+
+  if (!skipLandmarks) {
+    const empress = createEmpressHotel()
+    scenery.group.add(empress.group)
+    for (const wm of empress.windowMats) {
+      if (!scenery.windows.includes(wm)) scenery.windows.push(wm)
+    }
+    const attachEmpress = (ctrl: StreetPropsController) => {
+      ctrl.addNightMats(empress.nightMats)
+      ctrl.addLampPoints(empress.lampPoints)
+    }
+    if (streetProps) attachEmpress(streetProps)
+    else pendingPropsAttach.push(attachEmpress)
   }
 
   loadThriftShop({
@@ -793,6 +812,10 @@ export function loadWorldAssets(opts: {
       }
       const thriftRemoved = cullThriftShopBuilding(root)
       console.info(`cullThriftShopBuilding: removed ${thriftRemoved} triangles`)
+      if (!skipLandmarks) {
+        const empressRemoved = cullEmpressBuilding(root)
+        console.info(`cullEmpressBuilding: removed ${empressRemoved} triangles`)
+      }
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
       root.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

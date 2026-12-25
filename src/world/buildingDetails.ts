@@ -15,14 +15,16 @@ export async function loadBuildingDetails(opts: {
   propsCtrl: StreetPropsController | null
   onWindowsUpdated?: () => void
   onDetailsLoaded?: (addToProps: (ctrl: StreetPropsController) => void) => void
+  onRoofsLoaded?: (roofs: THREE.Object3D) => void
   excludeInstances?: Set<string> | Promise<Set<string> | null>
 }): Promise<void> {
-  const { scene, cityGroup, windowMats, propsCtrl, onWindowsUpdated, onDetailsLoaded, excludeInstances } = opts
+  const { scene, cityGroup, windowMats, propsCtrl, onWindowsUpdated, onDetailsLoaded, onRoofsLoaded, excludeInstances } = opts
 
   // 1. Load static roofs.glb (scale 1, no rotation, matrixAutoUpdate false)
   void loadGameGltf("/details/roofs.glb")
     .then((gltf) => {
       const roofs = gltf.scene
+      onRoofsLoaded?.(roofs)
       roofs.matrixAutoUpdate = false
       roofs.updateMatrix()
       roofs.traverse((obj) => {

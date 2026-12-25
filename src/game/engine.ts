@@ -58,6 +58,7 @@ import { createStreetTraffic } from "../world/traffic"
 import { makeEnvironmentTexture } from "../world/textures"
 import { insideBusPack } from "../world/busPackGeometry"
 import { THRIFT_STREET_SHOT } from "../world/thriftShop"
+import { EMPRESS_FRONT_SHOT, EMPRESS_HARBOUR_SHOT } from "../world/empressHotel"
 import {
   busFloorY,
   freeSpot,
@@ -257,7 +258,9 @@ export function boot(root: HTMLElement): void {
   // Preview overrides for screenshots: ?clock=20.5&rain=1 (clock range 7.6..21.5)
   const previewParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : null
   const clockParam = Number(previewParams?.get("clock") ?? Number.NaN)
-  let clock = Number.isFinite(clockParam) && clockParam >= 7.6 && clockParam <= 21.5 ? clockParam : 15.4
+  const defaultClock =
+    shotParam === "empress_dusk" || shotParam === "empress_harbour_dusk" ? 19.1 : 15.4
+  let clock = Number.isFinite(clockParam) && clockParam >= 7.6 && clockParam <= 21.5 ? clockParam : defaultClock
   let rainOn = previewParams?.get("rain") === "1"
   let rainBlend = rainOn ? 1 : 0
   let lastRainApplied = Number.NaN
@@ -1457,6 +1460,30 @@ export function boot(root: HTMLElement): void {
         dogYaw = THRIFT_STREET_SHOT.yaw
         return
       }
+      if (shotParam === "empress" || shotParam === "empress_dusk") {
+        px = EMPRESS_FRONT_SHOT.x
+        py = 0
+        pz = EMPRESS_FRONT_SHOT.z
+        yaw = EMPRESS_FRONT_SHOT.yaw
+        cameraYaw = EMPRESS_FRONT_SHOT.yaw
+        camDist = EMPRESS_FRONT_SHOT.camDist
+        dogX = EMPRESS_FRONT_SHOT.x + 0.6
+        dogZ = EMPRESS_FRONT_SHOT.z + 1.2
+        dogYaw = EMPRESS_FRONT_SHOT.yaw
+        return
+      }
+      if (shotParam === "empress_harbour" || shotParam === "empress_harbour_dusk") {
+        px = EMPRESS_HARBOUR_SHOT.x
+        py = 0
+        pz = EMPRESS_HARBOUR_SHOT.z
+        yaw = EMPRESS_HARBOUR_SHOT.yaw
+        cameraYaw = EMPRESS_HARBOUR_SHOT.yaw
+        camDist = EMPRESS_HARBOUR_SHOT.camDist
+        dogX = EMPRESS_HARBOUR_SHOT.x + 0.6
+        dogZ = EMPRESS_HARBOUR_SHOT.z + 1.2
+        dogYaw = EMPRESS_HARBOUR_SHOT.yaw
+        return
+      }
       if (shotParam === "home_east_gate") {
         px = -18.18
         py = 0
@@ -1600,6 +1627,36 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * THRIFT_STREET_SHOT.camDist, py + 2.55, pz + Math.cos(behind) * THRIFT_STREET_SHOT.camDist)
       cameraLook.set(px + Math.sin(yaw) * 8.5, py + 2.15, pz + Math.cos(yaw) * 8.5)
+      return
+    }
+    if (shotParam === "empress" || shotParam === "empress_dusk") {
+      px = EMPRESS_FRONT_SHOT.x
+      py = 0
+      pz = EMPRESS_FRONT_SHOT.z
+      yaw = EMPRESS_FRONT_SHOT.yaw
+      cameraYaw = EMPRESS_FRONT_SHOT.yaw
+      camExtra = 0
+      camDist = EMPRESS_FRONT_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 18.0, py + 4.8, pz + Math.cos(behind) * 18.0)
+      cameraLook.set(px + Math.sin(yaw) * 44.0, 17.5, pz + Math.cos(yaw) * 44.0)
+      return
+    }
+    if (shotParam === "empress_harbour" || shotParam === "empress_harbour_dusk") {
+      px = EMPRESS_HARBOUR_SHOT.x
+      py = 0
+      pz = EMPRESS_HARBOUR_SHOT.z
+      yaw = EMPRESS_HARBOUR_SHOT.yaw
+      cameraYaw = EMPRESS_HARBOUR_SHOT.yaw
+      camExtra = 0
+      camDist = EMPRESS_HARBOUR_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 14.0, py + 7.5, pz + Math.cos(behind) * 14.0)
+      cameraLook.set(px + Math.sin(yaw) * 125.0, 15.0, pz + Math.cos(yaw) * 125.0)
       return
     }
     if (shotParam === "home_east_gate") {
@@ -2539,6 +2596,36 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * THRIFT_STREET_SHOT.camDist, py + 2.55, pz + Math.cos(behind) * THRIFT_STREET_SHOT.camDist)
       cameraLook.set(px + Math.sin(yaw) * 8.5, py + 2.15, pz + Math.cos(yaw) * 8.5)
+      return
+    }
+    if (shotParam === "empress" || shotParam === "empress_dusk") {
+      px = EMPRESS_FRONT_SHOT.x
+      py = 0
+      pz = EMPRESS_FRONT_SHOT.z
+      yaw = EMPRESS_FRONT_SHOT.yaw
+      cameraYaw = EMPRESS_FRONT_SHOT.yaw
+      camExtra = 0
+      camDist = EMPRESS_FRONT_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 18.0, py + 4.8, pz + Math.cos(behind) * 18.0)
+      cameraLook.set(px + Math.sin(yaw) * 44.0, 17.5, pz + Math.cos(yaw) * 44.0)
+      return
+    }
+    if (shotParam === "empress_harbour" || shotParam === "empress_harbour_dusk") {
+      px = EMPRESS_HARBOUR_SHOT.x
+      py = 0
+      pz = EMPRESS_HARBOUR_SHOT.z
+      yaw = EMPRESS_HARBOUR_SHOT.yaw
+      cameraYaw = EMPRESS_HARBOUR_SHOT.yaw
+      camExtra = 0
+      camDist = EMPRESS_HARBOUR_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const behind = yaw + Math.PI
+      camera.position.set(px + Math.sin(behind) * 14.0, py + 7.5, pz + Math.cos(behind) * 14.0)
+      cameraLook.set(px + Math.sin(yaw) * 125.0, 15.0, pz + Math.cos(yaw) * 125.0)
       return
     }
     if (shotParam === "home_east_gate") {
@@ -4559,15 +4646,29 @@ export function boot(root: HTMLElement): void {
         )
         const faceX = Math.sin(cameraYaw)
         const faceZ = Math.cos(cameraYaw)
-        const posEase = safe < currentCamDist ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 10)
-        camera.position.lerp(dest, posEase)
-        const lookEase = 1 - Math.exp(-dt * 12)
-        cameraLook.set(
-          lerp(cameraLook.x, px + faceX * pose.lookDistance, lookEase),
-          lerp(cameraLook.y, pose.lookHeight, lookEase),
-          lerp(cameraLook.z, pz + faceZ * pose.lookDistance, lookEase),
-        )
-        camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
+        const isEmpressFrontShot = shotParam === "empress" || shotParam === "empress_dusk"
+        const isEmpressHarbourShot = shotParam === "empress_harbour" || shotParam === "empress_harbour_dusk"
+        if (isEmpressFrontShot || isEmpressHarbourShot) {
+          const sx = isEmpressFrontShot ? -119.0 : -184.0
+          const sy = isEmpressFrontShot ? 10.5 : 14.0
+          const sz = isEmpressFrontShot ? 846.0 : 816.0
+          const tx = isEmpressFrontShot ? -48.0 : -36.0
+          const ty = isEmpressFrontShot ? 17.5 : 15.5
+          const tz = isEmpressFrontShot ? 857.5 : 838.0
+          camera.position.set(sx, sy, sz)
+          cameraLook.set(tx, ty, tz)
+          camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
+        } else {
+          const posEase = safe < currentCamDist ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 10)
+          camera.position.lerp(dest, posEase)
+          const lookEase = 1 - Math.exp(-dt * 12)
+          cameraLook.set(
+            lerp(cameraLook.x, px + faceX * pose.lookDistance, lookEase),
+            lerp(cameraLook.y, pose.lookHeight, lookEase),
+            lerp(cameraLook.z, pz + faceZ * pose.lookDistance, lookEase),
+          )
+          camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
+        }
       }
       if (
         quality !== "low" &&
