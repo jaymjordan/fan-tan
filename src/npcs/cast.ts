@@ -40,6 +40,7 @@ export type NpcConfig = {
   prop?: NpcPropKind
   propBone?: string
   propRestPos?: [number, number, number]
+  propRestRot?: [number, number, number]
   dialogue: string[]
 }
 
@@ -383,7 +384,8 @@ export const NPC_CAST: NpcConfig[] = [
     },
     prop: "guitar",
     propBone: "mixamorigSpine",
-    propRestPos: [-0.04, 1.01, 0.11],
+    propRestPos: [-0.05, 0.86, 0.18],
+    propRestRot: [0, -0.15, 0.34],
     dialogue: [
       "The brick courtyard in Market Square gives an acoustic guitar a whole extra room to ring in.",
       "Half the folks passing through only catch four bars, so I try to make those four bars feel unhurried.",
@@ -431,7 +433,8 @@ export const NPC_CAST: NpcConfig[] = [
     },
     prop: "guitar",
     propBone: "mixamorigSpine",
-    propRestPos: [-0.04, 1.08, 0.14],
+    propRestPos: [-0.05, 0.92, 0.24],
+    propRestRot: [0, -0.05, 0.42],
     dialogue: [
       "Working out a quiet chord progression before tonight's rehearsal. Slow tunes fit downtown better in winter.",
       "You hear the gulls and the buses underneath everything here — it's like a natural metronome.",

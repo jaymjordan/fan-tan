@@ -1191,6 +1191,30 @@ export function boot(root: HTMLElement): void {
         dogYaw = -Math.PI / 2
         return
       }
+      if (shotParam === "busker_leo") {
+        px = 119.5
+        py = 0
+        pz = 76.2
+        yaw = -0.4 + Math.PI
+        cameraYaw = yaw
+        camDist = 2.6
+        dogX = 118.2
+        dogZ = 76.6
+        dogYaw = yaw
+        return
+      }
+      if (shotParam === "busker_noor") {
+        px = -108.2
+        py = 0
+        pz = 150.6
+        yaw = 0.6 + Math.PI
+        cameraYaw = yaw
+        camDist = 2.6
+        dogX = -106.9
+        dogZ = 150.9
+        dogYaw = yaw
+        return
+      }
       if (shotParam === "gate") {
         px = 14
         py = 0
@@ -1602,6 +1626,38 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * THRIFT_STREET_SHOT.camDist, py + 2.55, pz + Math.cos(behind) * THRIFT_STREET_SHOT.camDist)
       cameraLook.set(px + Math.sin(yaw) * 8.5, py + 2.15, pz + Math.cos(yaw) * 8.5)
+      return
+    }
+    if (shotParam === "busker_leo") {
+      px = 119.5
+      py = 0
+      pz = 76.8
+      yaw = Math.PI - 0.4
+      cameraYaw = yaw
+      hero.group.position.set(px + 2.2, py, pz)
+      hero.group.rotation.y = yaw
+      camera.position.set(119.95, 1.24, 75.55)
+      cameraLook.set(120.74, 1.06, 73.78)
+      cameraOverride = (_dt, cam, look) => {
+        cam.position.set(119.95, 1.24, 75.55)
+        look.set(120.74, 1.06, 73.78)
+      }
+      return
+    }
+    if (shotParam === "busker_noor") {
+      px = -108.0
+      py = 0
+      pz = 151.0
+      yaw = Math.PI + 0.6
+      cameraYaw = yaw
+      hero.group.position.set(px + 2.2, py, pz)
+      hero.group.rotation.y = yaw
+      camera.position.set(-108.85, 1.18, 149.85)
+      cameraLook.set(-109.93, 0.99, 148.24)
+      cameraOverride = (_dt, cam, look) => {
+        cam.position.set(-108.85, 1.18, 149.85)
+        look.set(-109.93, 0.99, 148.24)
+      }
       return
     }
     if (shotParam === "home_east_gate") {
@@ -2541,6 +2597,38 @@ export function boot(root: HTMLElement): void {
       const behind = yaw + Math.PI
       camera.position.set(px + Math.sin(behind) * THRIFT_STREET_SHOT.camDist, py + 2.55, pz + Math.cos(behind) * THRIFT_STREET_SHOT.camDist)
       cameraLook.set(px + Math.sin(yaw) * 8.5, py + 2.15, pz + Math.cos(yaw) * 8.5)
+      return
+    }
+    if (shotParam === "busker_leo") {
+      px = 119.5
+      py = 0
+      pz = 76.8
+      yaw = Math.PI - 0.4
+      cameraYaw = yaw
+      hero.group.position.set(px + 2.2, py, pz)
+      hero.group.rotation.y = yaw
+      camera.position.set(119.95, 1.24, 75.55)
+      cameraLook.set(120.74, 1.06, 73.78)
+      cameraOverride = (_dt, cam, look) => {
+        cam.position.set(119.95, 1.24, 75.55)
+        look.set(120.74, 1.06, 73.78)
+      }
+      return
+    }
+    if (shotParam === "busker_noor") {
+      px = -108.0
+      py = 0
+      pz = 151.0
+      yaw = Math.PI + 0.6
+      cameraYaw = yaw
+      hero.group.position.set(px + 2.2, py, pz)
+      hero.group.rotation.y = yaw
+      camera.position.set(-108.85, 1.18, 149.85)
+      cameraLook.set(-109.93, 0.99, 148.24)
+      cameraOverride = (_dt, cam, look) => {
+        cam.position.set(-108.85, 1.18, 149.85)
+        look.set(-109.93, 0.99, 148.24)
+      }
       return
     }
     if (shotParam === "home_east_gate") {

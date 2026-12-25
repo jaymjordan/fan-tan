@@ -1,25 +1,77 @@
 import * as THREE from "three"
 
-/** Placeholder acoustic guitar sized for `mixamorigSpine` attachment (Noor & Leo). */
+/**
+ * Acoustic guitar aligned cleanly along local +X (body -> neck) and facing +Z
+ * with slim 0.072 m body depth so strumming and fretting hands stay outside the soundboard.
+ */
 export function createGuitarProp(): THREE.Group {
   const group = new THREE.Group()
-  const woodMat = new THREE.MeshStandardMaterial({ color: "#9c5e34", roughness: 0.55, metalness: 0.05 })
-  const darkMat = new THREE.MeshStandardMaterial({ color: "#2b211b", roughness: 0.7 })
+  const spruceMat = new THREE.MeshStandardMaterial({ color: "#c9965b", roughness: 0.46, metalness: 0.04 })
+  const sideMat = new THREE.MeshStandardMaterial({ color: "#6d3f22", roughness: 0.52, metalness: 0.05 })
+  const darkMat = new THREE.MeshStandardMaterial({ color: "#2b211b", roughness: 0.68, metalness: 0.04 })
+  const mapleMat = new THREE.MeshStandardMaterial({ color: "#b68854", roughness: 0.52, metalness: 0.04 })
+  const creamMat = new THREE.MeshStandardMaterial({ color: "#efe4cf", roughness: 0.58 })
+  const metalMat = new THREE.MeshStandardMaterial({ color: "#cfd3d6", roughness: 0.3, metalness: 0.8 })
+  const brassMat = new THREE.MeshStandardMaterial({ color: "#c7a24e", roughness: 0.35, metalness: 0.78 })
 
-  const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.09, 16), woodMat)
-  lower.rotation.x = Math.PI / 2
-  lower.position.set(-0.08, 0, 0)
-  const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.09, 16), woodMat)
-  upper.rotation.x = Math.PI / 2
-  upper.position.set(0.08, 0.02, 0)
-  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.095, 12), darkMat)
+  // Lower & upper bout sides (mahogany) + thin spruce front soundboard (total depth = 0.072 m)
+  const lowerSide = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.07, 18), sideMat)
+  lowerSide.rotation.x = Math.PI / 2
+  lowerSide.position.set(-0.085, 0, 0)
+  const upperSide = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.07, 18), sideMat)
+  upperSide.rotation.x = Math.PI / 2
+  upperSide.position.set(0.085, 0, 0)
+  const waist = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.18, 0.07), sideMat)
+  waist.position.set(0, 0, 0)
+
+  const lowerTop = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.163, 0.008, 18), spruceMat)
+  lowerTop.rotation.x = Math.PI / 2
+  lowerTop.position.set(-0.085, 0, 0.032)
+  const upperTop = new THREE.Mesh(new THREE.CylinderGeometry(0.123, 0.123, 0.008, 18), spruceMat)
+  upperTop.rotation.x = Math.PI / 2
+  upperTop.position.set(0.085, 0, 0.032)
+
+  // Soundhole, cream rosette, dark pickguard, rosewood bridge & saddle
+  const rosette = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.005, 6, 18), creamMat)
+  rosette.position.set(0.045, 0, 0.037)
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.008, 16), darkMat)
   hole.rotation.x = Math.PI / 2
-  hole.position.set(0.02, 0.01, 0)
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.03), darkMat)
-  neck.position.set(0.32, 0.06, 0)
-  neck.rotation.z = 0.16
+  hole.position.set(0.045, 0, 0.034)
+  const pickguard = new THREE.Mesh(new THREE.CircleGeometry(0.055, 14), darkMat)
+  pickguard.position.set(0.01, -0.058, 0.0375)
+  pickguard.scale.set(1.25, 0.72, 1)
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.115, 0.012), darkMat)
+  bridge.position.set(-0.115, 0, 0.038)
+  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.088, 0.015), creamMat)
+  saddle.position.set(-0.11, 0, 0.039)
 
-  for (const m of [lower, upper, hole, neck]) {
+  // Neck, fretboard, nut, angled headstock & tuning pegs (aligned directly with local +X)
+  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.042, 0.024), mapleMat)
+  neck.position.set(0.355, 0, 0.016)
+  const fretboard = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.044, 0.008), darkMat)
+  fretboard.position.set(0.335, 0, 0.031)
+  const nut = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.046, 0.012), creamMat)
+  nut.position.set(0.54, 0, 0.033)
+  const headstock = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.058, 0.016), sideMat)
+  headstock.position.set(0.59, 0, 0.014)
+  headstock.rotation.y = 0.22
+
+  for (const px of [0.565, 0.595, 0.625]) {
+    for (const side of [-1, 1]) {
+      const peg = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 6), brassMat)
+      peg.position.set(px, side * 0.036, 0.014)
+      group.add(peg)
+    }
+  }
+
+  // Subtle strings running from bridge to nut just in front of the soundboard
+  for (const sy of [-0.016, -0.005, 0.005, 0.016]) {
+    const str = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.0022, 0.0022), metalMat)
+    str.position.set(0.215, sy, 0.041)
+    group.add(str)
+  }
+
+  for (const m of [lowerSide, upperSide, waist, lowerTop, upperTop, rosette, hole, pickguard, bridge, saddle, neck, fretboard, nut, headstock]) {
     m.castShadow = true
     group.add(m)
   }

@@ -457,6 +457,9 @@ export class NpcManager {
 
     const [px, py, pz] = entry.cfg.propRestPos
     prop.position.set(px, py, pz)
+    if (entry.cfg.propRestRot) {
+      prop.rotation.set(entry.cfg.propRestRot[0], entry.cfg.propRestRot[1], entry.cfg.propRestRot[2])
+    }
     model.add(prop)
     model.updateMatrixWorld()
     bone.attach(prop)
