@@ -47,8 +47,17 @@ Add these environment variables in Vercel (and in a local `.env.local` file for 
 | `VITE_SUPABASE_URL` | `https://srqesrhrofevukdtndoq.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | Your Supabase publishable / anon key (never the service-role key) |
 | `VITE_STORY_TOKEN` | Optional secret word enabling a private `?story=<token>` fallback link |
+| `VITE_PARTY_ORIGIN` | Origin of your Render `party-server.mjs` web service (e.g. `https://lantern-days-party.onrender.com`) for Family Room co-op and ferry multiplayer |
 
 If Supabase env vars are omitted (or the free project pauses after 7 days of inactivity), Public Victoria still runs cleanly in offline local-storage fallback mode without crashing.
+
+### Family Room Server (Render)
+
+Because Vercel serves only the static Vite frontend, `/api/party/*` needs `party-server.mjs` running on a Node host such as Render:
+
+1. Create a Render Web Service from this repo using [`render.yaml`](../render.yaml) (or manually set start command `node party-server.mjs` and health check `/api/party/health`).
+2. Set `ALLOWED_ORIGINS=https://fan-tan.vercel.app` on the Render service so browser CORS requests from Vercel are accepted.
+3. Copy the Render service URL into `VITE_PARTY_ORIGIN` in Vercel Environment Variables and redeploy Vercel.
 
 ## 3. How Modes Stay Separated
 

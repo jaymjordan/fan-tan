@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest"
-import { inviteCodeFromSearch, partyProgress, shareableInviteUrl, type PartyState, type RemotePose } from "../src/game/party"
+// @ts-expect-error node:fs used in Vitest only
+import fs from "node:fs"
+// @ts-expect-error node:path used in Vitest only
+import path from "node:path"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { createParty, inviteCodeFromSearch, partyProgress, shareableInviteUrl, type PartyState, type RemotePose } from "../src/game/party"
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const stops = ["gate", "fantan", "parliament", "causeway"] as const
 const visit = (id: string) => ({ id, at: 1, method: "self" as const })
@@ -55,5 +63,21 @@ describe("shared family route", () => {
     }
     expect(pose.avatar?.presetId).toBe("jay")
     expect(pose.avatar?.scarfColour).toBe("#2f6d5a")
+  })
+
+  it("explains missing VITE_PARTY_ORIGIN when /api/party/create returns an HTML 404", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("<!doctype html><title>404</title>", { status: 404 })),
+    )
+    await expect(createParty("Jay")).rejects.toThrow("VITE_PARTY_ORIGIN")
+  })
+
+  it("routes ferry multiplayer through partyApiUrl instead of hardcoded /api/party/ferry", () => {
+    // @ts-expect-error process used in Vitest only
+    const src = fs.readFileSync(path.resolve(process.cwd(), "src/minigames/salishCrossing.ts"), "utf8")
+    expect(src).toContain("partyApiUrl(")
+    expect(src).not.toContain('"/api/party/ferry')
+    expect(src).not.toContain("`/api/party/ferry")
   })
 })

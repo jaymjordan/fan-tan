@@ -89,8 +89,21 @@ export function partyApiUrl(path: string): string {
 
 async function request(path: string, body?: object): Promise<unknown> {
   const response = await fetch(partyApiUrl(path), body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined)
-  const data = await response.json() as { error?: string }
-  if (!response.ok) throw new Error(data.error || "The family room is unavailable.")
+  const text = await response.text()
+  let data: { error?: string } | null = null
+  try {
+    data = text ? (JSON.parse(text) as { error?: string }) : null
+  } catch {
+    data = null
+  }
+  if (!response.ok) {
+    if (data && typeof data.error === "string" && data.error) throw new Error(data.error)
+    if (response.status === 404 && !PARTY_ORIGIN) {
+      throw new Error("Family Room server is not connected on this site yet. Set VITE_PARTY_ORIGIN in Vercel to your Render party-server URL and redeploy.")
+    }
+    throw new Error("The family room is unavailable.")
+  }
+  if (data === null) throw new Error("The family room sent an invalid update.")
   return data
 }
 

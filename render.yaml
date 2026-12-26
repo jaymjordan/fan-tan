@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: lantern-days-party
+    runtime: node
+    plan: free
+    buildCommand: "true"
+    startCommand: node party-server.mjs
+    healthCheckPath: /api/party/health
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://fan-tan.vercel.app

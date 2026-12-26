@@ -913,7 +913,7 @@ export function boot(root: HTMLElement): void {
   renderer.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.85
   renderer.shadowMap.enabled = quality !== "low"
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 2600)
   const hemi = new THREE.HemisphereLight("#dce8f5", "#7a7266", 1.05)

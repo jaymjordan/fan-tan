@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js"
+import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js"
 import { outfitById } from "../content/config"
 import type { CharacterSelection } from "../content/characters"
 import { attachAvatarAccessories } from "./avatarFactory"
@@ -931,8 +931,8 @@ export function loadWorldAssets(opts: {
       /* ignore missing bus model */
     })
 
-  const rgbe = new RGBELoader()
-  void rgbe
+  const hdrLoader = new HDRLoader()
+  void hdrLoader
     .loadAsync("/env/victoria_sky.hdr")
     .then((hdr) => {
       const pmrem = new THREE.PMREMGenerator(renderer)

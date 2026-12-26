@@ -491,9 +491,9 @@ declare module "three/examples/jsm/loaders/GLTFLoader.js" {
   }
 }
 
-declare module "three/examples/jsm/loaders/RGBELoader.js" {
+declare module "three/examples/jsm/loaders/HDRLoader.js" {
   import type { CanvasTexture } from "three"
-  export class RGBELoader {
+  export class HDRLoader {
     loadAsync(url: string): Promise<CanvasTexture>
   }
 }

@@ -1,3 +1,4 @@
+import { partyApiUrl } from "../game/party"
 import { CONTROLS, CREW_ROLES, DEPARTMENTS, controlsForDepartment, departmentById } from "./ferry/controls"
 import { FerryAudio } from "./ferry/audio"
 import { drawQr } from "./ferry/qr"
@@ -50,13 +51,27 @@ function randomCode(): string {
 }
 
 async function ferryRequest(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const response = await fetch("/api/party/ferry", {
+  const url = partyApiUrl("ferry")
+  const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   })
-  const data = (await response.json()) as Record<string, unknown>
-  if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Ferry room unavailable.")
+  const text = await response.text()
+  let data: Record<string, unknown> | null = null
+  try {
+    data = text ? (JSON.parse(text) as Record<string, unknown>) : null
+  } catch {
+    data = null
+  }
+  if (!response.ok) {
+    if (data && typeof data.error === "string" && data.error) throw new Error(data.error)
+    if (response.status === 404 && url.startsWith("/")) {
+      throw new Error("Family Room server is not connected on this site yet. Set VITE_PARTY_ORIGIN in Vercel to your Render party-server URL and redeploy.")
+    }
+    throw new Error("Ferry room unavailable.")
+  }
+  if (!data) throw new Error("Ferry room sent an invalid update.")
   return data
 }
 
@@ -187,7 +202,7 @@ export function openSalishCrossingOverlay(
   function openStream(): void {
     if (!net || typeof EventSource === "undefined") return
     stream?.close()
-    stream = new EventSource(`/api/party/ferry/stream?code=${encodeURIComponent(net.code)}&token=${encodeURIComponent(net.token)}`)
+    stream = new EventSource(partyApiUrl(`ferry/stream?code=${encodeURIComponent(net.code)}&token=${encodeURIComponent(net.token)}`))
     stream.addEventListener("ferry", (ev) => {
       try {
         const data = JSON.parse((ev as MessageEvent<string>).data) as FerryState
@@ -198,7 +213,7 @@ export function openSalishCrossingOverlay(
     })
     pollTimer = window.setInterval(() => {
       if (!net) return
-      void fetch(`/api/party/ferry?code=${encodeURIComponent(net.code)}&token=${encodeURIComponent(net.token)}`)
+      void fetch(partyApiUrl(`ferry?code=${encodeURIComponent(net.code)}&token=${encodeURIComponent(net.token)}`))
         .then((res) => res.json())
         .then((data: FerryState) => {
           if (data?.players) state = data
