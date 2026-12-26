@@ -220,13 +220,13 @@ export class NpcManager {
   ): void {
     for (const entry of this.entries) {
       if (this.publicMode) {
-        if (entry.cfg.interiorRoom && entry.cfg.interiorRoom !== "bus") {
+        if (entry.cfg.interiorRoom === "home") {
+          entry.wantedVisible = !!opts.inHome
+        } else if (entry.cfg.interiorRoom && entry.cfg.interiorRoom !== "bus") {
           entry.wantedVisible = opts.activeRoom === entry.cfg.interiorRoom
         } else {
           entry.wantedVisible = !opts.inHome
         }
-      } else if (!npcStorySpotIds(entry.cfg).length) {
-        entry.wantedVisible = true
       } else {
         entry.wantedVisible = storyNpcVisible(entry.cfg, day, flags, opts)
       }
