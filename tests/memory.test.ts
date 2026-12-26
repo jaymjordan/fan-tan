@@ -51,9 +51,13 @@ describe("phone detection and texture caps", () => {
 
   it("caps phone character maps at 1024 and world maps at 512", () => {
     expect(isCharacterAssetUrl("/npcs/june_lau.glb")).toBe(true)
+    expect(isCharacterAssetUrl("/npcs/delilah.glb")).toBe(true)
+    expect(isCharacterAssetUrl("/npcs/jay.glb")).toBe(true)
     expect(isCharacterAssetUrl("/models/hero_animated.glb")).toBe(true)
     expect(isCharacterAssetUrl("/models/dog_animated.glb?v=2")).toBe(true)
     expect(textureCapForUrl("/npcs/june_lau.glb", true)).toBe(PHONE_CHARACTER_TEXTURE_MAX)
+    expect(textureCapForUrl("/npcs/delilah.glb", true)).toBe(PHONE_CHARACTER_TEXTURE_MAX)
+    expect(textureCapForUrl("/npcs/jay.glb", true)).toBe(PHONE_CHARACTER_TEXTURE_MAX)
     expect(textureCapForUrl("/map/victoria_downtown_merged.glb", true)).toBe(PHONE_WORLD_TEXTURE_MAX)
     expect(textureCapForUrl("/npcs/june_lau.glb", false)).toBeNull()
     expect(fittedTextureSize(2048, 2048, 1024)).toEqual({ width: 1024, height: 1024 })

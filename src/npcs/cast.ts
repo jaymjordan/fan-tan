@@ -2,7 +2,7 @@ import { spotById, spotVisible } from "../world/city"
 
 export type NpcPropKind = "guitar" | "book" | "leash" | "counter" | "bus_seat"
 
-export type NpcInteriorRoom = "claremont" | "pace" | "ballet" | "village" | "bus"
+export type NpcInteriorRoom = "claremont" | "pace" | "ballet" | "village" | "bus" | "home"
 
 export type NpcAnchor = {
   /** Optional `map_data.json` landmark name (e.g. "Market Square", "Uptown (mall)"). */
@@ -31,7 +31,7 @@ export type NpcConfig = {
   storySpot?: string
   /** Day-scoped story spots that share this one model (Ren and Sam at PACE). */
   storySpots?: string[]
-  /** Off-map interior lot room, or the story bus. Hidden unless that room is active. */
+  /** Off-map interior lot room, the story bus, or the Chatham home interior. Hidden unless that room is active. */
   interiorRoom?: NpcInteriorRoom
   /** Skip head look, used for the seated story-bus driver. */
   seated?: boolean
@@ -541,6 +541,47 @@ export const NPC_CAST: NpcConfig[] = [
       "Watch your footing near the water's edge when the mist comes in.",
     ],
   },
+  {
+    id: "delilah",
+    name: "Delilah",
+    role: "Hero's mother",
+    model: "/npcs/delilah.glb",
+    heightM: 1.66,
+    hipsM: 0.8594,
+    defaultClip: "idle",
+    roleClip: "wave",
+    yaw: Math.PI / 2,
+    interiorRoom: "home",
+    anchor: {
+      anchorName: "home_living_room_delilah",
+      offset: [0, 0, 0],
+      fallbackPos: [-25.25, 0, -171.55],
+    },
+    dialogue: [
+      "Hello. Come in out of the cold.",
+      "The kettle can wait. Sit if you like.",
+    ],
+  },
+  {
+    id: "jay",
+    name: "Jay",
+    role: "",
+    model: "/npcs/jay.glb",
+    heightM: 1.78,
+    hipsM: 0.9215,
+    defaultClip: "idle",
+    roleClip: "wave",
+    yaw: Math.PI / 2,
+    anchor: {
+      anchorName: "fisgard_jay_review",
+      offset: [0, 0, 0],
+      fallbackPos: [30.8, 0, -10.2],
+    },
+    dialogue: [
+      "Hello.",
+      "Nice evening for a walk.",
+    ],
+  },
 ]
 
 export type LandmarkLike = { name: string; pos: [number, number] | [number, number, number] }
@@ -583,9 +624,10 @@ export function storyNpcVisible(
   flags: Record<string, boolean>,
   opts: StoryNpcPresence = {},
 ): boolean {
+  if (cfg.interiorRoom === "home") return !!opts.inHome
+  if (opts.inHome) return false
   const ids = npcStorySpotIds(cfg)
   if (!ids.length) return true
-  if (opts.inHome) return false
   const anySpot = ids.some((id) => {
     const spot = spotById(id)
     return !!spot && spotVisible(spot, day, flags)

@@ -16,7 +16,7 @@ The home ground-floor facade has a visible, unobstructed doorway matching its co
 
 iPhone Safari was crashing on open because the tab ran out of memory. A 2048×2048 RGBA map plus mipmaps is about 22 MB of GPU memory, and the hero, the dog, and twelve story NPCs each carry three of those maps. Day 1 can keep the hero, the dog, June Lau, Walter Leung, and Jamal Wright resident at once. The downtown city model adds 38 maps, including four at 2048×2048, about 267 MB of GPU memory with mipmaps. iPhone Safari does not expose `navigator.deviceMemory`, so a six-core phone previously started on Medium graphics, with shadow maps and bloom render targets.
 
-Phones now start on Low graphics. Character maps are downscaled at runtime to 1024×1024, and city, landmark, bus, and interior maps to 512×512. Desktop keeps the original maps. Story NPCs unload after the player walks 90 metres away, and the cached model is freed when no nearby character still needs that file. Map data credit remains © OpenStreetMap contributors.
+Phones now start on Low graphics. Character maps are downscaled at runtime to 1024×1024, and city, landmark, bus, and interior maps to 512×512. Desktop keeps the original maps. Story NPCs unload after the player walks 90 metres away, and the cached model is freed when no nearby character still needs that file. Delilah and Jay use that same character loader, so phones still downscale their maps and unload them after 90 metres. Map data credit remains © OpenStreetMap contributors.
 
 ## Downtown street life (December 21, 2026)
 
