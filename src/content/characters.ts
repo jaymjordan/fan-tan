@@ -297,13 +297,16 @@ export function resolveCharacterModelUrl(selection: CharacterSelection): string 
   return baseModelById(selection.baseModelId).modelUrl
 }
 
+/** Temporary toggle opening the 7 Family & Friends presets to everyone. Set to false to re-enable invite-only gating. */
+export const FAMILY_CAST_PUBLIC = true
+
 /**
  * Checks whether the current session may select the 7 Family & Friends presets.
- * In Phase 2 this will also accept Supabase profile `family_access`.
- * For Phase 1 local review, `?invited=1` or `?unlock=all` unlocks the invited tab.
+ * Currently open to everyone while `FAMILY_CAST_PUBLIC` is true; when set to false,
+ * requires Supabase profile `family_access`, `?invited=1`, or `?unlock=all`.
  */
 export function hasInvitedFamilyAccess(search: string, accountFamilyAccess = false): boolean {
-  if (accountFamilyAccess) return true
+  if (FAMILY_CAST_PUBLIC || accountFamilyAccess) return true
   const raw = search.startsWith("?") ? search.slice(1) : search
   const params = new URLSearchParams(raw)
   return params.get("invited") === "1" || params.get("unlock") === "all"

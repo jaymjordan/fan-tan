@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   BASE_MODELS,
+  FAMILY_CAST_PUBLIC,
   FAMILY_PRESETS,
   defaultCharacterSelection,
   familyPresetById,
@@ -47,9 +48,10 @@ describe("characters registry and phone memory caps", () => {
     }
   })
 
-  it("gates family presets to invited accounts or preview query flag", () => {
-    expect(hasInvitedFamilyAccess("")).toBe(false)
-    expect(hasInvitedFamilyAccess("?day=1")).toBe(false)
+  it("opens family presets to everyone while FAMILY_CAST_PUBLIC is enabled", () => {
+    expect(FAMILY_CAST_PUBLIC).toBe(true)
+    expect(hasInvitedFamilyAccess("")).toBe(true)
+    expect(hasInvitedFamilyAccess("?day=1")).toBe(true)
     expect(hasInvitedFamilyAccess("?invited=1")).toBe(true)
     expect(hasInvitedFamilyAccess("?unlock=all")).toBe(true)
     expect(hasInvitedFamilyAccess("", true)).toBe(true)

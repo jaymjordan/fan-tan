@@ -50,7 +50,7 @@ export function openCharacterCreator(opts: CharacterCreatorOptions): CharacterCr
   const original = cloneSelection(opts.initial)
   let draft = cloneSelection(opts.initial)
   let tab: "family" | "custom" =
-    opts.invitedAccess && draft.kind === "preset" ? "family" : "custom"
+    opts.invitedAccess && (draft.kind === "preset" || draft.baseModelId === "hero") ? "family" : "custom"
   let spinDeg = 0
 
   const root = document.createElement("aside")
@@ -107,7 +107,7 @@ export function openCharacterCreator(opts: CharacterCreatorOptions): CharacterCr
         </div>`
     }
     return `
-      <p class="char-hint">Choose one of the ${FAMILY_PRESETS.length} invited family and friends characters. Each slot will automatically switch to its bespoke Mixamo GLB once added.</p>
+      <p class="char-hint">Choose one of the ${FAMILY_PRESETS.length} family and friends characters. Each slot will automatically switch to its bespoke Mixamo GLB once added.</p>
       <div class="char-preset-grid">
         ${FAMILY_PRESETS.map((preset) => {
           const active = draft.kind === "preset" && draft.presetId === preset.id
