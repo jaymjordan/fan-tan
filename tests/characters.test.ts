@@ -1,3 +1,7 @@
+// @ts-expect-error node:fs used in Vitest only
+import fs from "node:fs"
+// @ts-expect-error node:path used in Vitest only
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 import {
   BASE_MODELS,
@@ -30,7 +34,15 @@ describe("characters registry and phone memory caps", () => {
     ])
     for (const preset of FAMILY_PRESETS) {
       expect(preset.access).toBe("invited")
-      expect(preset.modelUrl).toBe(`/characters/${preset.id}.glb`)
+      if (preset.hasDedicatedGlb) {
+        expect(preset.modelUrl).toBe(`/npcs/${preset.id}.glb`)
+        // @ts-expect-error process used in Vitest only
+        const file = path.resolve(process.cwd(), "public", preset.modelUrl.replace(/^\//, ""))
+        expect(fs.existsSync(file), file).toBe(true)
+        expect(fs.statSync(file).size, preset.modelUrl).toBeGreaterThan(1_000_000)
+      } else {
+        expect(preset.modelUrl).toBe(`/characters/${preset.id}.glb`)
+      }
       expect(preset.heightM).toBeGreaterThanOrEqual(1.5)
       expect(preset.heightM).toBeLessThanOrEqual(2.0)
     }
@@ -77,15 +89,18 @@ describe("characters registry and phone memory caps", () => {
     expect(normalized.scarfColour).toBeNull()
   })
 
-  it("resolves sculpted Mixamo fallback model URLs while bespoke GLBs are pending", () => {
+  it("resolves dedicated Mixamo GLBs for Delilah and Jay and fallbacks for pending presets", () => {
     const jay = familyPresetById("jay")!
     const sel = selectionFromPreset(jay)
     expect(sel.kind).toBe("preset")
     expect(sel.presetId).toBe("jay")
     expect(sel.scarfColour).toBeNull()
-    expect(resolveCharacterModelUrl(sel)).toBe("/npcs/leo_martins.glb")
+    expect(resolveCharacterModelUrl(sel)).toBe("/npcs/jay.glb")
 
     const delilah = familyPresetById("delilah")!
-    expect(resolveCharacterModelUrl(selectionFromPreset(delilah))).toBe("/models/hero_animated.glb")
+    expect(resolveCharacterModelUrl(selectionFromPreset(delilah))).toBe("/npcs/delilah.glb")
+
+    const scott = familyPresetById("scott")!
+    expect(resolveCharacterModelUrl(selectionFromPreset(scott))).toBe("/npcs/owen_blake.glb")
   })
 })
