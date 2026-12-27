@@ -11,6 +11,7 @@ import {
   departmentColour,
   orderTimeLeft,
   previewDebrief,
+  resetLobbyState,
   startVoyage,
   tapEmergency,
   tickVoyage,
@@ -169,7 +170,10 @@ export function openSalishCrossingOverlay(
   let pollTimer = 0
   let lastPhoneKey = ""
   let lastHudKey = ""
+  let lastPhase: FerryState["phase"] | "" = ""
+  let ready = false
   const selfId = () => net?.selfId ?? state.players.find((p) => p.human)?.id ?? "host"
+  const isCrewView = () => Boolean(opts.room) || (phone && Boolean(net) && selfId() !== state.hostId)
 
   function currentPlayer(): FerryPlayer {
     return state.players.find((p) => p.id === selfId()) ?? state.players[0]
@@ -428,12 +432,45 @@ export function openSalishCrossingOverlay(
     })
   }
 
+  function renderWaiting(): void {
+    stage.querySelector("[data-ferry-hud]")?.remove()
+    stage.innerHTML = `<div class="ferry-panel" data-ferry-waiting="1"><h2>BOARDED ${state.code}</h2><p>Waiting for the bridge to cast off.</p></div>`
+  }
+
+  function showLobbyOrWaiting(): void {
+    lastPhoneKey = ""
+    lastHudKey = ""
+    if (isCrewView()) renderWaiting()
+    else renderLobby()
+  }
+
+  async function sailAgain(): Promise<void> {
+    finished = false
+    lastPhoneKey = ""
+    lastHudKey = ""
+    if (net) {
+      await sendNet({ action: "again" })
+      if (state.phase === "lobby") {
+        lastPhase = "lobby"
+        showLobbyOrWaiting()
+      }
+      return
+    }
+    const hostName = state.players.find((player) => player.id === state.hostId)?.name ?? "First Mate"
+    state = resetLobbyState(state, hostName)
+    lastPhase = state.phase
+    showLobbyOrWaiting()
+  }
+
   function renderDebrief(): void {
     if (!phone) ensureScene()
+    if (phone) stage.innerHTML = ""
     stage.querySelector("[data-ferry-hud]")?.remove()
     stage.querySelector("[data-ferry-panel]")?.remove()
+    const crew = isCrewView()
     const panel = document.createElement("div")
     panel.dataset.ferryPanel = "1"
+    panel.dataset.ferryDebrief = "1"
     panel.innerHTML = `
       <div class="ferry-panel">
         <div class="ferry-kicker">VOYAGE DEBRIEF</div>
@@ -454,14 +491,16 @@ export function openSalishCrossingOverlay(
             )
             .join("")}
         </div>
-        <button type="button" class="ferry-gold" data-ferry-again>Sail Again</button>
+        ${
+          crew
+            ? `<p>Waiting for the bridge to sail again.</p>`
+            : `<button type="button" class="ferry-gold" data-ferry-again>Sail Again</button>`
+        }
       </div>
     `
     stage.appendChild(panel)
     panel.querySelector("[data-ferry-again]")?.addEventListener("click", () => {
-      finished = false
-      state = createLobbyState(state.code === "SOLO" ? randomCode() : state.code, "First Mate")
-      renderLobby()
+      void sailAgain()
     })
     if (!finished) {
       finished = true
@@ -506,6 +545,14 @@ export function openSalishCrossingOverlay(
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     if (state.phase === "playing" && !net) state = tickVoyage(state, dt, Date.now())
+    if (ready && state.phase !== lastPhase) {
+      lastPhase = state.phase
+      lastPhoneKey = ""
+      lastHudKey = ""
+      if (state.phase === "lobby") showLobbyOrWaiting()
+      else if (state.phase === "playing") renderPlay()
+      else if (state.phase === "debrief") renderDebrief()
+    }
     if (state.phase === "playing") {
       if (phone) {
         const order = myOrder()
@@ -539,7 +586,11 @@ export function openSalishCrossingOverlay(
       scene.setWeather(state.phase === "debrief" ? "night-fog" : "clear-day")
       scene.render(dt, now)
     }
-    if (state.phase === "debrief" && !stage.querySelector("[data-ferry-again]")) renderDebrief()
+    if (ready && state.phase === "debrief" && !stage.querySelector("[data-ferry-debrief]")) renderDebrief()
+    if (ready && state.phase === "lobby") {
+      if (isCrewView() && !stage.querySelector("[data-ferry-waiting]")) renderWaiting()
+      else if (!isCrewView() && !stage.querySelector("[data-ferry-cast]")) renderLobby()
+    }
     raf = requestAnimationFrame(frame)
   }
 
@@ -563,11 +614,15 @@ export function openSalishCrossingOverlay(
     if (opts.preview === "debrief") {
       state = previewDebrief(createLobbyState("EVND", "First Mate"))
       renderDebrief()
+      ready = true
+      lastPhase = state.phase
       return
     }
     if (opts.mode === "solo") {
       beginSolo()
       if (opts.view === "phone" || phone) renderPhone()
+      ready = true
+      lastPhase = state.phase
       return
     }
     if (opts.room) {
@@ -575,13 +630,19 @@ export function openSalishCrossingOverlay(
       try {
         await tryJoinNetRoom(opts.room.toUpperCase(), name)
         if (state.phase === "playing") renderPlay()
-        else {
-          stage.innerHTML = `<div class="ferry-panel"><h2>BOARDED ${state.code}</h2><p>Waiting for the bridge to cast off.</p></div>`
-        }
+        else if (state.phase === "debrief") renderDebrief()
+        else renderWaiting()
       } catch (error) {
         stage.innerHTML = `<div class="ferry-panel"><h2>ROOM NOT FOUND</h2><p>${error instanceof Error ? error.message : "Could not join."}</p><button class="ferry-gold" data-ferry-solo>Solo Practice (No TV Needed)</button></div>`
-        stage.querySelector("[data-ferry-solo]")?.addEventListener("click", () => beginSolo())
+        stage.querySelector("[data-ferry-solo]")?.addEventListener("click", () => {
+          beginSolo()
+          ready = true
+          lastPhase = state.phase
+        })
+        return
       }
+      ready = true
+      lastPhase = state.phase
       return
     }
     await tryCreateNetRoom()
@@ -594,6 +655,8 @@ export function openSalishCrossingOverlay(
       })
     }
     renderLobby()
+    ready = true
+    lastPhase = state.phase
   }
 
   function cleanup(): void {

@@ -260,6 +260,52 @@ test("syncs a 2-player MV Salish Crossing crew on one bridge", async () => {
   ac.abort()
 })
 
+test("resets a finished Salish Crossing room to lobby so Sail Again is not circular", async () => {
+  const created = await post("ferry", { action: "create", name: "First Mate" })
+  assert.equal(created.status, 201)
+  const host = { code: created.value.code, token: created.value.token }
+  const joined = await post("ferry", { action: "join", code: host.code, name: "Deckhand" })
+  assert.equal(joined.status, 201)
+  const guest = { code: host.code, token: joined.value.token }
+  const hostId = created.value.selfId
+  const guestId = joined.value.selfId
+
+  const started = await post("ferry", { ...host, action: "start" })
+  assert.equal(started.status, 200)
+  assert.equal(started.value.state.phase, "playing")
+  assert.equal((await post("ferry", { ...host, action: "again" })).status, 409)
+
+  const finished = await post("ferry", { ...host, action: "force-finish" })
+  assert.equal(finished.status, 200)
+  assert.equal(finished.value.state.phase, "debrief")
+
+  const ac = new AbortController()
+  const stream = await openSseReader(`${base}/api/party/ferry/stream?code=${host.code}&token=${guest.token}`, ac.signal)
+  await stream.waitFor((event) => event.event === "ferry" && event.data.phase === "debrief")
+
+  const reset = await post("ferry", { ...host, action: "again" })
+  assert.equal(reset.status, 200)
+  assert.equal(reset.value.state.phase, "lobby")
+  assert.equal(reset.value.state.code, host.code)
+  assert.equal(reset.value.state.score, 0)
+  assert.equal(reset.value.state.orders.length, 0)
+  assert.deepEqual(reset.value.state.players.map((player) => player.id).sort(), [hostId, guestId].sort())
+  assert.equal(reset.value.state.players.every((player) => player.human && player.score === 0), true)
+
+  const lobbyEvent = await stream.waitFor((event) => event.event === "ferry" && event.data.phase === "lobby")
+  assert.equal(lobbyEvent.data.players.length, 2)
+  const guestLive = await (await fetch(`${base}/api/party/ferry?code=${guest.code}&token=${guest.token}`)).json()
+  assert.equal(guestLive.phase, "lobby")
+  assert.equal(guestLive.players.some((player) => player.id === guestId), true)
+
+  const restarted = await post("ferry", { ...host, action: "start" })
+  assert.equal(restarted.status, 200)
+  assert.equal(restarted.value.state.phase, "playing")
+  assert.equal(restarted.value.state.players.filter((player) => player.human).length, 2)
+  assert.equal(restarted.value.state.ordersNailed, 0)
+  ac.abort()
+})
+
 test("assigns 10-player Deck Departments, caps live orders, and runs All-Hands Emergencies", async () => {
   const created = await post("ferry", { action: "create", name: "Mate1" })
   const code = created.value.code

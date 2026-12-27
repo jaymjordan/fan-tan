@@ -628,6 +628,51 @@ function ferryStartEmergency(room, kind) {
   room.callout = room.emergency.title
 }
 
+function ferryResetPlayer(player) {
+  player.standingBy = false
+  player.score = 0
+  player.hits = 0
+  player.misses = 0
+  player.helmFixes = 0
+  player.emergencyHits = 0
+  player.traysCaught = 0
+  player.whaleCalls = 0
+  player.hornBlasts = 0
+  player.coffeeCalls = 0
+  player.chowderSaves = 0
+  player.missedOrders = 0
+}
+
+function ferryReset(room) {
+  room.players = room.players.filter((player) => player.human)
+  room.players.forEach(ferryResetPlayer)
+  if (!room.players.some((player) => player.id === room.hostId) && room.players[0]) {
+    room.hostId = room.players[0].id
+  }
+  room.solo = false
+  room.phase = "lobby"
+  room.mode = ferryMode(room)
+  room.orders = []
+  room.hull = 100
+  room.comfort = 100
+  room.streak = 1
+  room.bestStreak = 1
+  room.score = 0
+  room.ordersNailed = 0
+  room.startedAt = 0
+  room.turnaroundSec = 0
+  room.legIndex = 0
+  room.legName = FERRY_LEGS[0].name
+  room.manoeuvre = FERRY_LEGS[0].manoeuvre
+  room.callout = "WHEELHOUSE LOBBY"
+  room.weather = "clear-day"
+  room.emergency = null
+  room.toast = "Scan to board, or start Solo Practice."
+  room.awards = []
+  room.anchorRating = 0
+  room.lastTick = Date.now()
+}
+
 function ferryFinish(room) {
   room.phase = "debrief"
   room.orders = []
@@ -902,6 +947,17 @@ export function createPartyServer() {
           if (!found) return send(res, 404, { error: "Ferry room or player not found." })
           if (action === "start") {
             ferryStart(found.room, found.room.players.filter((p) => p.human).length <= 1)
+            ferryBroadcast(found.room)
+            return send(res, 200, { ok: true, state: ferryState(found.room) })
+          }
+          if (action === "again") {
+            if (found.room.phase === "playing") return send(res, 409, { error: "Finish the voyage before sailing again." })
+            ferryReset(found.room)
+            ferryBroadcast(found.room)
+            return send(res, 200, { ok: true, state: ferryState(found.room) })
+          }
+          if (action === "force-finish") {
+            if (found.room.phase === "playing") ferryFinish(found.room)
             ferryBroadcast(found.room)
             return send(res, 200, { ok: true, state: ferryState(found.room) })
           }

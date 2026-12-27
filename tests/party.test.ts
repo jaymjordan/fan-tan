@@ -80,4 +80,13 @@ describe("shared family route", () => {
     expect(src).not.toContain('"/api/party/ferry')
     expect(src).not.toContain("`/api/party/ferry")
   })
+
+  it("asks the party server to reset the ferry room on Sail Again", () => {
+    // @ts-expect-error process used in Vitest only
+    const src = fs.readFileSync(path.resolve(process.cwd(), "src/minigames/salishCrossing.ts"), "utf8")
+    expect(src).toContain('action: "again"')
+    expect(src).toContain("resetLobbyState(")
+    expect(src).toContain("Waiting for the bridge to cast off.")
+    expect(src).toContain("Waiting for the bridge to sail again.")
+  })
 })
