@@ -86,6 +86,35 @@ export function createLobbyState(code: string, hostName: string): FerryState {
   }
 }
 
+function resetPlayerStats(player: FerryPlayer): FerryPlayer {
+  return {
+    ...player,
+    standingBy: false,
+    score: 0,
+    hits: 0,
+    misses: 0,
+    helmFixes: 0,
+    emergencyHits: 0,
+    traysCaught: 0,
+    whaleCalls: 0,
+    hornBlasts: 0,
+    coffeeCalls: 0,
+    chowderSaves: 0,
+    missedOrders: 0,
+  }
+}
+
+export function resetLobbyState(state: FerryState, hostName = "First Mate"): FerryState {
+  const humans = state.players.filter((player) => player.human).map(resetPlayerStats)
+  const next = createLobbyState(state.code, humans[0]?.name ?? hostName)
+  next.hostId = state.hostId || next.hostId
+  if (humans.length) {
+    next.players = humans
+    if (!next.players.some((player) => player.id === next.hostId)) next.hostId = next.players[0].id
+  }
+  return next
+}
+
 export function addLobbyPlayer(state: FerryState, name: string): FerryState {
   const next = cloneState(state)
   if (next.players.length >= 10) return next
