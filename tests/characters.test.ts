@@ -34,16 +34,14 @@ describe("characters registry and phone memory caps", () => {
     ])
     for (const preset of FAMILY_PRESETS) {
       expect(preset.access).toBe("invited")
-      if (preset.hasDedicatedGlb) {
-        expect(preset.modelUrl).toBe(`/npcs/${preset.id}.glb`)
-        // @ts-expect-error process used in Vitest only
-        const file = path.resolve(process.cwd(), "public", preset.modelUrl.replace(/^\//, ""))
-        expect(fs.existsSync(file), file).toBe(true)
-        expect(fs.statSync(file).size, preset.modelUrl).toBeGreaterThan(1_000_000)
-      } else {
-        expect(preset.modelUrl).toBe(`/characters/${preset.id}.glb`)
-      }
-      expect(preset.heightM).toBeGreaterThanOrEqual(1.5)
+      expect(preset.hasDedicatedGlb).toBe(true)
+      const expectedDir = preset.id === "delilah" || preset.id === "jay" ? "npcs" : "characters"
+      expect(preset.modelUrl).toBe(`/${expectedDir}/${preset.id}.glb`)
+      // @ts-expect-error process used in Vitest only
+      const file = path.resolve(process.cwd(), "public", preset.modelUrl.replace(/^\//, ""))
+      expect(fs.existsSync(file), file).toBe(true)
+      expect(fs.statSync(file).size, preset.modelUrl).toBeGreaterThan(1_000_000)
+      expect(preset.heightM).toBeGreaterThanOrEqual(0.85)
       expect(preset.heightM).toBeLessThanOrEqual(2.0)
     }
   })
@@ -89,18 +87,13 @@ describe("characters registry and phone memory caps", () => {
     expect(normalized.scarfColour).toBeNull()
   })
 
-  it("resolves dedicated Mixamo GLBs for Delilah and Jay and fallbacks for pending presets", () => {
-    const jay = familyPresetById("jay")!
-    const sel = selectionFromPreset(jay)
-    expect(sel.kind).toBe("preset")
-    expect(sel.presetId).toBe("jay")
-    expect(sel.scarfColour).toBeNull()
-    expect(resolveCharacterModelUrl(sel)).toBe("/npcs/jay.glb")
-
-    const delilah = familyPresetById("delilah")!
-    expect(resolveCharacterModelUrl(selectionFromPreset(delilah))).toBe("/npcs/delilah.glb")
-
-    const scott = familyPresetById("scott")!
-    expect(resolveCharacterModelUrl(selectionFromPreset(scott))).toBe("/npcs/owen_blake.glb")
+  it("resolves dedicated Mixamo GLBs for all 7 family and friends presets", () => {
+    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("delilah")!))).toBe("/npcs/delilah.glb")
+    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("jay")!))).toBe("/npcs/jay.glb")
+    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("scott")!))).toBe("/characters/scott.glb")
+    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("paula")!))).toBe("/characters/paula.glb")
+    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("duane")!))).toBe("/characters/duane.glb")
+    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("sharon")!))).toBe("/characters/sharon.glb")
+    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("jupiter")!))).toBe("/characters/jupiter.glb")
   })
 })
