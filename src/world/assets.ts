@@ -29,7 +29,7 @@ import {
 } from "./interiorRooms"
 import { fetchLandmarksMeta, loadLandmarks } from "./landmarks"
 import { buildLandmarksV2Excludes, fetchLandmarksV2Manifest, loadLandmarksV2 } from "./landmarksV2"
-import { downscaleTexture, loadGameGltf, releaseTexture, worldTextureCap } from "./memory"
+import { downscaleTexture, isPhoneDevice, loadGameGltf, releaseTexture, worldTextureCap } from "./memory"
 import { loadStreetProps, type PropBox, type PropCircle, type PropColliderHash, type StreetPropsController } from "./streetProps"
 import { createDouglasSidewalks } from "./douglasSidewalks"
 import { CARILLON_DETAIL_EXCLUDES, cullCarillonBuilding, loadCarillonTower } from "./carillonTower"
@@ -239,10 +239,10 @@ export async function loadDogModel(): Promise<RiggedDog | null> {
       if (typeof baseMat.specularIntensity === "number") {
         baseMat.specularIntensity = Math.min(1, baseMat.specularIntensity)
       }
-      const furNoiseTex = createFurNoiseTexture()
+      const layers = isPhoneDevice() ? 0 : 12
+      const furNoiseTex = layers > 0 ? createFurNoiseTexture() : null
       headBone = mesh.skeleton.bones.find((b) => b.name === "head") ?? null
       const parent = mesh.parent ?? model
-      const layers = 12
       for (let i = 1; i <= layers; i++) {
         const frac = i / layers
         const offset = frac * 0.018
@@ -431,8 +431,8 @@ outgoingLight = min(outgoingLight + tipBoost, outgoingLight * 1.15);
 
 type PbrEntry = {
   diff: THREE.CanvasTexture
-  nor: THREE.CanvasTexture
-  rough: THREE.CanvasTexture
+  nor: THREE.CanvasTexture | null
+  rough: THREE.CanvasTexture | null
   ao: THREE.CanvasTexture | null
 }
 
@@ -931,29 +931,44 @@ export function loadWorldAssets(opts: {
       /* ignore missing bus model */
     })
 
-  const hdrLoader = new HDRLoader()
-  void hdrLoader
-    .loadAsync("/env/victoria_sky.hdr")
-    .then((hdr) => {
-      const pmrem = new THREE.PMREMGenerator(renderer)
-      pmrem.compileEquirectangularShader()
-      const envRT = pmrem.fromEquirectangular(hdr)
-      scene.environment = envRT.texture
-      pmrem.dispose()
-    })
-    .catch(() => {
-      /* keep procedural environment map when offline */
-    })
+  if (!isPhoneDevice()) {
+    const hdrLoader = new HDRLoader()
+    void hdrLoader
+      .loadAsync("/env/victoria_sky.hdr")
+      .then((hdr) => {
+        const pmrem = new THREE.PMREMGenerator(renderer)
+        pmrem.compileEquirectangularShader()
+        const envRT = pmrem.fromEquirectangular(hdr)
+        scene.environment = envRT.texture
+        hdr.dispose()
+        pmrem.dispose()
+      })
+      .catch(() => {
+        /* keep procedural environment map when offline */
+      })
+  }
 
   const texLoader = new THREE.TextureLoader()
+  const phone = isPhoneDevice()
   const loadPbr = async (prefix: string): Promise<PbrEntry | null> => {
     try {
+      const cap = worldTextureCap()
+      if (phone) {
+        const diff = await texLoader.loadAsync(`/textures/${prefix}_diff.jpg`)
+        const cappedDiff = cap ? downscaleTexture(diff, cap) : diff
+        if (cappedDiff !== diff) releaseTexture(diff)
+        return {
+          diff: configureRepeat(cappedDiff, true),
+          nor: null,
+          rough: null,
+          ao: null,
+        }
+      }
       const [diff, nor, rough] = await Promise.all([
         texLoader.loadAsync(`/textures/${prefix}_diff.jpg`),
         texLoader.loadAsync(`/textures/${prefix}_nor.jpg`),
         texLoader.loadAsync(`/textures/${prefix}_rough.jpg`),
       ])
-      const cap = worldTextureCap()
       const cappedDiff = cap ? downscaleTexture(diff, cap) : diff
       const cappedNor = cap ? downscaleTexture(nor, cap) : nor
       const cappedRough = cap ? downscaleTexture(rough, cap) : rough
@@ -971,13 +986,17 @@ export function loadWorldAssets(opts: {
     }
   }
 
-  void Promise.all([
-    loadPbr("brick"),
-    loadPbr("paving"),
-    loadPbr("asphalt"),
-    loadPbr("masonry"),
-    loadPbr("wood"),
-  ]).then(([brick, paving, asphalt, masonry, wood]) => {
+  const loadAllPbr = async () => {
+    const prefixes = ["brick", "paving", "asphalt", "masonry", "wood"] as const
+    const results: (PbrEntry | null)[] = []
+    if (phone) {
+      for (const prefix of prefixes) {
+        results.push(await loadPbr(prefix))
+      }
+    } else {
+      results.push(...(await Promise.all(prefixes.map((p) => loadPbr(p)))))
+    }
+    const [brick, paving, asphalt, masonry, wood] = results
     const mapping: Record<string, PbrEntry | null> = {
       redbrick: brick,
       pavement: paving,
@@ -992,10 +1011,14 @@ export function loadWorldAssets(opts: {
       if (!pbr) continue
       const mat = mesh.material as THREE.MeshStandardMaterial
       mat.map = pbr.diff
-      mat.normalMap = pbr.nor
-      mat.normalScale = new THREE.Vector2(0.95, 0.95)
+      if (pbr.nor) {
+        mat.normalMap = pbr.nor
+        mat.normalScale = new THREE.Vector2(0.95, 0.95)
+      }
       mat.bumpMap = null
-      mat.roughnessMap = pbr.rough
+      if (pbr.rough) {
+        mat.roughnessMap = pbr.rough
+      }
       if (pbr.ao) {
         mat.aoMap = pbr.ao
         mat.aoMapIntensity = 0.72
@@ -1014,7 +1037,8 @@ export function loadWorldAssets(opts: {
       }
       mat.needsUpdate = true
     }
-  })
+  }
+  void loadAllPbr()
 
   return {
     victoriaWorld,

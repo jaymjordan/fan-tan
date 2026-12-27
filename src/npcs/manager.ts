@@ -13,8 +13,12 @@ import { createBookProp, createCounterProp, createGuitarProp, createLeashProp } 
 import { hipsHeight, retargetClip } from "./retarget"
 import {
   disposeObject3D,
+  isPhoneDevice,
   loadGameGltf,
   NPC_LOAD_DISTANCE,
+  PHONE_MAX_RESIDENT_NPCS,
+  PHONE_NPC_LOAD_DISTANCE,
+  PHONE_NPC_UNLOAD_DISTANCE,
   shouldLoadNpc,
   shouldUnloadNpc,
 } from "../world/memory"
@@ -240,24 +244,47 @@ export class NpcManager {
     this.lastHeroZ = heroZ
     this.lastCamX = camX
     this.lastCamZ = camZ
+    const phone = isPhoneDevice()
+    const loadLimit = phone ? PHONE_NPC_LOAD_DISTANCE : LOAD_DISTANCE
+    const unloadLimit = phone ? PHONE_NPC_UNLOAD_DISTANCE : Number.POSITIVE_INFINITY
+
+    const scored: Array<{ entry: NpcInstance; distHero: number; minDist: number }> = []
     for (const entry of this.entries) {
       if (entry.cfg.attachToBus && this.busObject) {
         this.busObject.getWorldPosition(entry.worldPos)
       }
-
       const distHero = Math.hypot(entry.worldPos.x - heroX, entry.worldPos.z - heroZ)
       const distCam = Math.hypot(entry.worldPos.x - camX, entry.worldPos.z - camZ)
-      const minDist = Math.min(distHero, distCam)
+      scored.push({ entry, distHero, minDist: Math.min(distHero, distCam) })
+    }
 
-      if (!entry.loaded && !entry.loading && shouldLoadNpc(minDist)) {
-        if (!entry.cfg.attachToBus || this.busObject) {
-          void this.loadNpc(entry)
+    let allowedPhoneEntries: Set<NpcInstance> | null = null
+    if (phone) {
+      allowedPhoneEntries = new Set<NpcInstance>()
+      const visibleCandidates = scored
+        .filter(({ entry }) => entry.wantedVisible && (!entry.cfg.attachToBus || !!this.busObject))
+        .sort((a, b) => a.minDist - b.minDist)
+      for (let i = 0; i < visibleCandidates.length && allowedPhoneEntries.size < PHONE_MAX_RESIDENT_NPCS; i++) {
+        if (visibleCandidates[i].minDist <= unloadLimit) {
+          allowedPhoneEntries.add(visibleCandidates[i].entry)
         }
       }
+    }
 
-      if (entry.loaded && shouldUnloadNpc(minDist)) {
+    for (const { entry, distHero, minDist } of scored) {
+      const canStayLoaded = !phone || (entry.wantedVisible && allowedPhoneEntries!.has(entry))
+      if (entry.loaded && (!canStayLoaded || (phone ? minDist > unloadLimit : shouldUnloadNpc(minDist)))) {
         this.unloadNpc(entry)
         continue
+      }
+
+      const wantLoad =
+        entry.wantedVisible &&
+        canStayLoaded &&
+        (phone ? minDist <= loadLimit : shouldLoadNpc(minDist)) &&
+        (!entry.cfg.attachToBus || !!this.busObject)
+      if (!entry.loaded && !entry.loading && wantLoad) {
+        void this.loadNpc(entry)
       }
 
       if (entry.root) entry.root.visible = entry.wantedVisible
@@ -265,7 +292,7 @@ export class NpcManager {
       if (!entry.loaded || !entry.root || !entry.mixer) continue
 
       // Patrol loop for walking NPCs (Jamal, Owen)
-      if (entry.patrolPoints.length >= 2 && minDist <= LOAD_DISTANCE) {
+      if (entry.patrolPoints.length >= 2 && minDist <= loadLimit) {
         this.updatePatrol(entry, dt)
       }
 

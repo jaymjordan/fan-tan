@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest"
 import {
+  auxTextureCap,
   fittedTextureSize,
   gpuTextureBytes,
   isCharacterAssetUrl,
   isPhoneDevice,
   PHONE_CHARACTER_TEXTURE_MAX,
+  PHONE_MAX_RESIDENT_NPCS,
+  PHONE_NPC_LOAD_DISTANCE,
+  PHONE_NPC_UNLOAD_DISTANCE,
   PHONE_WORLD_TEXTURE_MAX,
   shouldLoadNpc,
   shouldUnloadNpc,
@@ -72,5 +76,10 @@ describe("phone detection and texture caps", () => {
     expect(shouldLoadNpc(65.1)).toBe(false)
     expect(shouldUnloadNpc(90)).toBe(false)
     expect(shouldUnloadNpc(90.1)).toBe(true)
+    expect(auxTextureCap(1024)).toBe(512)
+    expect(auxTextureCap(512)).toBe(256)
+    expect(PHONE_NPC_LOAD_DISTANCE).toBe(38)
+    expect(PHONE_NPC_UNLOAD_DISTANCE).toBe(55)
+    expect(PHONE_MAX_RESIDENT_NPCS).toBe(2)
   })
 })

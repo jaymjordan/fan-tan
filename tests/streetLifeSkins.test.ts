@@ -23,7 +23,8 @@ describe("skinned street-life crowd pool", () => {
     expect(DESKTOP_CROWD_MODELS).toHaveLength(6)
 
     expect(maxSkinnedCrowdCount("low", false)).toBe(8)
-    expect(maxSkinnedCrowdCount("high", true)).toBe(8)
+    expect(maxSkinnedCrowdCount("low", true)).toBe(0)
+    expect(maxSkinnedCrowdCount("high", true)).toBe(0)
     expect(maxSkinnedCrowdCount("medium", false)).toBe(16)
     expect(maxSkinnedCrowdCount("high", false)).toBe(28)
 

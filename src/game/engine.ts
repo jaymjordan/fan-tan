@@ -922,7 +922,7 @@ export function boot(root: HTMLElement): void {
   sun.castShadow = quality !== "low"
   sun.shadow.autoUpdate = quality !== "low"
   sun.shadow.needsUpdate = quality !== "low"
-  sun.shadow.mapSize.set(quality === "high" ? 4096 : 2048, quality === "high" ? 4096 : 2048)
+  sun.shadow.mapSize.set(quality === "high" ? 4096 : quality === "medium" ? 2048 : 512, quality === "high" ? 4096 : quality === "medium" ? 2048 : 512)
   sun.shadow.bias = -0.0003
   sun.shadow.normalBias = 0.025
   sun.shadow.radius = 2.2
@@ -1061,31 +1061,38 @@ export function boot(root: HTMLElement): void {
   const streetLife = createStreetLife(quality)
   scenery.group.add(streetTraffic.group)
   scenery.group.add(streetLife.group)
-  const composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === "high" ? 4 : 0 })
-  const composer = new EffectComposer(renderer, composerTarget)
-  composer.addPass(new RenderPass(scene, camera))
-  const gtaoPass = new GTAOPass(scene, camera, 1, 1)
-  gtaoPass.output = GTAOPass.OUTPUT.Default
-  gtaoPass.blendIntensity = 0.78
-  gtaoPass.updateGtaoMaterial({ radius: 0.68, distanceExponent: 1.4, thickness: 1.4, scale: 1.0, samples: 16 })
-  gtaoPass.enabled = quality === "high"
-  composer.addPass(gtaoPass)
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.45, 0.86)
-  composer.addPass(bloom)
-  const filmicPass = new ShaderPass({
-    uniforms: {
-      tDiffuse: { value: null },
-      uVignette: { value: 0.24 },
-      uContrast: { value: 1.06 },
-    },
-    vertexShader: `
+  let composerTarget: THREE.WebGLRenderTarget | null = null
+  let composer: EffectComposer | null = null
+  let gtaoPass: GTAOPass | null = null
+  let bloom: UnrealBloomPass | null = null
+  let filmicPass: ShaderPass | null = null
+  const ensureComposer = (): EffectComposer => {
+    if (composer) return composer
+    composerTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === "high" ? 4 : 0 })
+    composer = new EffectComposer(renderer, composerTarget)
+    composer.addPass(new RenderPass(scene, camera))
+    gtaoPass = new GTAOPass(scene, camera, 1, 1)
+    gtaoPass.output = GTAOPass.OUTPUT.Default
+    gtaoPass.blendIntensity = 0.78
+    gtaoPass.updateGtaoMaterial({ radius: 0.68, distanceExponent: 1.4, thickness: 1.4, scale: 1.0, samples: 16 })
+    gtaoPass.enabled = quality === "high"
+    composer.addPass(gtaoPass)
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.45, 0.86)
+    composer.addPass(bloom)
+    filmicPass = new ShaderPass({
+      uniforms: {
+        tDiffuse: { value: null },
+        uVignette: { value: 0.24 },
+        uContrast: { value: 1.06 },
+      },
+      vertexShader: `
       varying vec2 vUv;
       void main() {
         vUv = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
-    fragmentShader: `
+      fragmentShader: `
       uniform sampler2D tDiffuse;
       uniform float uVignette;
       uniform float uContrast;
@@ -1098,10 +1105,13 @@ export function boot(root: HTMLElement): void {
         gl_FragColor = vec4(clamp(col * vig, 0.0, 1.0), tex.a);
       }
     `,
-  })
-  filmicPass.enabled = quality !== "low"
-  composer.addPass(filmicPass)
-  composer.addPass(new OutputPass())
+    })
+    filmicPass.enabled = quality !== "low"
+    composer.addPass(filmicPass)
+    composer.addPass(new OutputPass())
+    return composer
+  }
+  if (quality !== "low") ensureComposer()
   // Pooled shadowless PointLights (8) for night streetlamps + player rim light.
   const lampGlows = scenery.glows
   const awningGlows = scenery.glows.filter((g) => g.kind === "awning")
@@ -2279,11 +2289,15 @@ export function boot(root: HTMLElement): void {
     const w = Math.max(1, rect.width)
     const h = Math.max(1, rect.height)
     if (!zoomCustomized) camDist = Math.min(4.6, initialCameraDistance(w))
-    const ratio = Math.min(window.devicePixelRatio || 1, Math.min(quality === "high" ? 1.5 : 1.25, adaptivePixels.cap(quality)))
+    const ratio = phone
+      ? Math.min(window.devicePixelRatio || 1, 1)
+      : Math.min(window.devicePixelRatio || 1, Math.min(quality === "high" ? 1.5 : 1.25, adaptivePixels.cap(quality)))
     renderer.setPixelRatio(ratio)
     renderer.setSize(w, h, false)
-    composer.setPixelRatio(ratio)
-    composer.setSize(w, h)
+    if (composer && quality !== "low") {
+      composer.setPixelRatio(ratio)
+      composer.setSize(w, h)
+    }
     camera.aspect = w / Math.max(1, h)
     camera.updateProjectionMatrix()
   }
@@ -2294,16 +2308,26 @@ export function boot(root: HTMLElement): void {
     sun.shadow.autoUpdate = false
     sun.shadow.needsUpdate = quality !== "low"
     blobMat.opacity = quality === "low" ? 0.55 : 0.32
-    const size = quality === "high" ? 2048 : 1024
+    const size = quality === "high" ? 2048 : quality === "medium" ? 1024 : 512
     sun.shadow.mapSize.set(size, size)
-    gtaoPass.enabled = quality === "high"
-    filmicPass.enabled = quality !== "low"
-    bloom.enabled = quality !== "low"
-    const wantSamples = quality === "high" ? 4 : 0
-    const targetWithSamples = composerTarget as unknown as { samples?: number }
-    if (targetWithSamples.samples !== wantSamples) {
-      targetWithSamples.samples = wantSamples
-      composerTarget.dispose()
+    if (quality !== "low") {
+      ensureComposer()
+      if (gtaoPass) gtaoPass.enabled = quality === "high"
+      if (filmicPass) filmicPass.enabled = true
+      if (bloom) bloom.enabled = true
+      if (composerTarget) {
+        const wantSamples = quality === "high" ? 4 : 0
+        const targetWithSamples = composerTarget as unknown as { samples?: number }
+        if (targetWithSamples.samples !== wantSamples) {
+          targetWithSamples.samples = wantSamples
+          composerTarget.dispose()
+        }
+      }
+    } else if (composer) {
+      if (gtaoPass) gtaoPass.enabled = false
+      if (filmicPass) filmicPass.enabled = false
+      if (bloom) bloom.enabled = false
+      composerTarget?.dispose()
     }
     lampBudget = quality === "low" ? 4 : 8
     lanterns.forEach((light) => {
@@ -4423,8 +4447,10 @@ export function boot(root: HTMLElement): void {
     for (const signMat of scenery.signs) {
       signMat.emissiveIntensity = lerp(0.04, 1.55, warmGlow)
     }
-    bloom.strength = indoorsNow ? 0.03 : (quality === "high" ? 0.08 : 0.05) * dayWeight + warmGlow * 0.24
-    bloom.threshold = indoorsNow ? 1.05 : lerp(0.95, 0.88, warmGlow)
+    if (bloom) {
+      bloom.strength = indoorsNow ? 0.03 : (quality === "high" ? 0.08 : 0.05) * dayWeight + warmGlow * 0.24
+      bloom.threshold = indoorsNow ? 1.05 : lerp(0.95, 0.88, warmGlow)
+    }
     const haloOpacity = quality === "low" ? 0 : lerp(0.08, 0.72, warmGlow)
     for (const halo of scenery.halos) {
       halo.visible = haloOpacity > 0.02
@@ -4437,7 +4463,7 @@ export function boot(root: HTMLElement): void {
     )
     ;(scenery.sky.uniforms.uHorizon.value as THREE.Color).copy(skyColor)
     ;(scenery.sky.uniforms.uSunColor.value as THREE.Color).copy(sun.color)
-    if (!Number.isFinite(lastEnvClock) || Math.abs(clock - lastEnvClock) >= 0.35) {
+    if (!phone && quality !== "low" && (!Number.isFinite(lastEnvClock) || Math.abs(clock - lastEnvClock) >= 0.35)) {
       lastEnvClock = clock
       skyEnvTarget = buildSkyPmrem(renderer, scenery.sky, skyEnvTarget)
       scene.environment = skyEnvTarget.texture
@@ -5004,7 +5030,7 @@ export function boot(root: HTMLElement): void {
       const before = toasts.length
       toasts = toasts.filter((toast) => toast.until > now)
       if (toasts.length !== before) sync()
-      if (quality !== "low") composer.render()
+      if (quality !== "low") ensureComposer().render()
       else renderer.render(scene, camera)
       const ms = Math.max(1, frameSeconds * 1000)
       avgFrameMs = avgFrameMs * 0.9 + ms * 0.1

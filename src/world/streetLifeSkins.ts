@@ -31,7 +31,10 @@ export function crowdModelPool(quality: Quality, phone = isPhoneDevice()): reado
 }
 
 export function maxSkinnedCrowdCount(quality: Quality, phone = isPhoneDevice()): number {
-  if (phone || quality === "low") return 8
+  // Keep phones on lightweight procedural street-life figures so no extra Mixamo GLBs stack
+  // on top of the hero, dog, and nearby story NPCs on iPhone Safari.
+  if (phone) return 0
+  if (quality === "low") return 8
   if (quality === "medium") return 16
   return 28
 }

@@ -7,6 +7,15 @@ export const PHONE_CHARACTER_TEXTURE_MAX = 1024
 export const PHONE_WORLD_TEXTURE_MAX = 512
 export const NPC_LOAD_DISTANCE = 65
 export const NPC_UNLOAD_DISTANCE = 90
+/** Tighter phone NPC streaming bounds and resident cap to prevent iPhone Safari Jetsam reloads. */
+export const PHONE_NPC_LOAD_DISTANCE = 38
+export const PHONE_NPC_UNLOAD_DISTANCE = 55
+export const PHONE_MAX_RESIDENT_NPCS = 2
+
+/** Auxiliary PBR maps (normal/roughness/metalness/AO/etc.) cap at half the albedo cap (min 256). */
+export function auxTextureCap(maxSize: number): number {
+  return Math.min(maxSize, Math.max(256, maxSize >> 1))
+}
 
 export type DeviceHints = {
   userAgent: string
@@ -177,6 +186,7 @@ export function releaseTexture(tex: THREE.CanvasTexture): void {
 
 export function prepareModelTextures(root: THREE.Object3D, maxSize: number | null): void {
   if (!maxSize) return
+  const auxCap = auxTextureCap(maxSize)
   const originals = new Set<THREE.CanvasTexture>()
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh
@@ -189,7 +199,8 @@ export function prepareModelTextures(root: THREE.Object3D, maxSize: number | nul
       for (const key of TEXTURE_KEYS) {
         const tex = slots[key]
         if (!tex) continue
-        const next = downscaleTexture(tex, maxSize)
+        const cap = key === "map" || key === "emissiveMap" ? maxSize : auxCap
+        const next = downscaleTexture(tex, cap)
         if (next !== tex) originals.add(tex)
         slots[key] = next
       }
@@ -199,12 +210,30 @@ export function prepareModelTextures(root: THREE.Object3D, maxSize: number | nul
   for (const tex of originals) releaseTexture(tex)
 }
 
+let phoneLoadChain: Promise<unknown> = Promise.resolve()
+
 export async function loadGameGltf(
   url: string,
 ): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
-  const gltf = await loader.loadAsync(url)
-  prepareModelTextures(gltf.scene, textureCapForUrl(url))
-  return gltf
+  if (!isPhoneDevice()) {
+    const gltf = await loader.loadAsync(url)
+    prepareModelTextures(gltf.scene, textureCapForUrl(url, false))
+    return gltf
+  }
+  // Serialize GLB decodes on phones so full-size embedded ImageBitmaps are downscaled
+  // and closed one asset at a time instead of spiking Jetsam memory simultaneously.
+  const run = async () => {
+    const gltf = await loader.loadAsync(url)
+    prepareModelTextures(gltf.scene, textureCapForUrl(url, true))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    return gltf
+  }
+  const job = phoneLoadChain.then(run, run)
+  phoneLoadChain = job.then(
+    () => undefined,
+    () => undefined,
+  )
+  return job
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {
