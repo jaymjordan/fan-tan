@@ -1,12 +1,24 @@
 import { partyApiUrl } from "../game/party"
-import { CONTROLS, CREW_ROLES, DEPARTMENTS, controlsForDepartment, departmentById } from "./ferry/controls"
+import { CONTROLS, CREW_ROLES, controlsForPanel, departmentById, voyageDurationSec } from "./ferry/controls"
 import { FerryAudio } from "./ferry/audio"
 import { drawQr } from "./ferry/qr"
 import { createFerryScene, type FerrySceneHandle } from "./ferry/scene"
+import {
+  clearFerrySeat,
+  clearHostedFerryCode,
+  isFerryRoomCode,
+  loadCrewName,
+  loadFerrySeat,
+  loadHostedFerryCode,
+  normalizeRoomCode,
+  storeCrewName,
+  storeFerrySeat,
+  storeHostedFerryCode,
+} from "./ferry/session"
 import type { FerryLaunchOpts, FerryOrder, FerryPlayer, FerryState } from "./ferry/types"
 import {
-  addLobbyPlayer,
   applyControl,
+  canCastOff,
   createLobbyState,
   departmentColour,
   orderTimeLeft,
@@ -30,10 +42,14 @@ interface FerryNet {
   selfId: string
 }
 
+type FerryScreen = "boot" | "wake" | "entry" | "join" | "lobby" | "wait" | "play" | "debrief" | "error"
+
 function isPhoneView(opts: FerryLaunchOpts): boolean {
   if (opts.view === "phone") return true
+  if (opts.view === "tv") return false
   if (opts.room) return true
-  return typeof window !== "undefined" && window.matchMedia("(max-width: 720px)").matches && opts.mode !== "tv"
+  if (typeof window === "undefined") return false
+  return window.matchMedia("(max-width: 720px)").matches && opts.mode !== "tv"
 }
 
 function joinUrl(code: string): string {
@@ -51,34 +67,68 @@ function randomCode(): string {
   return code
 }
 
-async function ferryRequest(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const url = partyApiUrl("ferry")
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  })
-  const text = await response.text()
-  let data: Record<string, unknown> | null = null
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
+function buzz(pattern: number | number[]): void {
   try {
-    data = text ? (JSON.parse(text) as Record<string, unknown>) : null
+    navigator.vibrate?.(pattern)
   } catch {
-    data = null
+    /* haptics unavailable */
   }
-  if (!response.ok) {
-    if (data && typeof data.error === "string" && data.error) throw new Error(data.error)
-    if (response.status === 404 && url.startsWith("/")) {
-      throw new Error("Family Room server is not connected on this site yet. Set VITE_PARTY_ORIGIN in Vercel to your Render party-server URL and redeploy.")
+}
+
+async function ferryRequest(body: Record<string, unknown>, timeoutMs = 60000): Promise<Record<string, unknown>> {
+  const url = partyApiUrl("ferry")
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    })
+    const text = await response.text()
+    let data: Record<string, unknown> | null = null
+    try {
+      data = text ? (JSON.parse(text) as Record<string, unknown>) : null
+    } catch {
+      data = null
     }
-    throw new Error("Ferry room unavailable.")
+    if (!response.ok) {
+      if (data && typeof data.error === "string" && data.error) throw new Error(data.error)
+      if (response.status === 404 && url.startsWith("/")) {
+        throw new Error("Family Room server is not connected on this site yet. Set VITE_PARTY_ORIGIN in Vercel to your Render party-server URL and redeploy.")
+      }
+      throw new Error("Ferry room unavailable.")
+    }
+    if (!data) throw new Error("Ferry room sent an invalid update.")
+    return data
+  } finally {
+    window.clearTimeout(timer)
   }
-  if (!data) throw new Error("Ferry room sent an invalid update.")
-  return data
+}
+
+async function ferryHealth(timeoutMs = 60000): Promise<void> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(partyApiUrl("health"), { signal: controller.signal })
+    if (!response.ok) throw new Error("Party server is still waking.")
+  } finally {
+    window.clearTimeout(timer)
+  }
 }
 
 function badge(player: FerryPlayer): string {
   const dept = departmentById(player.department)
   return `<span class="ferry-badge" style="background:${dept.colour}">${dept.label}</span>`
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char)
 }
 
 export function openSalishCrossingOverlay(
@@ -105,38 +155,53 @@ export function openSalishCrossingOverlay(
       .ferry-qr canvas { width:100%; height:auto; display:block; }
       .ferry-code { font-family:Georgia,serif; font-size:48px; color:#e0b84a; letter-spacing:0.12em; }
       .ferry-roster { display:grid; grid-template-columns:1fr 1fr; gap:8px 16px; }
-      .ferry-crew { display:flex; justify-content:space-between; align-items:center; gap:8px; background:#141b24; border-left:3px solid #c6a15a; padding:8px 10px; border-radius:8px; }
+      .ferry-crew { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#141b24; border-left:3px solid #c6a15a; padding:8px 10px; border-radius:8px; min-width:0; }
+      .ferry-crew.open { opacity:0.62; border-left-style:dashed; }
       .ferry-badge { font-size:10px; letter-spacing:0.08em; color:#111; padding:3px 7px; border-radius:999px; font-weight:700; white-space:nowrap; }
-      .ferry-gold { width:100%; margin-top:12px; background:linear-gradient(#e0b84a,#b8862a); color:#1a140c; border:0; border-radius:10px; padding:12px; font-weight:700; }
-      .ferry-ghost { width:100%; margin-top:8px; background:transparent; color:#f4ead2; border:1px solid #c6a15a; border-radius:10px; padding:11px; }
+      .ferry-gold { width:100%; margin-top:12px; background:linear-gradient(#e0b84a,#b8862a); color:#1a140c; border:0; border-radius:10px; padding:14px; font-weight:700; font-size:18px; }
+      .ferry-ghost { width:100%; margin-top:8px; background:transparent; color:#f4ead2; border:1px solid #c6a15a; border-radius:10px; padding:12px; font-size:16px; }
+      .ferry-field { width:100%; box-sizing:border-box; margin:8px 0; background:#141b24; color:#f4ead2; border:1px solid #c6a15a; border-radius:10px; padding:14px; font-size:20px; letter-spacing:0.08em; }
       .ferry-hud { position:absolute; inset:0; pointer-events:none; }
+      .ferry-bridge-pad { pointer-events:auto; display:grid; grid-template-columns:minmax(180px,240px) repeat(6,minmax(0,1fr)); gap:8px; }
+      .ferry-bridge-pad .ferry-ctrl { min-height:92px; }
       .ferry-dock { position:absolute; left:16px; right:16px; bottom:12px; display:flex; flex-direction:column; gap:8px; }
       .ferry-metrics { display:grid; grid-template-columns: 150px 1.4fr 1fr 1fr 0.7fr 0.7fr; gap:8px; align-items:stretch; }
       .ferry-radar { width:150px; height:150px; background:rgba(8,16,20,0.72); border:1px solid #c6a15a; border-radius:12px; }
       .ferry-card { background:rgba(10,14,18,0.78); border:1px solid #8a6a38; border-radius:10px; padding:8px 10px; }
       .ferry-bar { height:8px; background:#243018; border-radius:99px; overflow:hidden; margin-top:6px; }
       .ferry-bar > span { display:block; height:100%; background:#7dcea0; }
+      .ferry-progress { height:10px; background:#243018; border-radius:99px; overflow:hidden; margin-top:8px; }
+      .ferry-progress > span { display:block; height:100%; background:linear-gradient(90deg,#e0b84a,#7dcea0); }
       .ferry-strip { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
       .ferry-call { text-align:center; background:rgba(10,12,16,0.72); border-radius:10px; padding:8px; }
       .ferry-call strong { display:block; font-family:Georgia,serif; font-size:22px; color:#e0b84a; letter-spacing:0.08em; }
       .ferry-toast { position:absolute; top:16px; left:50%; transform:translateX(-50%); background:rgba(12,10,8,0.82); border:1px solid #c6a15a; padding:8px 14px; border-radius:999px; }
-      .ferry-phone { position:absolute; inset:0; overflow:auto; padding:12px; background:#10161e; }
-      .ferry-order { background:#1a140c; border:1px solid #c6a15a; border-radius:12px; padding:12px; margin-bottom:10px; }
-      .ferry-order h3 { font-family:Georgia,serif; margin:4px 0; }
+      .ferry-phone { position:absolute; inset:0; overflow:hidden; padding:10px; background:#10161e; display:flex; flex-direction:column; gap:8px; }
+      .ferry-order { background:#1a140c; border:1px solid #c6a15a; border-radius:12px; padding:10px; }
+      .ferry-order h3 { font-family:Georgia,serif; margin:4px 0; font-size:22px; line-height:1.2; }
       .ferry-timer { height:8px; background:#3a2018; border-radius:99px; overflow:hidden; }
       .ferry-timer > span { display:block; height:100%; background:linear-gradient(90deg,#c44536,#e0b84a); }
-      .ferry-controls { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-      .ferry-ctrl { background:#24180f; border:1px solid #8a6a38; border-radius:12px; padding:10px; min-height:120px; }
-      .ferry-press { width:84px; height:84px; border-radius:50%; border:4px solid #e0b84a; background:#c44536; color:#fff; font-weight:800; }
-      .ferry-pos { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-      .ferry-pos button, .ferry-dial button { background:#e8d7a8; color:#1a140c; border:0; border-radius:999px; padding:6px 10px; }
+      .ferry-controls { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(3,minmax(0,1fr)); gap:8px; flex:1; min-height:0; }
+      .ferry-ctrl { background:#24180f; border:1px solid #8a6a38; border-radius:12px; padding:8px; min-height:0; display:flex; flex-direction:column; justify-content:space-between; }
+      .ferry-ctrl.active { outline:2px solid #e0b84a; }
+      .ferry-press { width:64px; height:64px; border-radius:50%; border:4px solid #e0b84a; background:#c44536; color:#fff; font-weight:800; }
+      .ferry-pos { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+      .ferry-pos button, .ferry-dial button { background:#e8d7a8; color:#1a140c; border:0; border-radius:999px; padding:8px 10px; font-weight:700; }
+      .ferry-pos button.active, .ferry-dial button.active { background:#7dcea0; }
       .ferry-debrief { display:grid; grid-template-columns:1fr 1fr; gap:8px 16px; }
       .ferry-debrief div { background:#141b24; padding:8px 10px; border-radius:8px; }
       .ferry-emergency { pointer-events:auto; position:absolute; left:50%; top:42%; transform:translate(-50%,-50%); background:#3a1210; border:2px solid #e0b84a; border-radius:16px; padding:18px; text-align:center; }
+      .ferry-flash { pointer-events:none; position:absolute; inset:0; opacity:0; transition:opacity 0.12s linear; }
+      .ferry-flash.hit { background:rgba(80,180,110,0.28); opacity:1; }
+      .ferry-flash.miss { background:rgba(196,69,54,0.32); opacity:1; }
+      .ferry-count { color:#e0b84a; font-weight:700; margin:6px 0 10px; }
       @media (max-width: 900px) {
-        .ferry-lobby, .ferry-debrief, .ferry-metrics, .ferry-strip, .ferry-controls { grid-template-columns:1fr; }
+        .ferry-lobby, .ferry-debrief, .ferry-metrics, .ferry-strip { grid-template-columns:1fr; }
         .ferry-title { font-size:20px; }
         .ferry-radar { width:100%; height:120px; }
+        .ferry-panel { width:min(980px,96%); padding:16px; }
+        .ferry-panel h2 { font-size:28px; }
+        .ferry-code { font-size:40px; }
       }
     </style>
     <div class="ferry-top">
@@ -170,10 +235,19 @@ export function openSalishCrossingOverlay(
   let pollTimer = 0
   let lastPhoneKey = ""
   let lastHudKey = ""
+  let lastLobbyKey = ""
   let lastPhase: FerryState["phase"] | "" = ""
   let ready = false
+  let screen: FerryScreen = "boot"
+  let lastHull = 100
+  let wakeAttempt = 0
+  let wakeError = ""
+  let joinError = ""
+  let pendingJoinCode = (opts.room ?? "").toUpperCase()
+  const controlValues = new Map<string, string>()
   const selfId = () => net?.selfId ?? state.players.find((p) => p.human)?.id ?? "host"
-  const isCrewView = () => Boolean(opts.room) || (phone && Boolean(net) && selfId() !== state.hostId)
+  const isCrewView = () => Boolean(opts.room) || (Boolean(net) && selfId() !== state.hostId)
+  const canLaunch = () => canCastOff(state, selfId())
 
   function currentPlayer(): FerryPlayer {
     return state.players.find((p) => p.id === selfId()) ?? state.players[0]
@@ -183,16 +257,45 @@ export function openSalishCrossingOverlay(
     return state.orders.find((order) => order.playerId === selfId())
   }
 
-  async function tryCreateNetRoom(): Promise<void> {
-    try {
-      const created = await ferryRequest({ action: "create", name: "First Mate" })
-      const payload = created.state as FerryState
-      net = { code: String(created.code ?? payload.code), token: String(created.token), selfId: String(created.selfId ?? payload.hostId) }
-      state = payload
-      openStream()
-    } catch {
-      net = null
+  function persistSeat(): void {
+    if (!net) return
+    storeFerrySeat(net)
+    if (net.selfId === state.hostId) storeHostedFerryCode(net.code)
+  }
+
+  function applyNetPayload(payload: FerryState): void {
+    if (payload?.players) state = payload
+  }
+
+  async function wakeThen<T>(work: () => Promise<T>): Promise<T> {
+    screen = "wake"
+    wakeError = ""
+    renderWake()
+    let lastError: unknown = null
+    for (let attempt = 1; attempt <= 8; attempt++) {
+      if (closed) throw new Error("Closed")
+      wakeAttempt = attempt
+      renderWake()
+      try {
+        await ferryHealth(attempt === 1 ? 12000 : 55000)
+        return await work()
+      } catch (error) {
+        lastError = error
+        wakeError = error instanceof Error ? error.message : "Party server is still waking."
+        renderWake()
+        await sleep(Math.min(6000, 800 * attempt))
+      }
     }
+    throw lastError instanceof Error ? lastError : new Error("Party server did not wake.")
+  }
+
+  async function tryCreateNetRoom(name: string): Promise<void> {
+    const created = await ferryRequest({ action: "create", name })
+    const payload = created.state as FerryState
+    net = { code: String(created.code ?? payload.code), token: String(created.token), selfId: String(created.selfId ?? payload.hostId) }
+    state = payload
+    persistSeat()
+    openStream()
   }
 
   async function tryJoinNetRoom(code: string, name: string): Promise<void> {
@@ -200,7 +303,25 @@ export function openSalishCrossingOverlay(
     const payload = joined.state as FerryState
     net = { code: payload.code, token: String(joined.token), selfId: String(joined.selfId) }
     state = payload
+    persistSeat()
     openStream()
+  }
+
+  async function tryResumeNetRoom(code: string): Promise<boolean> {
+    const seat = loadFerrySeat(code)
+    if (!seat) return false
+    try {
+      const resumed = await ferryRequest({ action: "resume", code: seat.code, token: seat.token })
+      const payload = resumed.state as FerryState
+      net = { code: payload.code, token: seat.token, selfId: String(resumed.selfId ?? seat.selfId) }
+      state = payload
+      persistSeat()
+      openStream()
+      return true
+    } catch {
+      clearFerrySeat(code)
+      return false
+    }
   }
 
   function openStream(): void {
@@ -209,30 +330,29 @@ export function openSalishCrossingOverlay(
     stream = new EventSource(partyApiUrl(`ferry/stream?code=${encodeURIComponent(net.code)}&token=${encodeURIComponent(net.token)}`))
     stream.addEventListener("ferry", (ev) => {
       try {
-        const data = JSON.parse((ev as MessageEvent<string>).data) as FerryState
-        if (data?.players) state = data
+        applyNetPayload(JSON.parse((ev as MessageEvent<string>).data) as FerryState)
       } catch {
         /* ignore */
       }
     })
+    if (pollTimer) window.clearInterval(pollTimer)
     pollTimer = window.setInterval(() => {
       if (!net) return
       void fetch(partyApiUrl(`ferry?code=${encodeURIComponent(net.code)}&token=${encodeURIComponent(net.token)}`))
         .then((res) => res.json())
-        .then((data: FerryState) => {
-          if (data?.players) state = data
-        })
+        .then((data: FerryState) => applyNetPayload(data))
         .catch(() => {})
     }, 800)
   }
 
-  async function sendNet(body: Record<string, unknown>): Promise<void> {
-    if (!net) return
+  async function sendNet(body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+    if (!net) return null
     try {
       const data = await ferryRequest({ ...body, code: net.code, token: net.token })
       if (data.state) state = data.state as FerryState
+      return data
     } catch {
-      /* keep local state */
+      return null
     }
   }
 
@@ -243,58 +363,190 @@ export function openSalishCrossingOverlay(
     scene.resize(rect.width, rect.height)
   }
 
-  function renderLobby(): void {
-    ensureScene()
-    const showRoster = CREW_ROLES.map((role, index) => {
-      const seated = state.players[index]
-      return (
-        seated ?? {
-          id: role.id,
-          name: role.name,
-          roleId: role.id,
-          roleName: role.name,
-          department: role.department,
-          standingBy: false,
-          score: 0,
-          hits: 0,
-          misses: 0,
-          helmFixes: 0,
-          emergencyHits: 0,
-          traysCaught: 0,
-          whaleCalls: 0,
-          hornBlasts: 0,
-          coffeeCalls: 0,
-          chowderSaves: 0,
-          missedOrders: 0,
-          human: false,
-        }
-      )
+  function flash(kind: "hit" | "miss"): void {
+    let node = overlay.querySelector<HTMLElement>("[data-ferry-flash]")
+    if (!node) {
+      node = document.createElement("div")
+      node.className = "ferry-flash"
+      node.dataset.ferryFlash = "1"
+      overlay.appendChild(node)
+    }
+    node.classList.remove("hit", "miss")
+    void node.offsetWidth
+    node.classList.add(kind)
+    window.setTimeout(() => node?.classList.remove("hit", "miss"), 220)
+  }
+
+  function rosterHtml(): string {
+    const humans = state.players.filter((player) => player.human)
+    const openSlots = Math.max(0, 10 - humans.length)
+    const boarded = humans
+      .map((player) => {
+        const you = player.id === selfId() ? " · You" : ""
+        const vip = player.id === state.vipId && player.id !== state.hostId ? " · VIP" : ""
+        const host = player.id === state.hostId ? " · Bridge" : ""
+        return `<div class="ferry-crew" style="border-left-color:${departmentColour(player.department)}"><span>${escapeHtml(player.name)} · ${escapeHtml(player.roleName)}${you}${host}${vip}</span>${badge(player)}</div>`
+      })
+      .join("")
+    const open = Array.from({ length: Math.min(openSlots, 4) }, (_, index) => {
+      const role = CREW_ROLES[(humans.length + index) % CREW_ROLES.length]
+      return `<div class="ferry-crew open" style="border-left-color:${departmentColour(role.department)}"><span>Open berth · AI ${escapeHtml(role.name)}</span>${badge({ department: role.department } as FerryPlayer)}</div>`
+    }).join("")
+    return `${boarded}${open}`
+  }
+
+  function bindJoinForm(root: ParentNode, codeLocked: boolean): void {
+    const nameInput = root.querySelector<HTMLInputElement>("[data-ferry-name]")
+    const codeInput = root.querySelector<HTMLInputElement>("[data-ferry-code]")
+    if (nameInput && !nameInput.value) nameInput.value = loadCrewName() || "Deckhand"
+    root.querySelector("[data-ferry-board]")?.addEventListener("click", () => {
+      const name = (nameInput?.value ?? "").trim() || "Deckhand"
+      const code = codeLocked ? pendingJoinCode : normalizeRoomCode(codeInput?.value ?? "")
+      storeCrewName(name)
+      void boardRoom(code, name)
     })
+  }
+
+  function renderWake(): void {
+    stage.querySelector("[data-ferry-hud]")?.remove()
+    stage.innerHTML = `
+      <div class="ferry-panel" data-ferry-wake="1">
+        <div class="ferry-kicker">PARTY SERVER</div>
+        <h2>Waking party server...</h2>
+        <p>The harbour radio sleeps when idle. This usually takes under a minute.</p>
+        <p data-ferry-wake-status>Attempt ${wakeAttempt || 1} of 8. ${escapeHtml(wakeError)}</p>
+        <button type="button" class="ferry-gold" data-ferry-retry>Retry now</button>
+        <button type="button" class="ferry-ghost" data-ferry-solo>Solo Practice if offline</button>
+      </div>
+    `
+    stage.querySelector("[data-ferry-retry]")?.addEventListener("click", () => {
+      void bootNetwork()
+    })
+    stage.querySelector("[data-ferry-solo]")?.addEventListener("click", () => beginSolo())
+  }
+
+  function renderEntry(): void {
+    screen = "entry"
+    ensureScene()
+    stage.innerHTML = `
+      <div class="ferry-panel" data-ferry-entry="1">
+        <div class="ferry-kicker">PHONE CREW</div>
+        <h2>BOARD MV SALISH CROSSING</h2>
+        <p>Host from this phone, or join a room already on the water.</p>
+        <button type="button" class="ferry-gold" data-ferry-host>Host a Room</button>
+        <button type="button" class="ferry-ghost" data-ferry-join>Join a Room</button>
+        <button type="button" class="ferry-ghost" data-ferry-solo>Solo Practice (No TV Needed)</button>
+      </div>
+    `
+    stage.querySelector("[data-ferry-host]")?.addEventListener("click", () => {
+      void hostFromPhone()
+    })
+    stage.querySelector("[data-ferry-join]")?.addEventListener("click", () => {
+      pendingJoinCode = ""
+      renderJoinForm(false)
+    })
+    stage.querySelector("[data-ferry-solo]")?.addEventListener("click", () => beginSolo())
+  }
+
+  function renderJoinForm(codeLocked: boolean): void {
+    screen = "join"
+    stage.querySelector("[data-ferry-hud]")?.remove()
+    const code = pendingJoinCode
+    stage.innerHTML = `
+      <div class="ferry-panel" data-ferry-join="1">
+        <div class="ferry-kicker">GANGWAY</div>
+        <h2>Board the Ferry</h2>
+        <p>${codeLocked ? `Room ${escapeHtml(code)} is ready. Enter your crew name.` : "Type the 4-letter room code from the bridge."}</p>
+        ${
+          codeLocked
+            ? ""
+            : `<label class="ferry-kicker">ROOM CODE</label><input class="ferry-field" data-ferry-code maxlength="4" autocapitalize="characters" autocomplete="off" value="${escapeHtml(code)}" />`
+        }
+        <label class="ferry-kicker">CREW NAME</label>
+        <input class="ferry-field" data-ferry-name maxlength="18" autocomplete="nickname" />
+        ${joinError ? `<p>${escapeHtml(joinError)}</p>` : ""}
+        <button type="button" class="ferry-gold" data-ferry-board>Board</button>
+        <button type="button" class="ferry-ghost" data-ferry-solo>Solo Practice (No TV Needed)</button>
+      </div>
+    `
+    bindJoinForm(stage, codeLocked)
+    stage.querySelector("[data-ferry-solo]")?.addEventListener("click", () => beginSolo())
+  }
+
+  async function boardRoom(code: string, name: string): Promise<void> {
+    joinError = ""
+    if (!isFerryRoomCode(code)) {
+      joinError = "Enter the 4-letter room code."
+      renderJoinForm(Boolean(opts.room))
+      return
+    }
+    pendingJoinCode = normalizeRoomCode(code)
+    try {
+      if (await tryResumeNetRoom(pendingJoinCode)) {
+        afterSeat()
+        return
+      }
+      await wakeThen(() => tryJoinNetRoom(pendingJoinCode, name))
+      afterSeat()
+    } catch (error) {
+      joinError = error instanceof Error ? error.message : "Could not join."
+      if (/not found|expired/i.test(joinError)) clearFerrySeat(pendingJoinCode)
+      renderJoinForm(Boolean(opts.room))
+    }
+  }
+
+  function afterSeat(): void {
+    ready = true
+    lastPhase = state.phase
+    if (state.phase === "playing") renderPlay()
+    else if (state.phase === "debrief") renderDebrief()
+    else showLobbyOrWaiting()
+  }
+
+  async function hostFromPhone(): Promise<void> {
+    const name = loadCrewName() || "First Mate"
+    try {
+      await wakeThen(() => tryCreateNetRoom(name))
+      ready = true
+      lastPhase = state.phase
+      renderLobby()
+    } catch (error) {
+      wakeError = error instanceof Error ? error.message : "Could not host."
+      renderWake()
+    }
+  }
+
+  function renderLobby(): void {
+    screen = "lobby"
+    ensureScene()
+    const humans = state.players.filter((player) => player.human).length
+    const share = net ? joinUrl(state.code) : ""
     stage.querySelector("[data-ferry-panel]")?.remove()
+    stage.querySelector("[data-ferry-waiting]")?.remove()
     const panel = document.createElement("div")
     panel.dataset.ferryPanel = "1"
     panel.innerHTML = `
       <div class="ferry-panel">
         <div class="ferry-kicker">WHEELHOUSE LOBBY</div>
-        <h2>SCAN TO BOARD</h2>
+        <h2>${net ? "SCAN TO BOARD" : "HARBOUR RADIO OFFLINE"}</h2>
         <div class="ferry-lobby">
           <div>
-            <div class="ferry-qr"><canvas data-ferry-qr></canvas><div style="color:#333;font-size:11px;margin-top:6px;">${joinUrl(state.code)}</div></div>
+            ${
+              net
+                ? `<div class="ferry-qr"><canvas data-ferry-qr></canvas><div style="color:#333;font-size:11px;margin-top:6px;">${escapeHtml(share)}</div></div>`
+                : `<p>No shareable room until the party server creates one.</p>`
+            }
           </div>
           <div>
             <div class="ferry-kicker">ROOM CODE</div>
-            <div class="ferry-code">${state.code}</div>
-            <div class="ferry-kicker" style="margin-top:8px;">CREW ROSTER</div>
-            <p style="margin:4px 0 10px;color:#d9c4a4;">Deck Departments assigned. Listen for your own colour.</p>
-            <div class="ferry-roster">
-              ${showRoster
-                .map(
-                  (player) =>
-                    `<div class="ferry-crew" style="border-left-color:${departmentColour(player.department)}"><span>${player.roleName}</span>${badge(player)}</div>`,
-                )
-                .join("")}
-            </div>
-            <button type="button" class="ferry-gold" data-ferry-cast>Cast off</button>
+            <div class="ferry-code">${net ? state.code : "----"}</div>
+            <div class="ferry-count">${humans} crew boarded</div>
+            <div class="ferry-kicker">CREW ROSTER</div>
+            <p style="margin:4px 0 10px;color:#d9c4a4;">Boarded crew show their names. Open berths stay marked for AI.</p>
+            <div class="ferry-roster">${rosterHtml()}</div>
+            ${net ? `<button type="button" class="ferry-ghost" data-ferry-copy>Copy Invite Link</button>` : ""}
+            ${canLaunch() && net ? `<button type="button" class="ferry-gold" data-ferry-cast>Cast off</button>` : ""}
+            <button type="button" class="ferry-ghost" data-ferry-join>Join with Room Code</button>
             <button type="button" class="ferry-ghost" data-ferry-solo>Solo Practice (No TV Needed)</button>
           </div>
         </div>
@@ -302,27 +554,90 @@ export function openSalishCrossingOverlay(
     `
     stage.appendChild(panel)
     const canvas = panel.querySelector<HTMLCanvasElement>("[data-ferry-qr]")
-    if (canvas) drawQr(canvas, joinUrl(state.code), 196)
+    if (canvas && net) drawQr(canvas, share, 196)
     panel.querySelector("[data-ferry-cast]")?.addEventListener("click", () => {
-      audio.squelch()
-      if (net) void sendNet({ action: "start" }).then(() => renderPlay())
-      else {
-        state = startVoyage(state, state.players.filter((p) => p.human).length <= 1)
-        renderPlay()
-      }
+      void castOff()
+    })
+    panel.querySelector("[data-ferry-copy]")?.addEventListener("click", () => {
+      void copyInvite()
+    })
+    panel.querySelector("[data-ferry-join]")?.addEventListener("click", () => {
+      pendingJoinCode = ""
+      renderJoinForm(false)
     })
     panel.querySelector("[data-ferry-solo]")?.addEventListener("click", () => beginSolo())
+    lastLobbyKey = lobbyKey()
+  }
+
+  function renderWaiting(): void {
+    screen = "wait"
+    stage.querySelector("[data-ferry-hud]")?.remove()
+    const humans = state.players.filter((player) => player.human).length
+    stage.innerHTML = `
+      <div class="ferry-panel" data-ferry-waiting="1">
+        <div class="ferry-kicker">BOARDED ${escapeHtml(state.code)}</div>
+        <h2>WAITING FOR CAST OFF</h2>
+        <p>Waiting for the bridge to cast off.</p>
+        <div class="ferry-count">${humans} crew boarded</div>
+        <div class="ferry-roster">${rosterHtml()}</div>
+        ${canLaunch() ? `<button type="button" class="ferry-gold" data-ferry-cast>Cast off</button>` : `<p>The bridge or VIP phone can cast off from here.</p>`}
+      </div>
+    `
+    stage.querySelector("[data-ferry-cast]")?.addEventListener("click", () => {
+      void castOff()
+    })
+    lastLobbyKey = lobbyKey()
+  }
+
+  async function copyInvite(): Promise<void> {
+    if (!net) return
+    const link = joinUrl(state.code)
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "MV Salish Crossing", text: `Board room ${state.code}`, url: link })
+        return
+      }
+    } catch {
+      /* fall through to clipboard */
+    }
+    try {
+      await navigator.clipboard.writeText(link)
+      state = { ...state, toast: "Invite link copied." }
+    } catch {
+      state = { ...state, toast: link }
+    }
+  }
+
+  async function castOff(): Promise<void> {
+    audio.squelch()
+    if (net) {
+      await sendNet({ action: "start" })
+      if (state.phase === "playing") renderPlay()
+      return
+    }
+    state = startVoyage(state, state.players.filter((p) => p.human).length <= 1)
+    renderPlay()
   }
 
   function beginSolo(): void {
     audio.startBed()
-    state = startVoyage(createLobbyState("SOLO", "You"), true)
+    net = null
+    stream?.close()
+    state = startVoyage(createLobbyState("SOLO", loadCrewName() || "You"), true)
+    ready = true
+    lastPhase = state.phase
     renderPlay()
   }
 
+  function voyageProgress(): number {
+    if (!state.startedAt) return 0
+    return Math.max(0, Math.min(1, (Date.now() - state.startedAt) / 1000 / voyageDurationSec()))
+  }
+
   function renderPlay(): void {
-    if (phone) {
-      renderPhone()
+    screen = "play"
+    if (phone || isCrewView()) {
+      renderPhone(true)
       return
     }
     ensureScene()
@@ -334,12 +649,13 @@ export function openSalishCrossingOverlay(
       hud.dataset.ferryHud = "1"
       stage.appendChild(hud)
     }
-    const order = state.orders[0]
+    const progress = Math.round(voyageProgress() * 100)
+    const order = myOrder()
     hud.innerHTML = `
       <div class="ferry-dock">
         <div class="ferry-metrics">
           <canvas class="ferry-radar" data-ferry-radar width="150" height="150"></canvas>
-          <div class="ferry-card"><div class="ferry-kicker">ROUND TRIP</div><strong>${state.legName.toUpperCase()}</strong><div>${state.manoeuvre}</div></div>
+          <div class="ferry-card"><div class="ferry-kicker">ROUND TRIP</div><strong>${state.legName.toUpperCase()}</strong><div>${state.manoeuvre}</div><div class="ferry-progress"><span style="width:${progress}%"></span></div></div>
           <div class="ferry-card"><div class="ferry-kicker">HULL INTEGRITY</div><strong>${Math.round(state.hull)}</strong><div class="ferry-bar"><span style="width:${state.hull}%"></span></div></div>
           <div class="ferry-card"><div class="ferry-kicker">PASSENGER COMFORT</div><strong>${Math.round(state.comfort)}</strong><div class="ferry-bar"><span style="width:${state.comfort}%"></span></div></div>
           <div class="ferry-card"><div class="ferry-kicker">CREW SCORE</div><strong>${state.score}</strong></div>
@@ -349,57 +665,18 @@ export function openSalishCrossingOverlay(
           ${state.players
             .slice(0, 10)
             .map((player) => {
-              const live = state.orders.find((item) => item.playerId === player.id)
-              return `<div class="ferry-crew" style="border-left-color:${departmentColour(player.department)}"><div>${player.roleName}<div>${badge(player)}</div></div><div>${player.standingBy ? "Standing by" : live ? "On order" : "Clear"}</div></div>`
+              const live = state.orders.find((item) => item.playerId === player.id || item.ownerId === player.id)
+              return `<div class="ferry-crew" style="border-left-color:${departmentColour(player.department)}"><div>${escapeHtml(player.name)}<div>${badge(player)}</div></div><div>${player.standingBy ? "Standing by" : live ? "On order" : "Clear"}</div></div>`
             })
             .join("")}
         </div>
-        <div class="ferry-call"><strong>${state.callout}</strong><div>Berthed at the Inner Harbour. Back out stern-first, then pivot for the harbour mouth.</div></div>
-      </div>
-      <div class="ferry-toast">${state.toast}</div>
-      ${
-        state.emergency
-          ? `<div class="ferry-emergency"><div class="ferry-kicker">ALL HANDS</div><h3>${state.emergency.title}</h3><div>${state.emergency.taps} / ${state.emergency.needed}</div><button type="button" class="ferry-press" data-ferry-brace>BRACE</button></div>`
-          : ""
-      }
-      ${order && phone ? "" : ""}
-    `
-    radar = hud.querySelector("[data-ferry-radar]")
-    hud.querySelector("[data-ferry-brace]")?.addEventListener("click", () => {
-      audio.klaxon()
-      if (net) void sendNet({ action: "emergency" })
-      else state = tapEmergency(state, selfId())
-    })
-  }
-
-  function renderPhone(): void {
-    const player = currentPlayer()
-    const order = myOrder()
-    const controls = player.department ? controlsForDepartment(player.department) : CONTROLS
-    const left = order ? orderTimeLeft(order) : 0
-    stage.innerHTML = `
-      <div class="ferry-phone">
-        <div class="ferry-order">
-          <div style="display:flex;justify-content:space-between;"><strong>${player.roleName} · ${state.code}</strong><span>Score ${player.score}</span></div>
-          <div style="margin:6px 0;">${badge(player)}</div>
-          <div class="ferry-kicker">BRIDGE ORDER</div>
-          <h3>${order ? order.label : player.standingBy ? "STANDING BY" : "AWAITING BRIDGE"}</h3>
-          <div class="ferry-timer"><span style="width:${Math.round(left * 100)}%"></span></div>
-          <div style="display:flex;justify-content:space-between;margin-top:8px;color:#d9c4a4;font-size:13px;">
-            <span>${state.legName}<br>Comfort ${Math.round(state.comfort)}<br>${state.manoeuvre}</span>
-            <span>Hull ${Math.round(state.hull)}<br>Streak x${state.streak}</span>
-          </div>
-        </div>
-        ${
-          state.emergency
-            ? `<div class="ferry-order"><div class="ferry-kicker">ALL HANDS</div><h3>${state.emergency.title}</h3><button type="button" class="ferry-press" data-ferry-brace>TAP</button> ${state.emergency.taps}/${state.emergency.needed}</div>`
-            : ""
-        }
-        <div class="ferry-controls">
-          ${controls
+        <div class="ferry-call"><strong>${state.callout}</strong><div>${escapeHtml(state.legName)}. ${escapeHtml(state.manoeuvre)}.</div></div>
+        <div class="ferry-bridge-pad">
+          <div class="ferry-order"><div class="ferry-kicker">${order && order.ownerId !== currentPlayer().id ? `SHOUT TO ${escapeHtml(order.ownerName).toUpperCase()}` : "BRIDGE ORDER"}</div><h3>${order ? escapeHtml(order.label) : "AWAITING BRIDGE"}</h3></div>
+          ${controlsForPanel(currentPlayer().panel, currentPlayer().department)
             .map((control) => {
               if (control.kind === "button") {
-                return `<div class="ferry-ctrl"><strong>${control.name}</strong><div style="margin-top:10px;"><button type="button" class="ferry-press" data-ctrl="${control.id}" data-val="Ready">PRESS</button></div><div>Ready</div></div>`
+                return `<div class="ferry-ctrl"><strong>${control.name}</strong><button type="button" class="ferry-press" data-ctrl="${control.id}" data-val="Ready">PRESS</button></div>`
               }
               return `<div class="ferry-ctrl"><strong>${control.name}</strong><div class="ferry-pos">${(control.positions ?? [])
                 .map((pos) => `<button type="button" data-ctrl="${control.id}" data-val="${pos}">${pos}</button>`)
@@ -408,33 +685,154 @@ export function openSalishCrossingOverlay(
             .join("")}
         </div>
       </div>
+      <div class="ferry-toast">${escapeHtml(state.toast)}</div>
+      ${
+        state.emergency
+          ? `<div class="ferry-emergency"><div class="ferry-kicker">ALL HANDS</div><h3>${state.emergency.title}</h3><div>${state.emergency.taps} / ${state.emergency.needed}</div><button type="button" class="ferry-press" data-ferry-brace>BRACE</button></div>`
+          : ""
+      }
     `
-    stage.querySelector("[data-ferry-brace]")?.addEventListener("click", () => {
+    radar = hud.querySelector("[data-ferry-radar]")
+    hud.querySelectorAll<HTMLButtonElement>("[data-ctrl]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        void tapControl(btn.dataset.ctrl ?? "", btn.dataset.val ?? "Ready", btn)
+      })
+    })
+    hud.querySelector("[data-ferry-brace]")?.addEventListener("click", () => {
       audio.klaxon()
+      scene?.setEmergency(true)
       if (net) void sendNet({ action: "emergency" })
       else state = tapEmergency(state, selfId())
     })
+  }
+
+  function phoneControls(): ReturnType<typeof controlsForPanel> {
+    const player = currentPlayer()
+    return controlsForPanel(player.panel, player.department)
+  }
+
+  function renderPhone(rebuild: boolean): void {
+    const player = currentPlayer()
+    const order = myOrder()
+    const left = order ? orderTimeLeft(order) : 0
+    if (rebuild || !stage.querySelector("[data-ferry-phone]")) {
+      const controls = phoneControls()
+      stage.innerHTML = `
+        <div class="ferry-phone" data-ferry-phone="1">
+          <div class="ferry-order">
+            <div style="display:flex;justify-content:space-between;"><strong data-ferry-role>${escapeHtml(player.name)} · ${escapeHtml(player.roleName)} · ${state.code}</strong><span data-ferry-score>Score ${player.score}</span></div>
+            <div style="margin:6px 0;">${badge(player)}</div>
+            <div class="ferry-kicker" data-ferry-order-kicker>${order && order.ownerId !== player.id ? `SHOUT TO ${escapeHtml(order.ownerName).toUpperCase()}` : "BRIDGE ORDER"}</div>
+            <h3 data-ferry-order-label>${order ? escapeHtml(order.label) : player.standingBy ? "STANDING BY" : "AWAITING BRIDGE"}</h3>
+            <div class="ferry-timer"><span style="width:${Math.round(left * 100)}%"></span></div>
+            <div style="display:flex;justify-content:space-between;margin-top:8px;color:#d9c4a4;font-size:13px;">
+              <span data-ferry-leg>${escapeHtml(state.legName)}<br>Comfort ${Math.round(state.comfort)}<br>${escapeHtml(state.manoeuvre)}</span>
+              <span data-ferry-hull>Hull ${Math.round(state.hull)}<br>Streak x${state.streak}</span>
+            </div>
+            <div data-ferry-feedback style="min-height:18px;margin-top:6px;color:#e0b84a;"></div>
+          </div>
+          <div data-ferry-emergency-slot></div>
+          <div class="ferry-controls">
+            ${controls
+              .map((control) => {
+                const current = controlValues.get(control.id) ?? control.positions?.[0] ?? "Ready"
+                if (control.kind === "button") {
+                  return `<div class="ferry-ctrl" data-panel="${control.id}"><strong>${control.name}</strong><div><button type="button" class="ferry-press" data-ctrl="${control.id}" data-val="Ready">PRESS</button></div></div>`
+                }
+                return `<div class="ferry-ctrl" data-panel="${control.id}"><strong>${control.name}</strong><div class="ferry-pos">${(control.positions ?? [])
+                  .map((pos) => `<button type="button" data-ctrl="${control.id}" data-val="${pos}" class="${pos === current ? "active" : ""}">${pos}</button>`)
+                  .join("")}</div></div>`
+              })
+              .join("")}
+          </div>
+        </div>
+      `
+      bindPhoneControls()
+    }
+    updatePhoneHud()
+  }
+
+  function updatePhoneHud(): void {
+    const player = currentPlayer()
+    const order = myOrder()
+    const left = order ? orderTimeLeft(order) : 0
+    const label = stage.querySelector("[data-ferry-order-label]")
+    const kicker = stage.querySelector("[data-ferry-order-kicker]")
+    const score = stage.querySelector("[data-ferry-score]")
+    const timer = stage.querySelector<HTMLElement>(".ferry-timer > span")
+    const leg = stage.querySelector("[data-ferry-leg]")
+    const hull = stage.querySelector("[data-ferry-hull]")
+    if (label) label.textContent = order ? order.label : player.standingBy ? "STANDING BY" : "AWAITING BRIDGE"
+    if (kicker) kicker.textContent = order && order.ownerId !== player.id ? `SHOUT TO ${order.ownerName.toUpperCase()}` : "BRIDGE ORDER"
+    if (score) score.textContent = `Score ${player.score}`
+    if (timer && order) timer.style.width = `${Math.round(left * 100)}%`
+    if (leg) leg.innerHTML = `${escapeHtml(state.legName)}<br>Comfort ${Math.round(state.comfort)}<br>${escapeHtml(state.manoeuvre)}`
+    if (hull) hull.innerHTML = `Hull ${Math.round(state.hull)}<br>Streak x${state.streak}`
+    const slot = stage.querySelector<HTMLElement>("[data-ferry-emergency-slot]")
+    if (slot) {
+      const emergencyKey = state.emergency ? `${state.emergency.kind}:${state.emergency.taps}` : ""
+      if (slot.dataset.key !== emergencyKey) {
+        slot.dataset.key = emergencyKey
+        if (state.emergency) {
+          slot.innerHTML = `<div class="ferry-order"><div class="ferry-kicker">ALL HANDS</div><h3>${state.emergency.title}</h3><button type="button" class="ferry-press" data-ferry-brace>TAP</button> ${state.emergency.taps}/${state.emergency.needed}</div>`
+          slot.querySelector("[data-ferry-brace]")?.addEventListener("click", () => {
+            audio.klaxon()
+            buzz(40)
+            if (net) void sendNet({ action: "emergency" })
+            else state = tapEmergency(state, selfId())
+          })
+        } else slot.innerHTML = ""
+      }
+    }
+  }
+
+  function bindPhoneControls(): void {
     stage.querySelectorAll<HTMLButtonElement>("[data-ctrl]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const controlId = btn.dataset.ctrl ?? ""
         const value = btn.dataset.val ?? "Ready"
-        audio.click()
-        if (controlId === "foghorn" || controlId === "harbour-horn") audio.foghorn()
-        if (controlId === "ships-bell") audio.bell()
-        if (net) void sendNet({ action: "input", controlId, value })
-        else {
-          const before = state.ordersNailed
-          state = applyControl(state, selfId(), controlId, value)
-          if (state.ordersNailed > before) audio.success()
-          else audio.miss()
-        }
+        void tapControl(controlId, value, btn)
       })
     })
   }
 
-  function renderWaiting(): void {
-    stage.querySelector("[data-ferry-hud]")?.remove()
-    stage.innerHTML = `<div class="ferry-panel" data-ferry-waiting="1"><h2>BOARDED ${state.code}</h2><p>Waiting for the bridge to cast off.</p></div>`
+  async function tapControl(controlId: string, value: string, btn: HTMLButtonElement): Promise<void> {
+    audio.click()
+    buzz(18)
+    controlValues.set(controlId, value)
+    const panel = btn.closest(".ferry-ctrl")
+    panel?.classList.add("active")
+    panel?.querySelectorAll("button").forEach((item) => item.classList.toggle("active", item === btn || (btn.classList.contains("ferry-press") && item === btn)))
+    if (controlId === "foghorn" || controlId === "harbour-horn") audio.foghorn()
+    if (controlId === "ships-bell") audio.bell()
+    scene?.pulseControl(controlId, value)
+    const feedback = stage.querySelector("[data-ferry-feedback]")
+    let result: "hit" | "miss" | "idle" = "idle"
+    if (net) {
+      const before = state.ordersNailed
+      const data = await sendNet({ action: "input", controlId, value })
+      const remote = data && typeof data.result === "string" ? data.result : state.ordersNailed > before ? "hit" : "miss"
+      result = remote === "hit" ? "hit" : remote === "miss" ? "miss" : "idle"
+    } else {
+      const before = state.ordersNailed
+      const order = state.orders.find((item) => (item.ownerId || item.playerId) === selfId() && item.controlId === controlId)
+      state = applyControl(state, selfId(), controlId, value)
+      if (state.ordersNailed > before) result = "hit"
+      else if (order) result = "miss"
+      else result = "miss"
+    }
+    if (result === "hit") {
+      audio.success()
+      buzz([20, 30, 20])
+      flash("hit")
+      if (feedback) feedback.textContent = "Order nailed."
+    } else {
+      audio.miss()
+      buzz([40, 40, 40])
+      flash("miss")
+      if (feedback) feedback.textContent = "Check the shouted setting."
+    }
+    updatePhoneHud()
   }
 
   function showLobbyOrWaiting(): void {
@@ -463,11 +861,11 @@ export function openSalishCrossingOverlay(
   }
 
   function renderDebrief(): void {
+    screen = "debrief"
     if (!phone) ensureScene()
     if (phone) stage.innerHTML = ""
     stage.querySelector("[data-ferry-hud]")?.remove()
     stage.querySelector("[data-ferry-panel]")?.remove()
-    const crew = isCrewView()
     const panel = document.createElement("div")
     panel.dataset.ferryPanel = "1"
     panel.dataset.ferryDebrief = "1"
@@ -477,6 +875,11 @@ export function openSalishCrossingOverlay(
         <h2>${state.legName.toUpperCase()}</h2>
         <div style="color:#e0b84a;font-family:Georgia,serif;font-size:22px;margin-bottom:8px;">ANCHOR RATING: ${state.anchorRating} OF 5</div>
         <p>Round trip complete. Made fast in Victoria Inner Harbour. Coffee is on.</p>
+        ${
+          canLaunch()
+            ? `<button type="button" class="ferry-gold" data-ferry-again>Sail Again</button>`
+            : `<p>Waiting for the bridge to sail again.</p>`
+        }
         <div class="ferry-debrief">
           <div>Orders Nailed: ${state.ordersNailed}</div>
           <div>Longest Streak: ${state.bestStreak}</div>
@@ -491,11 +894,6 @@ export function openSalishCrossingOverlay(
             )
             .join("")}
         </div>
-        ${
-          crew
-            ? `<p>Waiting for the bridge to sail again.</p>`
-            : `<button type="button" class="ferry-gold" data-ferry-again>Sail Again</button>`
-        }
       </div>
     `
     stage.appendChild(panel)
@@ -512,6 +910,7 @@ export function openSalishCrossingOverlay(
     if (!radar) return
     const ctx = radar.getContext("2d")
     if (!ctx) return
+    const now = performance.now()
     ctx.fillStyle = "#07141a"
     ctx.fillRect(0, 0, 150, 150)
     ctx.strokeStyle = "#2f6d5a"
@@ -521,23 +920,33 @@ export function openSalishCrossingOverlay(
     ctx.beginPath()
     ctx.arc(75, 78, 28, 0, Math.PI * 2)
     ctx.stroke()
-    const sweep = (performance.now() / 700) % (Math.PI * 2)
+    const sweep = (now / 700) % (Math.PI * 2)
     ctx.strokeStyle = "#7dcea0"
     ctx.beginPath()
     ctx.moveTo(75, 78)
     ctx.lineTo(75 + Math.cos(sweep) * 52, 78 + Math.sin(sweep) * 52)
     ctx.stroke()
-    ctx.fillStyle = "#d4a017"
+    const blips = [
+      { label: "Floatplane", r: 34, speed: 0.0007, colour: "#f4ead2" },
+      { label: "Harbour ferry", r: 46, speed: -0.00045, colour: "#e0b84a" },
+      { label: "Kayakers", r: 22, speed: 0.0011, colour: "#7dcea0" },
+    ]
     ctx.font = "10px sans-serif"
-    ctx.fillText("Harbour radar", 10, 16)
-    ctx.fillStyle = "#f4ead2"
-    ctx.fillText("Floatplane", 88, 48)
-    ctx.fillText("Harbour ferry", 86, 70)
-    ctx.fillText("Kayakers", 40, 118)
     ctx.fillStyle = "#d4a017"
-    ctx.beginPath()
-    ctx.arc(48, 96, 3, 0, Math.PI * 2)
-    ctx.fill()
+    ctx.fillText("Harbour radar", 10, 16)
+    for (const blip of blips) {
+      const angle = now * blip.speed
+      const x = 75 + Math.cos(angle) * blip.r
+      const y = 78 + Math.sin(angle) * blip.r
+      ctx.fillStyle = blip.colour
+      ctx.beginPath()
+      ctx.arc(x, y, 3, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  function lobbyKey(): string {
+    return `${state.phase}:${state.players.map((player) => `${player.id}:${player.name}:${player.human}`).join("|")}:${state.vipId}:${selfId()}`
   }
 
   function frame(now: number): void {
@@ -545,41 +954,45 @@ export function openSalishCrossingOverlay(
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     if (state.phase === "playing" && !net) state = tickVoyage(state, dt, Date.now())
-    if (ready && state.phase !== lastPhase) {
+    if (ready && screen !== "join" && screen !== "entry" && screen !== "wake" && state.phase !== lastPhase) {
       lastPhase = state.phase
       lastPhoneKey = ""
       lastHudKey = ""
+      lastLobbyKey = ""
       if (state.phase === "lobby") showLobbyOrWaiting()
       else if (state.phase === "playing") renderPlay()
       else if (state.phase === "debrief") renderDebrief()
     }
     if (state.phase === "playing") {
-      if (phone) {
+      if (state.hull < lastHull) {
+        scene?.hitHull()
+        flash("miss")
+      }
+      lastHull = state.hull
+      scene?.setEmergency(Boolean(state.emergency))
+      if (phone || isCrewView()) {
         const order = myOrder()
-        const phoneKey = `${order?.id ?? "none"}:${state.emergency?.taps ?? 0}:${state.score}`
-        if (phoneKey !== lastPhoneKey) {
+        const phoneKey = `${order?.id ?? "none"}:${state.emergency ? "em" : ""}:${currentPlayer().panel?.join(",") ?? ""}:${state.phase}`
+        if (phoneKey !== lastPhoneKey || !stage.querySelector("[data-ferry-phone]")) {
           lastPhoneKey = phoneKey
-          renderPhone()
+          renderPhone(true)
         } else {
-          const timer = stage.querySelector<HTMLElement>(".ferry-timer > span")
-          if (timer && order) timer.style.width = `${Math.round(orderTimeLeft(order) * 100)}%`
+          updatePhoneHud()
         }
       } else {
         scene?.setWeather(state.weather)
         scene?.render(dt, now)
-        const hudKey = `${state.score}:${state.hull}:${state.comfort}:${state.streak}:${state.orders.map((o) => o.id).join(",")}:${state.callout}:${state.emergency?.taps ?? 0}`
+        const hudKey = `${state.score}:${state.hull}:${state.comfort}:${state.streak}:${state.orders.map((o) => o.id).join(",")}:${state.callout}:${state.emergency?.taps ?? 0}:${state.legIndex}`
         if (hudKey !== lastHudKey) {
           lastHudKey = hudKey
           renderPlay()
+        } else {
+          const progress = stage.querySelector<HTMLElement>(".ferry-progress > span")
+          if (progress) progress.style.width = `${Math.round(voyageProgress() * 100)}%`
         }
         drawRadar()
         const toast = stage.querySelector(".ferry-toast")
         if (toast) toast.textContent = state.toast
-      }
-      if (state.phase !== "playing") {
-        /* fall through */
-      } else if (!phone && !stage.querySelector("[data-ferry-hud]")) {
-        renderPlay()
       }
     }
     if ((state.phase === "lobby" || state.phase === "debrief") && scene) {
@@ -587,9 +1000,9 @@ export function openSalishCrossingOverlay(
       scene.render(dt, now)
     }
     if (ready && state.phase === "debrief" && !stage.querySelector("[data-ferry-debrief]")) renderDebrief()
-    if (ready && state.phase === "lobby") {
-      if (isCrewView() && !stage.querySelector("[data-ferry-waiting]")) renderWaiting()
-      else if (!isCrewView() && !stage.querySelector("[data-ferry-cast]")) renderLobby()
+    if (ready && state.phase === "lobby" && (screen === "lobby" || screen === "wait")) {
+      const key = lobbyKey()
+      if (key !== lastLobbyKey) showLobbyOrWaiting()
     }
     raf = requestAnimationFrame(frame)
   }
@@ -599,8 +1012,13 @@ export function openSalishCrossingOverlay(
     muteBtn.textContent = audio.muted ? "Unmute" : "Mute"
   })
   leaveBtn.addEventListener("click", () => {
-    cleanup()
-    onClose()
+    void (async () => {
+      if (net && state.phase === "lobby" && selfId() !== state.hostId) await sendNet({ action: "leave" })
+      if (net) clearFerrySeat(net.code)
+      if (net && selfId() === state.hostId) clearHostedFerryCode()
+      cleanup()
+      onClose()
+    })()
   })
 
   const resizeObs = new ResizeObserver(() => {
@@ -608,6 +1026,42 @@ export function openSalishCrossingOverlay(
     scene?.resize(rect.width, rect.height)
   })
   resizeObs.observe(stage)
+
+  async function bootNetwork(): Promise<void> {
+    if (opts.room) {
+      pendingJoinCode = opts.room.toUpperCase()
+      if (await tryResumeNetRoom(pendingJoinCode)) {
+        afterSeat()
+        return
+      }
+      renderJoinForm(true)
+      ready = true
+      lastPhase = state.phase
+      return
+    }
+    const hosted = loadHostedFerryCode()
+    if (hosted && (await tryResumeNetRoom(hosted))) {
+      afterSeat()
+      return
+    }
+    if (phone && opts.view !== "tv") {
+      renderEntry()
+      ready = true
+      lastPhase = state.phase
+      return
+    }
+    try {
+      await wakeThen(() => tryCreateNetRoom(loadCrewName() || "First Mate"))
+      renderLobby()
+      ready = true
+      lastPhase = state.phase
+    } catch (error) {
+      wakeError = error instanceof Error ? error.message : "Party server did not wake."
+      renderWake()
+      ready = true
+      lastPhase = state.phase
+    }
+  }
 
   async function boot(): Promise<void> {
     audio.startBed()
@@ -620,43 +1074,12 @@ export function openSalishCrossingOverlay(
     }
     if (opts.mode === "solo") {
       beginSolo()
-      if (opts.view === "phone" || phone) renderPhone()
+      if (opts.view === "phone" || phone) renderPhone(true)
       ready = true
       lastPhase = state.phase
       return
     }
-    if (opts.room) {
-      const name = window.prompt("Crew name", "Deckhand") || "Deckhand"
-      try {
-        await tryJoinNetRoom(opts.room.toUpperCase(), name)
-        if (state.phase === "playing") renderPlay()
-        else if (state.phase === "debrief") renderDebrief()
-        else renderWaiting()
-      } catch (error) {
-        stage.innerHTML = `<div class="ferry-panel"><h2>ROOM NOT FOUND</h2><p>${error instanceof Error ? error.message : "Could not join."}</p><button class="ferry-gold" data-ferry-solo>Solo Practice (No TV Needed)</button></div>`
-        stage.querySelector("[data-ferry-solo]")?.addEventListener("click", () => {
-          beginSolo()
-          ready = true
-          lastPhase = state.phase
-        })
-        return
-      }
-      ready = true
-      lastPhase = state.phase
-      return
-    }
-    await tryCreateNetRoom()
-    if (!state.players.length) state = createLobbyState(randomCode(), "First Mate")
-    if (state.players.filter((p) => p.human).length < 10 && !net) {
-      const names = ["Lookout", "Helmsman", "Wiper", "Oiler", "Deckhand", "Bosun", "Purser", "Galley Hand", "Steward"]
-      for (const name of names) state = addLobbyPlayer(state, name)
-      state.players.forEach((player) => {
-        player.human = true
-      })
-    }
-    renderLobby()
-    ready = true
-    lastPhase = state.phase
+    await bootNetwork()
   }
 
   function cleanup(): void {
@@ -677,4 +1100,4 @@ export function openSalishCrossingOverlay(
   return cleanup
 }
 
-export { CONTROLS, DEPARTMENTS }
+export { CONTROLS }

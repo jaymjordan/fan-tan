@@ -9,15 +9,17 @@ export const DEPARTMENTS: DepartmentDef[] = [
 export const CREW_ROLES: CrewRoleDef[] = [
   { id: "first-mate", name: "First Mate", department: "bridge" },
   { id: "deckhand", name: "Deckhand", department: "engine" },
-  { id: "lookout", name: "Lookout", department: "galley" },
+  { id: "lookout", name: "Lookout", department: "bridge" },
   { id: "bosun", name: "Bosun", department: "bridge" },
-  { id: "helmsman", name: "Helmsman", department: "engine" },
+  { id: "helmsman", name: "Helmsman", department: "bridge" },
   { id: "purser", name: "Purser", department: "galley" },
-  { id: "wiper", name: "Wiper", department: "bridge" },
-  { id: "galley-hand", name: "Galley Hand", department: "engine" },
-  { id: "oiler", name: "Oiler", department: "galley" },
-  { id: "steward", name: "Steward", department: "bridge" },
+  { id: "wiper", name: "Wiper", department: "engine" },
+  { id: "galley-hand", name: "Galley Hand", department: "galley" },
+  { id: "oiler", name: "Oiler", department: "engine" },
+  { id: "steward", name: "Steward", department: "galley" },
 ]
+
+export const PANEL_SIZE = 6
 
 export const CONTROLS: ControlDef[] = [
   { id: "engine-telegraph", name: "Engine Telegraph", department: "bridge", kind: "slider", verb: "SET", positions: ["Astern", "Stop", "Slow", "Half", "Full"] },
@@ -130,6 +132,23 @@ export function controlById(id: string): ControlDef | undefined {
 
 export function controlsForDepartment(id: DepartmentId): ControlDef[] {
   return CONTROLS.filter((item) => item.department === id)
+}
+
+export function controlsForPanel(panel: string[] | undefined, department: DepartmentId): ControlDef[] {
+  const ids = panel?.length ? panel : controlsForDepartment(department).slice(0, PANEL_SIZE).map((item) => item.id)
+  return ids.map((id) => controlById(id)).filter((item): item is ControlDef => Boolean(item))
+}
+
+export function formatOrderLabel(control: ControlDef, target: string): string {
+  const name = control.name.toUpperCase()
+  const setting = target.toUpperCase()
+  if (control.kind === "button") return `${control.verb} ${name}`
+  if (control.kind === "toggle") return `${control.verb} ${name} ${setting}`
+  return `${control.verb} ${name} TO ${setting}`
+}
+
+export function voyageDurationSec(): number {
+  return LEGS.reduce((sum, leg) => sum + leg.durationSec, 0)
 }
 
 export function roleForIndex(index: number): CrewRoleDef {

@@ -5,6 +5,9 @@ export interface FerrySceneHandle {
   canvas: HTMLCanvasElement
   setWeather(weather: WeatherId): void
   setRadarSweep(angle: number): void
+  pulseControl(controlId: string, value: string): void
+  hitHull(): void
+  setEmergency(active: boolean): void
   render(dt: number, now: number): void
   resize(width: number, height: number): void
   dispose(): void
@@ -227,6 +230,20 @@ export function createFerryScene(host: HTMLElement): FerrySceneHandle {
   addMesh(wheelhouse, new THREE.CylinderGeometry(0.18, 0.22, 0.7, 12), brass, 0, 1.05, -0.55)
   const helm = addMesh(wheelhouse, new THREE.TorusGeometry(0.28, 0.035, 8, 18), brass, 0, 1.28, -0.55)
   helm.rotation.x = 0.4
+  const searchBeam = new THREE.SpotLight("#f4e2a8", 0, 80, 0.42, 0.35, 1.1)
+  searchBeam.position.set(0.9, 1.7, -0.4)
+  searchBeam.target.position.set(0.4, 0.2, -28)
+  scene.add(searchBeam)
+  scene.add(searchBeam.target)
+  const hitFlash = addMesh(
+    scene,
+    new THREE.PlaneGeometry(8, 5),
+    new THREE.MeshBasicMaterial({ color: "#c44536", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+    0,
+    1.4,
+    0.2,
+    false,
+  )
 
   const wiperL = addMesh(wheelhouse, new THREE.BoxGeometry(0.04, 1.15, 0.03), mat("#222"), -0.7, 1.9, -1.12, false)
   const wiperR = addMesh(wheelhouse, new THREE.BoxGeometry(0.04, 1.15, 0.03), mat("#222"), 0.7, 1.9, -1.12, false)
@@ -248,6 +265,12 @@ export function createFerryScene(host: HTMLElement): FerrySceneHandle {
 
   let weather: WeatherId = "clear-day"
   let lightning = 0
+  let hullFlash = 0
+  let shake = 0
+  let hornPulse = 0
+  let emergency = false
+  let wipersOn = true
+  let searchOn = false
   buildVictoria()
 
   function applyWeather(next: WeatherId): void {
@@ -294,17 +317,58 @@ export function createFerryScene(host: HTMLElement): FerrySceneHandle {
     setRadarSweep() {
       /* HUD radar is drawn in overlay canvas */
     },
+    pulseControl(controlId, value) {
+      if (controlId === "searchlight") searchOn = value === "On"
+      if (controlId === "bridge-wipers") wipersOn = value === "Sweep"
+      if (controlId === "foghorn" || controlId === "harbour-horn" || controlId === "whistle-signal") hornPulse = 0.45
+      if (controlId === "collision-alarm" || controlId === "engine-klaxon") shake = Math.max(shake, 0.28)
+    },
+    hitHull() {
+      hullFlash = 0.38
+      shake = Math.max(shake, 0.42)
+    },
+    setEmergency(active) {
+      emergency = active
+      if (active) shake = Math.max(shake, 0.22)
+    },
     render(dt, now) {
-      const rock = weather === "storm" ? 0.045 : weather === "coastal" ? 0.02 : 0.012
+      const rough = weather === "storm" ? 0.09 : weather === "night-fog" ? 0.05 : weather === "coastal" ? 0.035 : weather === "overcast" ? 0.024 : 0.014
+      const rock = emergency ? rough * 1.45 : rough
       world.rotation.z = Math.sin(now * 0.0011) * rock
       world.rotation.x = Math.sin(now * 0.0008) * rock * 0.6
       camera.position.y = 1.55 + Math.sin(now * 0.0013) * rock * 1.4
+      if (shake > 0) {
+        shake = Math.max(0, shake - dt)
+        camera.position.x = (Math.random() - 0.5) * shake * 0.35
+        camera.position.y += (Math.random() - 0.5) * shake * 0.2
+      } else {
+        camera.position.x = 0
+      }
       camera.lookAt(0, 0.85, -28)
       const sweep = Math.sin(now * 0.004)
-      wiperL.rotation.z = 0.15 + sweep * 0.7
-      wiperR.rotation.z = -0.15 - sweep * 0.7
+      if (wipersOn) {
+        wiperL.rotation.z = 0.15 + sweep * 0.7
+        wiperR.rotation.z = -0.15 - sweep * 0.7
+      } else {
+        wiperL.rotation.z = 0.55
+        wiperR.rotation.z = -0.55
+      }
+      searchBeam.intensity = searchOn ? 3.4 : 0
       helm.rotation.z = Math.sin(now * 0.0007) * 0.2
-      water.position.y = -1.4 + Math.sin(now * 0.0016) * 0.05
+      water.position.y = -1.4 + Math.sin(now * 0.0016) * (weather === "storm" ? 0.12 : 0.05)
+      const baseHemi = weather === "night-fog" ? 0.28 : weather === "storm" ? 0.4 : weather === "overcast" ? 0.7 : weather === "coastal" ? 0.8 : 0.9
+      if (hornPulse > 0) {
+        hornPulse = Math.max(0, hornPulse - dt)
+        hemi.intensity = baseHemi + hornPulse * 1.4
+      } else {
+        hemi.intensity = baseHemi
+      }
+      if (hullFlash > 0) {
+        hullFlash = Math.max(0, hullFlash - dt)
+        ;(hitFlash.material as THREE.MeshBasicMaterial).opacity = hullFlash * 1.4
+      } else {
+        ;(hitFlash.material as THREE.MeshBasicMaterial).opacity = 0
+      }
       if (rain.visible) {
         const attr = rainGeo.attributes.position
         for (let i = 0; i < rainCount; i++) {
