@@ -312,6 +312,33 @@ body.desktop .choice-num { display: inline-flex; }
 .tabs button { border: 0; background: #2a2118; color: var(--gold); border-radius: 999px; padding: 8px 12px; min-height: 40px; }
 .tabs button.on { background: var(--gold); color: #24180f; }
 .journal .body { overflow: auto; padding-bottom: 20px; }
+.arcade-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.arcade-card {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(240, 215, 138, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+}
+.arcade-card.earned {
+  border-color: var(--gold);
+  background: rgba(47, 109, 90, 0.28);
+}
+.arcade-card h3 { margin: 0 0 6px; font-family: var(--serif); font-weight: 500; }
+.arcade-card .kind { color: var(--gold); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; margin: 0; }
+.arcade-keepsakes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.arcade-keepsake {
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: rgba(240, 215, 138, 0.16);
+  color: var(--gold);
+  font-size: 0.78rem;
+}
+.journal .tabs { flex-wrap: wrap; }
 .quest { border-top: 1px solid #3a2e24; padding: 10px 0; }
 .quest h3 { margin: 0; font-family: var(--serif); font-weight: 500; }
 .quest .kind { color: var(--gold); font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; }

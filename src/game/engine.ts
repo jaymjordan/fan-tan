@@ -118,6 +118,9 @@ import {
   type GameMode,
 } from "./publicMode"
 import { createMinigameSigns } from "../world/minigameSigns"
+import { rainForceFromSearch, rainIsActive, rainTargetStrength } from "./rain"
+import { keepsakeTitle, loadArcadeProgress, recordArcadeResult, type ArcadeGameId } from "./arcade"
+import { collectNightWindowPoints, createLowGlowField } from "../world/lowGlow"
 import { PublicPlayersManager } from "./publicPlayers"
 import { configuredStoryToken, isSupabaseConfigured } from "../supabase/client"
 import {
@@ -203,7 +206,7 @@ export function boot(root: HTMLElement): void {
     })
   const hasFamilyInvite = () =>
     hasInvitedFamilyAccess(location.search, accountProfile?.familyAccess ?? false)
-  let journalTab: "quests" | "clues" | "notes" = "quests"
+  let journalTab: "quests" | "clues" | "notes" | "arcade" = "quests"
   let boardOpen = false
   let huntNote: string | null = null
   let huntReady: { id: string; method: HuntVisit["method"] } | null = null
@@ -263,7 +266,10 @@ export function boot(root: HTMLElement): void {
   const defaultClock =
     shotParam === "empress_dusk" || shotParam === "empress_harbour_dusk" ? 19.1 : 15.4
   let clock = Number.isFinite(clockParam) && clockParam >= 7.6 && clockParam <= 21.5 ? clockParam : defaultClock
-  let rainOn = previewParams?.get("rain") === "1"
+  const rainForce = rainForceFromSearch(location.search)
+  let rainDebugOverride: boolean | null = null
+  let rainElapsed = 0
+  let rainOn = rainForce === "on"
   let rainBlend = rainOn ? 1 : 0
   let lastRainApplied = Number.NaN
   let nightW = 0
@@ -512,7 +518,8 @@ export function boot(root: HTMLElement): void {
       sync()
     },
     rain: () => {
-      rainOn = !rainOn
+      rainDebugOverride = !rainOn
+      rainOn = rainDebugOverride
       pushToast(rainOn ? "Rain rolling in" : "Skies clearing")
       sync()
     },
@@ -701,6 +708,19 @@ export function boot(root: HTMLElement): void {
     if (result.addedStamp) pushToast("New Victoria Passport stamp earned!")
   }
 
+  function noteArcadePlay(id: ArcadeGameId, score: number, won: boolean): void {
+    const outcome = recordArcadeResult(id, { score, won })
+    for (const keepsake of outcome.newKeepsakes) {
+      playChime("quest")
+      pushToast(`Keepsake earned: ${keepsake.keepsakeTitle}`)
+    }
+    if (outcome.earnedAllPlayed) {
+      playChime("clue")
+      pushToast(`Keepsake earned: ${keepsakeTitle("all-played")}`)
+    }
+    if (journalOpen) sync()
+  }
+
   function launchBusRace(): void {
     const seq = prepMinigameLaunch()
     void import("../minigames/busRace")
@@ -717,6 +737,7 @@ export function boot(root: HTMLElement): void {
               sync()
             }
             awardPublicStamp("bus-race", res.timeSec)
+            noteArcadePlay("bus-race", res.timeSec, res.won)
             playChime("quest")
             pushToast(res.won ? "Beat Denise up Douglas! +$5, +Mood" : `Finished Douglas Run in ${res.timeSec.toFixed(1)}s (+Mood)`)
           },
@@ -744,6 +765,7 @@ export function boot(root: HTMLElement): void {
               sync()
             }
             awardPublicStamp("pinball", score)
+            noteArcadePlay("pinball", score, score >= 4000)
             playChime("clue")
             pushToast(`Pinball score: ${score.toLocaleString()} (+Mood)`)
           },
@@ -770,6 +792,7 @@ export function boot(root: HTMLElement): void {
               sync()
             }
             awardPublicStamp("heritage-lift", res.score)
+            noteArcadePlay("heritage-lift", res.score, res.survivedAll)
             playChime(res.survivedAll ? "quest" : "clue")
             pushToast(
               res.survivedAll
@@ -801,6 +824,7 @@ export function boot(root: HTMLElement): void {
               sync()
             }
             awardPublicStamp("butter-stacker", res.pieces)
+            noteArcadePlay("butter-stacker", res.pieces, res.pieces >= 8)
             playChime(res.pieces >= 8 ? "quest" : "clue")
             pushToast(`Stacked ${res.pieces} pieces (${res.heightM.toFixed(2)} m)`)
           },
@@ -828,6 +852,7 @@ export function boot(root: HTMLElement): void {
               sync()
             }
             awardPublicStamp("trivia", res.score)
+            noteArcadePlay("trivia", res.score, res.score >= 3000)
             playChime(res.score >= 3000 ? "quest" : "clue")
             pushToast(`${res.title}! Score: ${res.score}`)
           },
@@ -855,6 +880,7 @@ export function boot(root: HTMLElement): void {
               sync()
             }
             awardPublicStamp("ferry", res.anchorRating)
+            noteArcadePlay("ferry", res.anchorRating, res.anchorRating >= 4)
             playChime(res.anchorRating >= 4 ? "quest" : "clue")
             pushToast(`Salish Crossing complete. Anchor Rating ${res.anchorRating} of 5`)
           },
@@ -888,6 +914,7 @@ export function boot(root: HTMLElement): void {
               sync()
             }
             awardPublicStamp("mystery", res.streak)
+            noteArcadePlay("mystery", res.streak, res.playerWon)
             playChime(res.playerWon ? "quest" : "clue")
             pushToast(res.playerWon ? `Mystery solved! Streak: ${res.streak}` : "Caught in the alley! Try again.")
           },
@@ -937,6 +964,8 @@ export function boot(root: HTMLElement): void {
   scene.environmentIntensity = quality === "low" ? 0.45 : 1.2
   const scenery = createScenery()
   scene.add(scenery.group)
+  const lowGlow = createLowGlowField()
+  scenery.group.add(lowGlow.group)
   // Brass doorway frame & warm lantern sign for The Heritage Lift in Market Square
   {
     const liftDoor = new THREE.Group()
@@ -1191,6 +1220,16 @@ export function boot(root: HTMLElement): void {
       applyClock()
       npcsManager.setSurfaceSampler((x, z) => worldAssets.victoriaWorld.surfaceAt(x, z).y)
       npcsManager.setWorldBlocked((x, z, r) => worldAssets.victoriaWorld.buildingBlocked(x, z, r))
+      const streetLamps = worldAssets.getStreetProps()?.getLampPoints() ?? []
+      lowGlow.setLamps(
+        streetLamps.length
+          ? streetLamps.map((lamp) => ({ x: lamp.x, y: lamp.y, z: lamp.z }))
+          : scenery.glows.filter((glow) => glow.kind !== "awning").map((glow) => ({ x: glow.x, y: glow.y, z: glow.z })),
+      )
+      lowGlow.setWindows(collectNightWindowPoints(scenery.group))
+      window.setTimeout(() => {
+        lowGlow.setWindows(collectNightWindowPoints(scenery.group))
+      }, 1800)
     },
     onBusLoaded: (bus) => npcsManager.setBus(bus),
     onMapDataLoaded: (data) => {
@@ -3663,6 +3702,7 @@ export function boot(root: HTMLElement): void {
   function triggerHomeSleep(toastMsg: string): void {
     if (!save) return
     freezeInput()
+    rainDebugOverride = null
     rainOn = false
     ui.flash()
     pushToast(toastMsg)
@@ -4318,6 +4358,7 @@ export function boot(root: HTMLElement): void {
         return [{ title: clue.title, found: clue.found, text: clue.text, journal: fill(clue.journal, save!) }]
       }),
       notes: save.journal.map((entry) => ({ title: entry.title, body: entry.body })),
+      arcade: loadArcadeProgress(),
       muted,
       debug: null,
       tokens: ensureBoard(save).tokens,
@@ -4456,6 +4497,7 @@ export function boot(root: HTMLElement): void {
       halo.visible = haloOpacity > 0.02
       halo.material.opacity = haloOpacity
     }
+    // Low glow sprites are updated every frame so nearby lanterns stay warm as the player walks.
     ;(scenery.sky.uniforms.uTop.value as THREE.Color).setRGB(
       0.52 * dayWeight + 0.36 * duskWeight + 0.05 * nightWeight,
       0.61 * dayWeight + 0.32 * duskWeight + 0.09 * nightWeight,
@@ -4561,6 +4603,12 @@ export function boot(root: HTMLElement): void {
         }
       }
       worldAssets.getStreetProps()?.update(now, camera.position.x, camera.position.y, camera.position.z, px, pz, yaw, quality, nightW, duskW)
+      const streetLamps = worldAssets.getStreetProps()?.getLampPoints()
+      if (streetLamps?.length) {
+        lowGlow.setLamps(streetLamps.map((lamp) => ({ x: lamp.x, y: lamp.y, z: lamp.z })))
+      }
+      const indoorsNow = isPlayerIndoors(px, pz)
+      lowGlow.update(px, pz, Math.max(nightW, duskW * 0.85), quality === "low" && !indoorsNow)
       worldAssets.getDragonAlley()?.update(now * 0.001, px, pz, nightW, save.flags, () => {
         lastClockApplied = Number.NaN
         applyClock()
@@ -4950,7 +4998,17 @@ export function boot(root: HTMLElement): void {
       } else if (rimLight.intensity !== 0) {
         rimLight.intensity = 0
       }
-      rainBlend = smoothMotion(rainBlend, watchingRain || pluginRainBoost ? 1 : rainOn ? 1 : 0, dt, watchingRain || pluginRainBoost ? 0.6 : 1.1)
+      rainElapsed += dt
+      const rainTarget = rainTargetStrength({
+        force: rainForce,
+        storyDay: gameMode === "story" ? save.activeDay : null,
+        elapsedSec: rainElapsed,
+        watchingRain,
+        pluginBoost: pluginRainBoost,
+        debugOverride: rainDebugOverride,
+      })
+      rainOn = rainIsActive(rainTarget)
+      rainBlend = smoothMotion(rainBlend, rainTarget, dt, watchingRain || pluginRainBoost ? 0.6 : 1.1)
       globalWetness = Math.max(0, Math.min(1, globalWetness + ((rainOn || watchingRain) ? 0.14 : -0.04) * dt))
       const effectiveWetness = quality === "low" ? 0 : globalWetness
       if (effectiveWetness !== lastAppliedWetness) {
@@ -5037,6 +5095,14 @@ export function boot(root: HTMLElement): void {
       if (!fpsOverlay.hidden) {
         fpsOverlay.textContent = `${Math.round(1000 / avgFrameMs)} fps · ${avgFrameMs.toFixed(1)} ms`
       }
+      canvas.dataset.raining = rainBlend > 0.2 ? "1" : "0"
+      canvas.dataset.rainBlend = rainBlend.toFixed(2)
+      canvas.dataset.lowGlow = String(lowGlow.visibleCount())
+      canvas.dataset.lowWindows = String(lowGlow.windowPointCount())
+      canvas.dataset.lowWindowNear = Number.isFinite(lowGlow.nearestWindowDistance())
+        ? lowGlow.nearestWindowDistance().toFixed(1)
+        : ""
+      canvas.dataset.quality = quality
       if (debug) {
         canvas.dataset.fps = String(Math.round(1000 / avgFrameMs))
         canvas.dataset.frameMs = avgFrameMs.toFixed(1)

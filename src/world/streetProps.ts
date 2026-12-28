@@ -140,6 +140,7 @@ export type StreetPropsController = {
   addChunks(newChunks: PropChunk[]): void
   addNightMats(mats: NightMatEntry[]): void
   addLampPoints(pts: LampPoint[]): void
+  getLampPoints(): LampPoint[]
   setOverrideLampPoints(pts: LampPoint[] | null): void
   setHidden(hidden: boolean): void
   update(
@@ -391,6 +392,9 @@ export async function loadStreetProps(
       addLampPoints(pts: LampPoint[]) {
         lampPoints.push(...pts)
         lastLightsAt = -1
+      },
+      getLampPoints() {
+        return lampPoints
       },
       setOverrideLampPoints(pts: LampPoint[] | null) {
         overrideLampPoints = pts

@@ -14,6 +14,12 @@ import {
   type PublicEmoteKind,
 } from "./publicMode"
 import { NPC_CAST } from "../npcs/cast"
+import {
+  ALL_PLAYED_KEEPSAKE_ID,
+  ARCADE_GAMES,
+  formatArcadeBest,
+  keepsakeTitle,
+} from "./arcade"
 
 export type PassportTab = "minigames" | "places" | "rewards"
 
@@ -103,7 +109,13 @@ export type View =
       toasts: string[]
       dialogue: DialogueView | null
       journalOpen: boolean
-      journalTab: "quests" | "clues" | "notes"
+      journalTab: "quests" | "clues" | "notes" | "arcade"
+      arcade: {
+        plays: Record<string, number>
+        wins: Record<string, number>
+        best: Record<string, number>
+        keepsakes: string[]
+      }
       quests: QuestView[]
       clues: { title: string; found: string; text: string; journal: string }[]
       notes: { title: string; body: string }[]
@@ -157,7 +169,7 @@ export type Hooks = {
   advance: () => void
   choose: (index: number) => void
   journal: (open: boolean) => void
-  journalTab: (tab: "quests" | "clues" | "notes") => void
+  journalTab: (tab: "quests" | "clues" | "notes" | "arcade") => void
   mute: () => void
   quality: () => void
   fur: () => void
@@ -276,6 +288,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
               <button type="button" data-tab="quests">Quests</button>
               <button type="button" data-tab="clues">Clues</button>
               <button type="button" data-tab="notes">Notes</button>
+              <button type="button" data-tab="arcade">Arcade</button>
             </div>
             <button type="button" class="mini" data-act="close-journal">Close</button>
           </header>
@@ -414,7 +427,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
     const day = target.closest<HTMLElement>("[data-day]")?.dataset.day
     if (day) hooks.openDay(Number(day))
     const tab = target.closest<HTMLElement>("[data-tab]")?.dataset.tab
-    if (tab === "quests" || tab === "clues" || tab === "notes") hooks.journalTab(tab)
+    if (tab === "quests" || tab === "clues" || tab === "notes" || tab === "arcade") hooks.journalTab(tab)
     const choice = target.closest<HTMLElement>("[data-choice]")?.dataset.choice
     if (choice) hooks.choose(Number(choice))
     const huntButton = target.closest<HTMLElement>("[data-hunt-action]")
@@ -896,6 +909,36 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
 }
 
 function journalHtml(view: Extract<View, { screen: "play" }>): string {
+  if (view.journalTab === "arcade") {
+    const played = ARCADE_GAMES.filter((game) => (view.arcade.plays[game.id] ?? 0) > 0).length
+    const cards = ARCADE_GAMES.map((game) => {
+      const best = view.arcade.best[game.id]
+      const plays = view.arcade.plays[game.id] ?? 0
+      const wins = view.arcade.wins[game.id] ?? 0
+      const earned = view.arcade.keepsakes.includes(game.keepsakeId)
+      return `<article class="arcade-card${earned ? " earned" : ""}">
+        <p class="kind">${escapeHtml(game.place)}</p>
+        <h3>${escapeHtml(game.title)}</h3>
+        <p>${escapeHtml(game.scoreLabel)}: <strong>${escapeHtml(formatArcadeBest(game, best))}</strong></p>
+        <p class="fine">Plays ${plays} · Wins ${wins}</p>
+        <p class="fine">${earned ? `Keepsake: ${escapeHtml(game.keepsakeTitle)}` : `Keepsake: ${escapeHtml(game.milestoneHint)}`}</p>
+      </article>`
+    }).join("")
+    const keepsakeList = view.arcade.keepsakes.length
+      ? view.arcade.keepsakes.map((id) => `<span class="arcade-keepsake">${escapeHtml(keepsakeTitle(id))}</span>`).join("")
+      : `<p class="fine">Play a minigame to start filling this card.</p>`
+    const allPlayed = view.arcade.keepsakes.includes(ALL_PLAYED_KEEPSAKE_ID)
+      ? `<p class="fine">December Arcade Card earned. All seven games have been played.</p>`
+      : `<p class="fine">Play all seven games to earn the December Arcade Card.</p>`
+    return `<section class="quest">
+      <h3>December Arcade</h3>
+      <p>Street games from her Victoria evenings. Best scores, plays, and small keepsakes stay here through Day 24 and after.</p>
+      <p class="fine">${played} of ${ARCADE_GAMES.length} games played</p>
+      ${allPlayed}
+      <div class="arcade-keepsakes">${keepsakeList}</div>
+      <div class="arcade-grid">${cards}</div>
+    </section>`
+  }
   if (view.journalTab === "clues") {
     if (!view.clues.length) return `<p>No scraps yet. The month is just getting started.</p>`
     return view.clues
@@ -913,7 +956,7 @@ function journalHtml(view: Extract<View, { screen: "play" }>): string {
       { title: "Value Village Tag", detail: "Secondhand wool, $12", unlocked: view.notes.some((n) => /cardigan|wool|village/i.test(n.body + n.title)) },
     ].filter((k) => k.unlocked)
     const scrapbookHtml = keepsakes.length
-      ? `<section class="quest"><h3>December Scrapbook</h3><p>${keepsakes.map((k) => `<strong>${escapeHtml(k.title)}</strong> — ${escapeHtml(k.detail)}`).join("<br>")}</p></section>`
+      ? `<section class="quest"><h3>December Scrapbook</h3><p>${keepsakes.map((k) => `<strong>${escapeHtml(k.title)}</strong>: ${escapeHtml(k.detail)}`).join("<br>")}</p></section>`
       : ""
     if (!view.notes.length && !scrapbookHtml) return `<p>The journal is still mostly blank.</p>`
     return (
