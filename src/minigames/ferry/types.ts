@@ -44,6 +44,8 @@ export interface FerryOrder {
   id: string
   playerId: string
   playerName: string
+  ownerId: string
+  ownerName: string
   roleName: string
   department: DepartmentId
   controlId: string
@@ -74,6 +76,7 @@ export interface FerryPlayer {
   chowderSaves: number
   missedOrders: number
   human: boolean
+  panel: string[]
 }
 
 export interface FerryEmergency {
@@ -96,6 +99,7 @@ export interface FerryState {
   phase: FerryPhase
   mode: PlayMode
   hostId: string
+  vipId: string
   players: FerryPlayer[]
   orders: FerryOrder[]
   hull: number

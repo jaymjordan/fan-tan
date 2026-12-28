@@ -2,9 +2,11 @@ import {
   CONTROLS,
   CREW_ROLES,
   LEGS,
+  PANEL_SIZE,
   controlById,
   departmentById,
   emergencyTapTarget,
+  formatOrderLabel,
   maxLiveOrders,
   missHullDamage,
   ordersPerLeg,
@@ -52,6 +54,40 @@ function makePlayer(index: number, name: string, human: boolean): FerryPlayer {
     chowderSaves: 0,
     missedOrders: 0,
     human,
+    panel: [],
+  }
+}
+
+export function vipIdFor(players: FerryPlayer[], hostId: string): string {
+  const humans = players.filter((player) => player.human)
+  return humans.find((player) => player.id !== hostId)?.id ?? hostId
+}
+
+export function canCastOff(state: FerryState, selfId: string): boolean {
+  return selfId === state.hostId || selfId === state.vipId || selfId === vipIdFor(state.players, state.hostId)
+}
+
+function shuffleIds(ids: string[]): string[] {
+  const next = ids.slice()
+  for (let i = next.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const swap = next[i]
+    next[i] = next[j]
+    next[j] = swap
+  }
+  return next
+}
+
+export function assignPanels(players: FerryPlayer[], fresh = false): void {
+  for (const player of players) {
+    if (player.standingBy || fresh) player.panel = []
+  }
+  const used = new Set(players.flatMap((player) => player.panel))
+  const pool = shuffleIds(CONTROLS.map((item) => item.id).filter((id) => !used.has(id)))
+  for (const player of players) {
+    if (player.standingBy) continue
+    if (!fresh && player.panel.length > 0) continue
+    while (player.panel.length < PANEL_SIZE && pool.length) player.panel.push(pool.shift()!)
   }
 }
 
@@ -63,6 +99,7 @@ export function createLobbyState(code: string, hostName: string): FerryState {
     phase: "lobby",
     mode: "crew",
     hostId: host.id,
+    vipId: host.id,
     players: [host],
     orders: [],
     hull: 100,
@@ -79,7 +116,7 @@ export function createLobbyState(code: string, hostName: string): FerryState {
     callout: "WHEELHOUSE LOBBY",
     weather: "clear-day",
     emergency: null,
-    toast: "Scan to board, or start Solo Practice.",
+    toast: "Share the room code, or start Solo Practice.",
     awards: [],
     anchorRating: 0,
     mutedHint: "",
@@ -101,6 +138,7 @@ function resetPlayerStats(player: FerryPlayer): FerryPlayer {
     coffeeCalls: 0,
     chowderSaves: 0,
     missedOrders: 0,
+    panel: [],
   }
 }
 
@@ -112,6 +150,7 @@ export function resetLobbyState(state: FerryState, hostName = "First Mate"): Fer
     next.players = humans
     if (!next.players.some((player) => player.id === next.hostId)) next.hostId = next.players[0].id
   }
+  next.vipId = vipIdFor(next.players, next.hostId)
   return next
 }
 
@@ -120,6 +159,47 @@ export function addLobbyPlayer(state: FerryState, name: string): FerryState {
   if (next.players.length >= 10) return next
   const player = makePlayer(next.players.length, name, true)
   next.players.push(player)
+  next.vipId = vipIdFor(next.players, next.hostId)
+  return next
+}
+
+export function seatVoyagePlayer(state: FerryState, name: string, existingId?: string): FerryState {
+  const next = cloneState(state)
+  if (existingId) {
+    const seated = next.players.find((player) => player.id === existingId)
+    if (seated) return next
+  }
+  const humans = next.players.filter((player) => player.human)
+  if (humans.length >= 10) return next
+  let inherited: string[] = []
+  if (next.phase === "playing" && next.players.length >= 10) {
+    const simIndex = next.players.findIndex((player) => !player.human)
+    if (simIndex < 0) return next
+    inherited = next.players[simIndex].panel.slice()
+    next.orders = next.orders.filter((order) => order.playerId !== next.players[simIndex].id && order.ownerId !== next.players[simIndex].id)
+    next.players.splice(simIndex, 1)
+  }
+  const player = makePlayer(humans.length, name, true)
+  player.panel = inherited
+  if (existingId) player.id = existingId
+  if (next.phase === "playing") {
+    const liveHumans = next.players.filter((item) => item.human && !item.standingBy).length
+    player.standingBy = next.mode === "departments" && liveHumans >= 6
+    next.players.push(player)
+    assignPanels(next.players)
+    refillOrders(next, nowMs())
+  } else {
+    next.players.push(player)
+  }
+  next.vipId = vipIdFor(next.players, next.hostId)
+  return next
+}
+
+export function removeLobbyPlayer(state: FerryState, playerId: string): FerryState {
+  const next = cloneState(state)
+  if (next.phase !== "lobby" || playerId === next.hostId) return next
+  next.players = next.players.filter((player) => player.id !== playerId)
+  next.vipId = vipIdFor(next.players, next.hostId)
   return next
 }
 
@@ -146,22 +226,33 @@ function pickTarget(controlId: string): string {
   return "Ready"
 }
 
-function makeOrder(player: FerryPlayer, now: number, durationMs: number): FerryOrder {
-  const pool = CONTROLS.filter((item) => item.department === player.department)
-  const control = pool[Math.floor(Math.random() * pool.length)] ?? CONTROLS[0]
+function pickOwner(viewer: FerryPlayer, live: FerryPlayer[], solo: boolean): FerryPlayer {
+  if (solo || live.filter((player) => player.human).length < 2) return viewer
+  const others = live.filter((player) => player.id !== viewer.id && player.panel.length)
+  const humans = others.filter((player) => player.human)
+  const pool = humans.length ? humans : others
+  return pool[Math.floor(Math.random() * pool.length)] ?? viewer
+}
+
+function makeOrder(player: FerryPlayer, now: number, durationMs: number, live: FerryPlayer[], solo: boolean): FerryOrder {
+  const owner = pickOwner(player, live, solo)
+  const panel = owner.panel.length ? owner.panel : CONTROLS.slice(0, PANEL_SIZE).map((item) => item.id)
+  const controlId = panel[Math.floor(Math.random() * panel.length)] ?? CONTROLS[0].id
+  const control = controlById(controlId) ?? CONTROLS[0]
   const target = pickTarget(control.id)
-  const dept = departmentById(player.department)
   return {
     id: `ord${orderSeq++}`,
     playerId: player.id,
     playerName: player.name,
+    ownerId: owner.id,
+    ownerName: owner.name,
     roleName: player.roleName,
-    department: player.department,
+    department: owner.department,
     controlId: control.id,
     controlName: control.name,
     verb: control.verb,
     target,
-    label: `${dept.label}: ${player.roleName.toUpperCase()}: ${control.verb} ${control.name.toUpperCase()}`,
+    label: formatOrderLabel(control, target),
     expiresAt: now + durationMs,
     durationMs,
   }
@@ -177,9 +268,11 @@ function refillOrders(state: FerryState, now: number): void {
   const busy = new Set(state.orders.map((order) => order.playerId))
   const candidates = livePlayers(state).filter((player) => !busy.has(player.id))
   candidates.sort((a, b) => Number(b.human) - Number(a.human))
+  const live = livePlayers(state)
+  const solo = state.mode === "solo" || state.players.filter((player) => player.human).length < 2
   while (state.orders.length < cap && candidates.length) {
     const player = candidates.shift()!
-    state.orders.push(makeOrder(player, now, duration))
+    state.orders.push(makeOrder(player, now, duration, live, solo))
   }
 }
 
@@ -206,6 +299,8 @@ export function startVoyage(state: FerryState, solo: boolean): FerryState {
     next.mode = "solo"
   }
   applyStandingBy(next.players, next.mode)
+  assignPanels(next.players, true)
+  next.vipId = vipIdFor(next.players, next.hostId)
   next.phase = "playing"
   next.hull = 100
   next.comfort = 100
@@ -253,7 +348,7 @@ export function applyControl(
   if (next.phase !== "playing") return next
   const player = next.players.find((item) => item.id === playerId)
   if (!player || player.standingBy) return next
-  const order = next.orders.find((item) => item.playerId === playerId && item.controlId === controlId)
+  const order = next.orders.find((item) => (item.ownerId || item.playerId) === playerId && item.controlId === controlId)
   if (!order) return next
   const control = controlById(controlId)
   const ok = !control?.positions?.length || value === order.target || control.kind === "button"
@@ -382,7 +477,7 @@ export function tickVoyage(state: FerryState, dt: number, now = nowMs()): FerryS
   const humans = next.players.filter((p) => p.human)
   for (const player of next.players) {
     if (player.human) continue
-    const order = next.orders.find((item) => item.playerId === player.id)
+    const order = next.orders.find((item) => (item.ownerId || item.playerId) === player.id)
     if (order && now > order.expiresAt - order.durationMs + 1800 + Math.random() * 2200) {
       const applied = applyControl(next, player.id, order.controlId, order.target)
       Object.assign(next, applied)
@@ -472,4 +567,4 @@ export function departmentColour(id: DepartmentId): string {
   return departmentById(id).colour
 }
 
-export { CREW_ROLES, LEGS }
+export { CREW_ROLES, LEGS, formatOrderLabel }

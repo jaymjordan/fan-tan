@@ -20,15 +20,16 @@ const ferryRooms = new Map()
 const FERRY_ROLES = [
   { id: "first-mate", name: "First Mate", department: "bridge" },
   { id: "deckhand", name: "Deckhand", department: "engine" },
-  { id: "lookout", name: "Lookout", department: "galley" },
+  { id: "lookout", name: "Lookout", department: "bridge" },
   { id: "bosun", name: "Bosun", department: "bridge" },
-  { id: "helmsman", name: "Helmsman", department: "engine" },
+  { id: "helmsman", name: "Helmsman", department: "bridge" },
   { id: "purser", name: "Purser", department: "galley" },
-  { id: "wiper", name: "Wiper", department: "bridge" },
-  { id: "galley-hand", name: "Galley Hand", department: "engine" },
-  { id: "oiler", name: "Oiler", department: "galley" },
-  { id: "steward", name: "Steward", department: "bridge" },
+  { id: "wiper", name: "Wiper", department: "engine" },
+  { id: "galley-hand", name: "Galley Hand", department: "galley" },
+  { id: "oiler", name: "Oiler", department: "engine" },
+  { id: "steward", name: "Steward", department: "galley" },
 ]
+const FERRY_PANEL_SIZE = 6
 
 const FERRY_CONTROLS = [
   { id: "engine-telegraph", name: "Engine Telegraph", department: "bridge", verb: "SET", positions: ["Astern", "Stop", "Slow", "Half", "Full"] },
@@ -96,7 +97,47 @@ const FERRY_LEGS = [
   { name: "Victoria Inner Harbour", manoeuvre: "Night berth", callout: "NIGHT RETURN TO INNER HARBOUR", weather: "night-fog", durationSec: 28 },
 ]
 
-const DEPT_LABEL = { bridge: "BRIDGE", engine: "ENGINE ROOM", galley: "CAR DECK & GALLEY" }
+function ferryFormatLabel(control, target) {
+  const name = String(control.name ?? "").toUpperCase()
+  const setting = String(target ?? "").toUpperCase()
+  if (!control.positions?.length) return `${control.verb} ${name}`
+  if (control.positions.length === 2) return `${control.verb} ${name} ${setting}`
+  return `${control.verb} ${name} TO ${setting}`
+}
+
+function ferryShuffle(ids) {
+  const next = ids.slice()
+  for (let i = next.length - 1; i > 0; i--) {
+    const j = randomBytes(1)[0] % (i + 1)
+    const swap = next[i]
+    next[i] = next[j]
+    next[j] = swap
+  }
+  return next
+}
+
+function ferryVipId(room) {
+  const humans = room.players.filter((player) => player.human)
+  return humans.find((player) => player.id !== room.hostId)?.id ?? room.hostId
+}
+
+function ferryCanCastOff(room, memberId) {
+  return memberId === room.hostId || memberId === ferryVipId(room)
+}
+
+function ferryAssignPanels(room, fresh = false) {
+  for (const player of room.players) {
+    if (player.standingBy || fresh) player.panel = []
+  }
+  const used = new Set(room.players.flatMap((player) => player.panel ?? []))
+  const pool = ferryShuffle(FERRY_CONTROLS.map((item) => item.id).filter((id) => !used.has(id)))
+  for (const player of room.players) {
+    if (player.standingBy) continue
+    if (!player.panel) player.panel = []
+    if (!fresh && player.panel.length > 0) continue
+    while (player.panel.length < FERRY_PANEL_SIZE && pool.length) player.panel.push(pool.shift())
+  }
+}
 
 function allowedOriginsList() {
   const raw = process.env.ALLOWED_ORIGINS
@@ -420,6 +461,7 @@ function ferryPlayer(index, name, human) {
     chowderSaves: 0,
     missedOrders: 0,
     human,
+    panel: [],
   }
 }
 
@@ -442,6 +484,7 @@ function ferryState(room) {
     phase: room.phase,
     mode: room.mode,
     hostId: room.hostId,
+    vipId: ferryVipId(room),
     players: room.players.map(ferryPublicPlayer),
     orders: room.orders,
     hull: room.hull,
@@ -492,7 +535,7 @@ function makeFerryRoom(hostName, solo = false) {
     callout: "WHEELHOUSE LOBBY",
     weather: "clear-day",
     emergency: null,
-    toast: "Scan to board, or start Solo Practice.",
+    toast: "Share the room code, or start Solo Practice.",
     awards: [],
     anchorRating: 0,
     lastTick: Date.now(),
@@ -531,22 +574,36 @@ function ferryMaxOrders(room) {
   return humans >= 7 ? 6 : Math.min(6, Math.max(2, humans + 1))
 }
 
+function ferryPickOwner(room, viewer) {
+  const live = room.players.filter((player) => !player.standingBy)
+  const humans = live.filter((player) => player.human)
+  if (room.mode === "solo" || humans.length < 2) return viewer
+  const others = live.filter((player) => player.id !== viewer.id && player.panel?.length)
+  const humanOthers = others.filter((player) => player.human)
+  const pool = humanOthers.length ? humanOthers : others
+  return pool[randomBytes(1)[0] % pool.length] ?? viewer
+}
+
 function ferryMakeOrder(room, player, now) {
-  const pool = FERRY_CONTROLS.filter((item) => item.department === player.department)
-  const control = pool[randomBytes(1)[0] % pool.length]
+  const owner = ferryPickOwner(room, player)
+  const panel = owner.panel?.length ? owner.panel : FERRY_CONTROLS.slice(0, FERRY_PANEL_SIZE).map((item) => item.id)
+  const controlId = panel[randomBytes(1)[0] % panel.length]
+  const control = FERRY_CONTROLS.find((item) => item.id === controlId) ?? FERRY_CONTROLS[0]
   const target = control.positions?.length ? control.positions[randomBytes(1)[0] % control.positions.length] : "Ready"
   const durationMs = room.mode === "departments" ? 11000 : 9000
   return {
     id: `ord${room.orderSeq++}`,
     playerId: player.id,
     playerName: player.name,
+    ownerId: owner.id,
+    ownerName: owner.name,
     roleName: player.roleName,
-    department: player.department,
+    department: owner.department,
     controlId: control.id,
     controlName: control.name,
     verb: control.verb,
     target,
-    label: `${DEPT_LABEL[player.department]}: ${player.roleName.toUpperCase()}: ${control.verb} ${control.name.toUpperCase()}`,
+    label: ferryFormatLabel(control, target),
     expiresAt: now + durationMs,
     durationMs,
   }
@@ -587,6 +644,7 @@ function ferryStart(room, solo) {
   }
   room.mode = ferryMode(room)
   ferryApplyStanding(room)
+  ferryAssignPanels(room, true)
   room.phase = "playing"
   room.hull = 100
   room.comfort = 100
@@ -641,6 +699,7 @@ function ferryResetPlayer(player) {
   player.coffeeCalls = 0
   player.chowderSaves = 0
   player.missedOrders = 0
+  player.panel = []
 }
 
 function ferryReset(room) {
@@ -667,10 +726,37 @@ function ferryReset(room) {
   room.callout = "WHEELHOUSE LOBBY"
   room.weather = "clear-day"
   room.emergency = null
-  room.toast = "Scan to board, or start Solo Practice."
+  room.toast = "Share the room code, or start Solo Practice."
   room.awards = []
   room.anchorRating = 0
   room.lastTick = Date.now()
+}
+
+function ferrySeatJoin(room, name) {
+  const humans = room.players.filter((player) => player.human)
+  if (humans.length >= 10) return { error: "This ferry is full.", status: 409 }
+  let inherited = []
+  if (room.phase === "playing" && room.players.length >= 10) {
+    const simIndex = room.players.findIndex((player) => !player.human)
+    if (simIndex < 0) return { error: "This ferry is full.", status: 409 }
+    const sim = room.players[simIndex]
+    inherited = (sim.panel ?? []).slice()
+    room.orders = room.orders.filter((order) => order.playerId !== sim.id && order.ownerId !== sim.id)
+    room.players.splice(simIndex, 1)
+  }
+  const member = ferryPlayer(humans.length, name, true)
+  member.panel = inherited
+  if (room.phase === "playing") {
+    const liveHumans = room.players.filter((player) => player.human && !player.standingBy).length
+    member.standingBy = room.mode === "departments" && liveHumans >= 6
+    room.players.push(member)
+    ferryAssignPanels(room, false)
+    ferryRefill(room, Date.now())
+  } else {
+    room.players.push(member)
+  }
+  room.touched = Date.now()
+  return { member }
 }
 
 function ferryFinish(room) {
@@ -936,24 +1022,43 @@ export function createPartyServer() {
             const roomCode = typeof input.code === "string" ? input.code.trim().toUpperCase() : ""
             const room = ferryRooms.get(roomCode)
             if (!name || !room) return send(res, 404, { error: "Ferry room not found. Ask the bridge for a fresh code." })
-            if (room.players.filter((p) => p.human).length >= 10) return send(res, 409, { error: "This ferry is full." })
-            const member = ferryPlayer(room.players.filter((p) => p.human).length, name, true)
-            room.players.push(member)
-            room.touched = Date.now()
+            const seated = ferrySeatJoin(room, name)
+            if (seated.error) return send(res, seated.status, { error: seated.error })
             ferryBroadcast(room)
-            return send(res, 201, { token: member.token, code: room.code, selfId: member.id, state: ferryState(room) })
+            return send(res, 201, { token: seated.member.token, code: room.code, selfId: seated.member.id, state: ferryState(room) })
+          }
+          if (action === "resume") {
+            const foundResume = ferryAccess(input.code, input.token)
+            if (!foundResume) return send(res, 404, { error: "Ferry room or player not found." })
+            return send(res, 200, {
+              token: foundResume.member.token,
+              code: foundResume.room.code,
+              selfId: foundResume.member.id,
+              state: ferryState(foundResume.room),
+            })
           }
           const found = ferryAccess(input.code, input.token)
           if (!found) return send(res, 404, { error: "Ferry room or player not found." })
           if (action === "start") {
+            if (!ferryCanCastOff(found.room, found.member.id)) return send(res, 403, { error: "Only the bridge or VIP phone can cast off." })
+            if (found.room.phase === "playing") return send(res, 200, { ok: true, state: ferryState(found.room) })
             ferryStart(found.room, found.room.players.filter((p) => p.human).length <= 1)
             ferryBroadcast(found.room)
             return send(res, 200, { ok: true, state: ferryState(found.room) })
           }
           if (action === "again") {
+            if (!ferryCanCastOff(found.room, found.member.id)) return send(res, 403, { error: "Only the bridge or VIP phone can sail again." })
             if (found.room.phase === "playing") return send(res, 409, { error: "Finish the voyage before sailing again." })
             ferryReset(found.room)
             ferryBroadcast(found.room)
+            return send(res, 200, { ok: true, state: ferryState(found.room) })
+          }
+          if (action === "leave") {
+            if (found.room.phase === "lobby" && found.member.id !== found.room.hostId) {
+              found.room.players = found.room.players.filter((player) => player.id !== found.member.id)
+              found.room.touched = Date.now()
+              ferryBroadcast(found.room)
+            }
             return send(res, 200, { ok: true, state: ferryState(found.room) })
           }
           if (action === "force-finish") {
@@ -964,7 +1069,8 @@ export function createPartyServer() {
           if (action === "input") {
             const controlId = typeof input.controlId === "string" ? input.controlId.slice(0, 40) : ""
             const value = typeof input.value === "string" ? input.value.slice(0, 24) : "Ready"
-            const order = found.room.orders.find((item) => item.playerId === found.member.id && item.controlId === controlId)
+            const order = found.room.orders.find((item) => (item.ownerId || item.playerId) === found.member.id && item.controlId === controlId)
+            let result = "idle"
             if (order && found.room.phase === "playing" && !found.member.standingBy) {
               const control = FERRY_CONTROLS.find((item) => item.id === controlId)
               const ok = !control?.positions?.length || value === order.target
@@ -983,10 +1089,16 @@ export function createPartyServer() {
                 if (controlId === "chowder-kettle") found.member.chowderSaves += 1
                 found.room.toast = `${found.member.roleName} nailed ${order.controlName}`
                 ferryRefill(found.room, Date.now())
+                result = "hit"
+              } else {
+                found.room.toast = `${found.member.roleName} needs ${order.target}`
+                result = "miss"
               }
+            } else if (found.room.phase === "playing") {
+              result = "miss"
             }
             ferryBroadcast(found.room)
-            return send(res, 200, { ok: true, state: ferryState(found.room) })
+            return send(res, 200, { ok: true, result, state: ferryState(found.room) })
           }
           if (action === "emergency") {
             if (!found.room.emergency && found.room.phase === "playing") ferryStartEmergency(found.room, "rogue-wave")
