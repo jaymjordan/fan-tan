@@ -7,6 +7,12 @@ import {
   type PartySession,
   type RacePayload,
 } from "../game/party"
+import {
+  busRaceControlsHint,
+  emptyBusRaceTouch,
+  mergeBusRaceInput,
+  wantsTouchRaceControls,
+} from "./busRaceInput"
 
 export interface BusRaceResult {
   won: boolean
@@ -389,16 +395,17 @@ export function openBusRaceOverlay(
   const overlay = document.createElement("div")
   overlay.className = "minigame-overlay"
   overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,15,22,1);display:flex;align-items:center;justify-content:center;padding:10px;"
+    "position:absolute;inset:0;z-index:20;background:rgba(12,15,22,1);display:flex;align-items:center;justify-content:center;padding:10px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;"
 
+  const touchUi = wantsTouchRaceControls()
   const card = document.createElement("div")
   card.style.cssText =
-    "width:min(960px,100%);background:#141822;border:1px solid #3a4458;border-radius:14px;padding:12px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:8px;"
+    "width:min(960px,100%);max-height:100%;overflow:auto;background:#141822;border:1px solid #3a4458;border-radius:14px;padding:12px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:8px;touch-action:none;user-select:none;-webkit-user-select:none;"
   card.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
       <div>
         <strong style="font-size:1.05rem;">Route 30 · Douglas Grand Prix</strong>
-        <div style="font-size:0.76rem;color:#b7c0cc;">W/Up gas · S/Down brake · A/D steer · Space boost · E use item</div>
+        <div data-race-hint style="font-size:0.76rem;color:#b7c0cc;">${busRaceControlsHint(touchUi)}</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
         ${
@@ -411,11 +418,24 @@ export function openBusRaceOverlay(
       </div>
     </div>
     <div style="position:relative;width:100%;aspect-ratio:16/9;background:#0a0e16;border-radius:10px;overflow:hidden;border:1px solid #2b3446;">
-      <canvas style="width:100%;height:100%;display:block;"></canvas>
+      <canvas style="width:100%;height:100%;display:block;touch-action:none;"></canvas>
       <div data-race-countdown style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none;font-size:3rem;font-weight:800;color:#f0d78a;text-shadow:0 4px 20px rgba(0,0,0,0.85);"></div>
       <div data-race-landmark style="position:absolute;top:12px;left:14px;padding:4px 10px;border-radius:999px;background:rgba(12,15,22,0.78);color:#f0d78a;font-size:0.78rem;font-weight:600;pointer-events:none;">Douglas St · Start</div>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;" data-race-status></div>
+    <div data-race-touch ${touchUi ? "" : "hidden"} style="display:${touchUi ? "grid" : "none"};grid-template-columns:1fr 1fr;gap:8px;touch-action:none;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" data-race-left aria-label="Steer left" style="min-height:56px;border:0;border-radius:12px;background:#243044;color:#f7eedb;font-size:1.3rem;font-weight:700;touch-action:none;">◀</button>
+        <button type="button" data-race-right aria-label="Steer right" style="min-height:56px;border:0;border-radius:12px;background:#243044;color:#f7eedb;font-size:1.3rem;font-weight:700;touch-action:none;">▶</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button type="button" data-race-gas style="min-height:56px;border:0;border-radius:12px;background:#2f6d5a;color:#f7eedb;font-weight:700;touch-action:none;">Gas</button>
+        <button type="button" data-race-brake style="min-height:56px;border:0;border-radius:12px;background:#7b2c2c;color:#f7eedb;font-weight:700;touch-action:none;">Brake</button>
+        <button type="button" data-race-boost style="min-height:48px;border:0;border-radius:12px;background:#87531a;color:#f7eedb;font-weight:700;touch-action:none;">Boost</button>
+        <button type="button" data-race-use style="min-height:48px;border:0;border-radius:12px;background:#3a4458;color:#f7eedb;font-weight:700;touch-action:none;">Item</button>
+        <button type="button" data-race-autogas aria-pressed="false" style="grid-column:1 / -1;min-height:40px;border:0;border-radius:12px;background:#1d2633;color:#f0d78a;font-weight:600;touch-action:none;">Auto gas: Off</button>
+      </div>
+    </div>
   `
   overlay.appendChild(card)
   host.appendChild(overlay)
@@ -426,6 +446,10 @@ export function openBusRaceOverlay(
   const landmarkEl = card.querySelector<HTMLElement>("[data-race-landmark]")!
   const itemBtn = card.querySelector<HTMLButtonElement>("[data-race-item]")!
   const pvpBtn = card.querySelector<HTMLButtonElement>("[data-race-pvp]")
+  const touchPad = card.querySelector<HTMLElement>("[data-race-touch]")
+  const touchItemBtn = card.querySelector<HTMLButtonElement>("[data-race-use]")
+  const autoGasBtn = card.querySelector<HTMLButtonElement>("[data-race-autogas]")
+  const touch = emptyBusRaceTouch()
 
   // Three.js scene setup
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
@@ -734,9 +758,17 @@ export function openBusRaceOverlay(
     if (!heldItem) {
       itemBtn.textContent = "No Item"
       itemBtn.disabled = true
+      if (touchItemBtn) {
+        touchItemBtn.textContent = "Item"
+        touchItemBtn.disabled = true
+      }
     } else {
       itemBtn.textContent = `Use: ${ITEM_LABELS[heldItem]}`
       itemBtn.disabled = false
+      if (touchItemBtn) {
+        touchItemBtn.textContent = "Use item"
+        touchItemBtn.disabled = false
+      }
     }
   }
 
@@ -819,6 +851,57 @@ export function openBusRaceOverlay(
   })
   itemBtn.addEventListener("click", () => useHeldItem(performance.now() / 1000))
 
+  function bindHold(el: HTMLElement | null, setHeld: (held: boolean) => void): void {
+    if (!el) return
+    const down = (event: PointerEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      try {
+        el.setPointerCapture(event.pointerId)
+      } catch {
+        /* capture is optional */
+      }
+      setHeld(true)
+    }
+    const up = (event: PointerEvent) => {
+      event.preventDefault()
+      setHeld(false)
+    }
+    el.addEventListener("pointerdown", down)
+    el.addEventListener("pointerup", up)
+    el.addEventListener("pointercancel", up)
+    el.addEventListener("lostpointercapture", () => setHeld(false))
+  }
+
+  bindHold(card.querySelector("[data-race-left]"), (held) => {
+    touch.left = held
+  })
+  bindHold(card.querySelector("[data-race-right]"), (held) => {
+    touch.right = held
+  })
+  bindHold(card.querySelector("[data-race-gas]"), (held) => {
+    touch.gas = held
+  })
+  bindHold(card.querySelector("[data-race-brake]"), (held) => {
+    touch.brake = held
+  })
+  bindHold(card.querySelector("[data-race-boost]"), (held) => {
+    touch.boost = held
+  })
+  touchItemBtn?.addEventListener("pointerdown", (event) => {
+    event.preventDefault()
+    useHeldItem(performance.now() / 1000)
+  })
+  autoGasBtn?.addEventListener("click", () => {
+    touch.autoGas = !touch.autoGas
+    autoGasBtn.setAttribute("aria-pressed", String(touch.autoGas))
+    autoGasBtn.textContent = touch.autoGas ? "Auto gas: On" : "Auto gas: Off"
+    autoGasBtn.style.background = touch.autoGas ? "#2f6d5a" : "#1d2633"
+  })
+  overlay.addEventListener("contextmenu", (event) => event.preventDefault())
+  overlay.addEventListener("selectstart", (event) => event.preventDefault())
+  if (touchPad && !touchUi) touchPad.hidden = true
+
   const keys = new Set<string>()
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.code === "Escape") {
@@ -869,11 +952,12 @@ export function openBusRaceOverlay(
         countdown = pvpMode && pvpStartAt > 0 ? Math.max(0, (pvpStartAt - Date.now()) / 1000) : Math.max(0, countdown - dt)
       } else {
         elapsed += dt
-        const accel = keys.has("KeyW") || keys.has("ArrowUp")
-        const brake = keys.has("KeyS") || keys.has("ArrowDown")
-        const left = keys.has("KeyA") || keys.has("ArrowLeft")
-        const right = keys.has("KeyD") || keys.has("ArrowRight")
-        const boosting = keys.has("Space") && boost > 0.05
+        const drive = mergeBusRaceInput(keys, touch)
+        const accel = drive.accel
+        const brake = drive.brake
+        const left = drive.left
+        const right = drive.right
+        const boosting = drive.boost && boost > 0.05
         const turbo = nowSec < turboUntil
         const spun = nowSec < spinUntil
         boostingNow = boosting || turbo
