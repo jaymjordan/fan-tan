@@ -9,6 +9,12 @@ import {
   type PartySession,
   type TriviaPayload,
 } from "../game/party"
+import {
+  minigamePixelRatio,
+  minigameShadowMapSize,
+  mountMinigameOverlay,
+  unmountMinigameOverlay,
+} from "./viewport"
 
 export interface TriviaResult {
   score: number
@@ -370,50 +376,45 @@ export function pickShowTitle(score: number, fooledCount: number): string {
  * on the Market Square Courtyard Stage.
  */
 export function openTriviaShowOverlay(
-  host: HTMLElement,
+  _host: HTMLElement,
   onFinish: (result: TriviaResult) => void,
   onClose: () => void,
   coopSession: PartySession | null = null,
 ): () => void {
-  const overlay = document.createElement("div")
-  overlay.className = "minigame-overlay"
-  overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,10,16,1);display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden;"
-
-  const stageCanvas = document.createElement("canvas")
-  stageCanvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none;"
-  overlay.appendChild(stageCanvas)
-
-  const card = document.createElement("div")
-  card.style.cssText =
-    "position:relative;z-index:2;width:min(760px,100%);background:linear-gradient(160deg,rgba(24,18,34,0.84) 0%,rgba(14,11,22,0.88) 100%);backdrop-filter:blur(8px);border:2px solid #d49b3b;border-radius:16px;padding:16px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,0.78);"
-
-  card.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-      <div>
-        <strong style="font-size:1.12rem;color:#f7d458;letter-spacing:0.02em;">You Don't Know Victoria</strong>
-        <div style="font-size:0.76rem;color:#c9b8d8;">Market Square Courtyard Stage · 6-Round Game Show</div>
+  const overlay = mountMinigameOverlay("trivia-overlay", "You Don't Know Victoria")
+  overlay.innerHTML = `
+    <div class="mg-stage" style="display:flex;flex-direction:column;">
+      <canvas data-tr-bg style="position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none;"></canvas>
+      <div class="mg-topbar" style="z-index:4;">
+        <div class="mg-topbar-row">
+          <div class="mg-title-wrap">
+            <div class="mg-title">You Don't Know Victoria</div>
+            <div class="mg-subtitle">Market Square Courtyard Stage · 6-Round Game Show</div>
+          </div>
+          <div class="mg-topbar-group">
+            ${coopSession ? `<button type="button" class="mg-btn accent" data-tr-party>Sync Room (${coopSession.code})</button>` : ""}
+            <button type="button" class="mg-btn" data-tr-mute>Sound: On</button>
+            <button type="button" class="mg-btn" data-tr-close>Leave</button>
+          </div>
+        </div>
+        <div style="height:6px;background:rgba(42,34,56,0.9);border-radius:99px;overflow:hidden;width:100%;">
+          <div data-tr-bar style="height:100%;width:100%;background:#f7d458;transition:width 80ms linear;"></div>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        ${coopSession ? `<button type="button" class="mini" data-tr-party>Sync Room (${coopSession.code})</button>` : ""}
-        <button type="button" class="mini" data-tr-mute>Sound: On</button>
-        <button type="button" class="mini" data-tr-close>Leave stage</button>
+      <div class="mg-trivia-scroll">
+        <div data-tr-stage style="flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;gap:14px;"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:12px;background:rgba(16,13,24,0.82);border:1px solid rgba(212,155,59,0.28);font-size:0.84rem;" data-tr-foot></div>
       </div>
     </div>
-    <div style="height:6px;background:#2a2238;border-radius:99px;overflow:hidden;margin-bottom:12px;">
-      <div data-tr-bar style="height:100%;width:100%;background:#f7d458;transition:width 80ms linear;"></div>
-    </div>
-    <div data-tr-stage style="min-height:310px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;"></div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid #2d243c;font-size:0.84rem;" data-tr-foot></div>
   `
-  overlay.appendChild(card)
-  host.appendChild(overlay)
+  const stageCanvas = overlay.querySelector<HTMLCanvasElement>("[data-tr-bg]")!
+  const card = overlay
 
-  const barEl = card.querySelector<HTMLElement>("[data-tr-bar]")!
-  const stageEl = card.querySelector<HTMLElement>("[data-tr-stage]")!
-  const footEl = card.querySelector<HTMLElement>("[data-tr-foot]")!
-  const muteBtn = card.querySelector<HTMLButtonElement>("[data-tr-mute]")!
-  const partyBtn = card.querySelector<HTMLButtonElement>("[data-tr-party]")
+  const barEl = overlay.querySelector<HTMLElement>("[data-tr-bar]")!
+  const stageEl = overlay.querySelector<HTMLElement>("[data-tr-stage]")!
+  const footEl = overlay.querySelector<HTMLElement>("[data-tr-foot]")!
+  const muteBtn = overlay.querySelector<HTMLButtonElement>("[data-tr-mute]")!
+  const partyBtn = overlay.querySelector<HTMLButtonElement>("[data-tr-party]")
 
   let muted = false
   let audioCtx: AudioContext | null = null
@@ -445,7 +446,7 @@ export function openTriviaShowOverlay(
   }
   // Three.js 3D Market Square Courtyard Stage backdrop
   const renderer = new THREE.WebGLRenderer({ canvas: stageCanvas, antialias: true, powerPreference: "high-performance" })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(minigamePixelRatio())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
@@ -464,6 +465,8 @@ export function openTriviaShowOverlay(
   const stageWash = new THREE.PointLight("#ffd68a", 22, 26, 1.4)
   stageWash.position.set(0, 6.8, 2.8)
   stageWash.castShadow = true
+  const shadowSize = minigameShadowMapSize()
+  stageWash.shadow.mapSize.set(shadowSize, shadowSize)
   scene.add(stageWash)
 
   // Timber deck
@@ -725,11 +728,11 @@ export function openTriviaShowOverlay(
           ${screwBtnHtml}
         </div>
         <div style="font-size:1.18rem;font-weight:600;line-height:1.35;margin-bottom:12px;">${q.prompt}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="mg-trivia-options">
           ${q.options
             .map(
               (opt, idx) =>
-                `<button type="button" class="mini" data-tr-opt="${idx}" style="text-align:left;padding:10px 12px;font-size:0.9rem;border:1px solid #493b63;background:#261f36;">
+                `<button type="button" class="mini" data-tr-opt="${idx}" style="text-align:left;padding:12px 14px;font-size:0.94rem;border:1px solid #493b63;background:rgba(38,31,54,0.92);border-radius:12px;">
                   <strong style="color:#f7d458;">${idx + 1}.</strong> ${opt}
                 </button>`,
             )
@@ -878,11 +881,11 @@ export function openTriviaShowOverlay(
           <button type="button" class="mini" data-tr-wager>${bluffWager === 2 ? "Wager: 2X Active" : "Wager 2X"}</button>
         </div>
         <div style="font-size:1.1rem;font-weight:600;line-height:1.35;margin-bottom:12px;">${bluffQ.prompt}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="mg-trivia-options">
           ${bluffOptions
             .map(
               (opt, idx) =>
-                `<button type="button" class="mini" data-bluff-opt="${idx}" style="text-align:left;padding:10px 12px;font-size:0.9rem;border:1px solid #493b63;background:#261f36;">
+                `<button type="button" class="mini" data-bluff-opt="${idx}" style="text-align:left;padding:12px 14px;font-size:0.94rem;border:1px solid #493b63;background:rgba(38,31,54,0.92);border-radius:12px;">
                   <strong style="color:#f7d458;">${idx + 1}.</strong> ${opt.text}
                 </button>`,
             )
@@ -945,7 +948,7 @@ export function openTriviaShowOverlay(
           <div style="padding:20px 10px;text-align:center;border-radius:10px;background:#261f36;font-size:1.1rem;font-weight:700;color:#f7d458;">${pair.right}</div>
         </div>
         <div style="text-align:center;">
-          <button type="button" class="btn" data-tr-buzz style="padding:12px 34px;font-size:1.05rem;">BUZZ! (Space)</button>
+          <button type="button" class="btn" data-tr-buzz style="width:min(320px,100%);min-height:64px;padding:14px 34px;font-size:1.25rem;font-weight:800;background:#c44536;border:2px solid #f7d458;color:#fff7e2;">BUZZ!</button>
         </div>
       </div>
       <div style="padding:10px 12px;border-radius:10px;background:#14111c;border-left:3px solid #f7d458;font-size:0.88rem;" data-tr-quip>${hostQuip}</div>
@@ -1216,7 +1219,7 @@ export function openTriviaShowOverlay(
       }
     })
     ;(renderer as unknown as { dispose?: () => void }).dispose?.()
-    overlay.remove()
+    unmountMinigameOverlay(overlay)
   }
 
   raf = requestAnimationFrame(frame)

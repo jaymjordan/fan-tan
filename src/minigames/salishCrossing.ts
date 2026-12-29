@@ -140,14 +140,17 @@ export function openSalishCrossingOverlay(
 ): () => void {
   const overlay = document.createElement("div")
   overlay.className = "minigame-overlay ferry-overlay"
+  overlay.setAttribute("role", "dialog")
+  overlay.setAttribute("aria-label", "MV Salish Crossing")
   overlay.innerHTML = `
     <style>
-      .ferry-overlay { position:fixed; inset:0; z-index:80; background:#0b1016; color:#f4ead2; font-family:"Avenir Next","Segoe UI",sans-serif; overflow:hidden; }
-      .ferry-top { position:absolute; left:0; right:0; top:0; height:64px; display:flex; justify-content:space-between; align-items:center; padding:8px 16px; background:linear-gradient(#1a140c,#0d0b09); z-index:5; }
+      .ferry-overlay { position:fixed; inset:0; width:100vw; height:100dvh; z-index:1200; background:#0b1016; color:#f4ead2; font-family:"Avenir Next","Segoe UI",sans-serif; overflow:hidden; display:flex; flex-direction:column; touch-action:manipulation; }
+      .ferry-top { position:relative; flex:0 0 auto; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px) 8px calc(env(safe-area-inset-left) + 12px); background:linear-gradient(#1a140c,#0d0b09); z-index:5; }
       .ferry-kicker { color:#d4a017; letter-spacing:0.16em; font-size:11px; }
-      .ferry-title { font-family:Georgia,serif; font-size:28px; letter-spacing:0.04em; }
-      .ferry-mute, .ferry-leave, .ferry-mini { background:#1a140c; color:#f4ead2; border:1px solid #c6a15a; border-radius:8px; padding:6px 10px; }
-      .ferry-stage { position:absolute; inset:64px 0 0 0; }
+      .ferry-title { font-family:Georgia,serif; font-size:26px; letter-spacing:0.04em; line-height:1.1; }
+      .ferry-mute, .ferry-leave, .ferry-mini { background:#1a140c; color:#f4ead2; border:1px solid #c6a15a; border-radius:999px; padding:6px 12px; min-height:36px; white-space:nowrap; }
+      .ferry-stage { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; }
+      .ferry-stage > canvas { width:100%; height:100%; display:block; }
       .ferry-panel { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(980px,94%); max-height:calc(100% - 24px); overflow:auto; background:rgba(10,14,20,0.92); border:2px solid #c6a15a; border-radius:16px; padding:22px; box-shadow:0 18px 50px rgba(0,0,0,0.55); }
       .ferry-panel h2 { font-family:Georgia,serif; font-size:34px; margin:4px 0 14px; }
       .ferry-lobby { display:grid; grid-template-columns: 240px 1fr; gap:18px; }
@@ -164,7 +167,7 @@ export function openSalishCrossingOverlay(
       .ferry-hud { position:absolute; inset:0; pointer-events:none; }
       .ferry-bridge-pad { pointer-events:auto; display:grid; grid-template-columns:minmax(180px,240px) repeat(6,minmax(0,1fr)); gap:8px; }
       .ferry-bridge-pad .ferry-ctrl { min-height:92px; }
-      .ferry-dock { position:absolute; left:16px; right:16px; bottom:12px; display:flex; flex-direction:column; gap:8px; }
+      .ferry-dock { position:absolute; left:16px; right:16px; bottom:calc(env(safe-area-inset-bottom) + 12px); display:flex; flex-direction:column; gap:8px; }
       .ferry-metrics { display:grid; grid-template-columns: 150px 1.4fr 1fr 1fr 0.7fr 0.7fr; gap:8px; align-items:stretch; }
       .ferry-radar { width:150px; height:150px; background:rgba(8,16,20,0.72); border:1px solid #c6a15a; border-radius:12px; }
       .ferry-card { background:rgba(10,14,18,0.78); border:1px solid #8a6a38; border-radius:10px; padding:8px 10px; }
@@ -176,7 +179,7 @@ export function openSalishCrossingOverlay(
       .ferry-call { text-align:center; background:rgba(10,12,16,0.72); border-radius:10px; padding:8px; }
       .ferry-call strong { display:block; font-family:Georgia,serif; font-size:22px; color:#e0b84a; letter-spacing:0.08em; }
       .ferry-toast { position:absolute; top:16px; left:50%; transform:translateX(-50%); background:rgba(12,10,8,0.82); border:1px solid #c6a15a; padding:8px 14px; border-radius:999px; }
-      .ferry-phone { position:absolute; inset:0; overflow:hidden; padding:10px; background:#10161e; display:flex; flex-direction:column; gap:8px; }
+      .ferry-phone { position:absolute; inset:0; overflow:hidden; padding:10px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 10px); background:#10161e; display:flex; flex-direction:column; gap:8px; }
       .ferry-order { background:#1a140c; border:1px solid #c6a15a; border-radius:12px; padding:10px; }
       .ferry-order h3 { font-family:Georgia,serif; margin:4px 0; font-size:22px; line-height:1.2; }
       .ferry-timer { height:8px; background:#3a2018; border-radius:99px; overflow:hidden; }
@@ -203,6 +206,12 @@ export function openSalishCrossingOverlay(
         .ferry-panel h2 { font-size:28px; }
         .ferry-code { font-size:40px; }
       }
+      @media (max-width: 720px) {
+        .ferry-panel { inset:0; left:0; top:0; transform:none; width:100%; height:100%; max-height:100%; border-radius:0; border:0; padding:14px calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 18px) calc(env(safe-area-inset-left) + 14px); }
+        .ferry-panel h2 { font-size:24px; margin-bottom:10px; }
+        .ferry-code { font-size:36px; }
+        .ferry-roster { grid-template-columns:1fr; }
+      }
     </style>
     <div class="ferry-top">
       <div>
@@ -216,6 +225,7 @@ export function openSalishCrossingOverlay(
     </div>
     <div class="ferry-stage" data-ferry-stage></div>
   `
+  document.body.classList.add("minigame-active")
   document.body.appendChild(overlay)
 
   const stage = overlay.querySelector<HTMLElement>("[data-ferry-stage]")!
@@ -1093,6 +1103,9 @@ export function openSalishCrossingOverlay(
     scene = null
     audio.dispose()
     overlay.remove()
+    if (!document.querySelector(".minigame-overlay")) {
+      document.body.classList.remove("minigame-active")
+    }
   }
 
   void boot()

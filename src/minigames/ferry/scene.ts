@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { minigamePixelRatio, minigameShadowMapSize } from "../viewport"
 import type { WeatherId } from "./types"
 
 export interface FerrySceneHandle {
@@ -88,7 +89,7 @@ export function createFerryScene(host: HTMLElement): FerrySceneHandle {
   host.appendChild(canvas)
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(minigamePixelRatio())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
@@ -105,7 +106,8 @@ export function createFerryScene(host: HTMLElement): FerrySceneHandle {
   const sun = new THREE.DirectionalLight("#fff1d2", 1.35)
   sun.position.set(-18, 28, 12)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
+  const shadowSize = minigameShadowMapSize()
+  sun.shadow.mapSize.set(shadowSize, shadowSize)
   sun.shadow.camera.near = 2
   sun.shadow.camera.far = 90
   sun.shadow.camera.left = -30

@@ -7,6 +7,13 @@ import {
   type PartySession,
   type RacePayload,
 } from "../game/party"
+import {
+  bindHoldButton,
+  minigamePixelRatio,
+  minigameShadowMapSize,
+  mountMinigameOverlay,
+  unmountMinigameOverlay,
+} from "./viewport"
 
 export interface BusRaceResult {
   won: boolean
@@ -381,55 +388,68 @@ function disposeThreeScene(scene: THREE.Scene, renderer: THREE.WebGLRenderer): v
  * Supports Solo vs AI and live PvP when `coopSession` is provided.
  */
 export function openBusRaceOverlay(
-  host: HTMLElement,
+  _host: HTMLElement,
   onFinish: (result: BusRaceResult) => void,
   onClose: () => void,
   coopSession: PartySession | null = null,
 ): () => void {
-  const overlay = document.createElement("div")
-  overlay.className = "minigame-overlay"
-  overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,15,22,1);display:flex;align-items:center;justify-content:center;padding:10px;"
-
-  const card = document.createElement("div")
-  card.style.cssText =
-    "width:min(960px,100%);background:#141822;border:1px solid #3a4458;border-radius:14px;padding:12px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:8px;"
-  card.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-      <div>
-        <strong style="font-size:1.05rem;">Route 30 · Douglas Grand Prix</strong>
-        <div style="font-size:0.76rem;color:#b7c0cc;">W/Up gas · S/Down brake · A/D steer · Space boost · E use item</div>
+  const overlay = mountMinigameOverlay("bus-overlay", "Route 30 Douglas Grand Prix")
+  overlay.innerHTML = `
+    <div class="mg-stage">
+      <canvas></canvas>
+      <div class="mg-topbar">
+        <div class="mg-topbar-row">
+          <div class="mg-title-wrap">
+            <div class="mg-title">Route 30 · Douglas Grand Prix</div>
+            <div class="mg-subtitle">W/Up gas · S/Down brake · A/D steer · Space boost · E item</div>
+          </div>
+          <div class="mg-topbar-group">
+            ${coopSession ? `<button type="button" class="mg-btn accent" data-race-pvp>PvP (${coopSession.code})</button>` : ""}
+            <button type="button" class="mg-btn" data-race-close>Leave</button>
+          </div>
+        </div>
+        <div class="mg-hud-row">
+          <span class="mg-pill" data-race-landmark>Douglas St · Start</span>
+          <span class="mg-pill">Pos <strong data-race-pos>#1/4</strong></span>
+          <span class="mg-pill"><strong data-race-spd>0</strong> km/h</span>
+          <span class="mg-pill">Boost <strong data-race-boost>100%</strong></span>
+          <span class="mg-pill"><strong data-race-pct>0%</strong> · <strong data-race-time>0.0s</strong></span>
+          <span class="mg-pill" data-race-best-pill style="display:none;">Best <strong data-race-best></strong></span>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        ${
-          coopSession
-            ? `<button type="button" class="mini" data-race-pvp>Start PvP (${coopSession.code})</button>`
-            : ""
-        }
-        <button type="button" class="mini" data-race-item disabled>No Item</button>
-        <button type="button" class="mini" data-race-close>Close</button>
+      <div data-race-countdown style="position:absolute;inset:0;z-index:12;display:none;align-items:center;justify-content:center;pointer-events:none;font-size:4rem;font-weight:800;color:#f0d78a;text-shadow:0 4px 24px rgba(0,0,0,0.85);"></div>
+      <div class="mg-controls">
+        <div class="mg-pad-group">
+          <button type="button" class="mg-pad" data-race-left aria-label="Steer left">◀</button>
+          <button type="button" class="mg-pad" data-race-right aria-label="Steer right">▶</button>
+        </div>
+        <div class="mg-pad-group">
+          <button type="button" class="mg-pad small" data-race-brake aria-label="Brake">Brake</button>
+          <button type="button" class="mg-pad small" data-race-item disabled>No Item</button>
+          <button type="button" class="mg-pad primary" data-race-boost-btn aria-label="Turbo boost">BOOST</button>
+        </div>
       </div>
+      <div class="mg-modal" data-race-finish style="display:none;"></div>
     </div>
-    <div style="position:relative;width:100%;aspect-ratio:16/9;background:#0a0e16;border-radius:10px;overflow:hidden;border:1px solid #2b3446;">
-      <canvas style="width:100%;height:100%;display:block;"></canvas>
-      <div data-race-countdown style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none;font-size:3rem;font-weight:800;color:#f0d78a;text-shadow:0 4px 20px rgba(0,0,0,0.85);"></div>
-      <div data-race-landmark style="position:absolute;top:12px;left:14px;padding:4px 10px;border-radius:999px;background:rgba(12,15,22,0.78);color:#f0d78a;font-size:0.78rem;font-weight:600;pointer-events:none;">Douglas St · Start</div>
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;" data-race-status></div>
   `
-  overlay.appendChild(card)
-  host.appendChild(overlay)
 
-  const canvas = card.querySelector("canvas")!
-  const statusEl = card.querySelector<HTMLElement>("[data-race-status]")!
-  const countdownEl = card.querySelector<HTMLElement>("[data-race-countdown]")!
-  const landmarkEl = card.querySelector<HTMLElement>("[data-race-landmark]")!
-  const itemBtn = card.querySelector<HTMLButtonElement>("[data-race-item]")!
-  const pvpBtn = card.querySelector<HTMLButtonElement>("[data-race-pvp]")
+  const canvas = overlay.querySelector("canvas")!
+  const posEl = overlay.querySelector<HTMLElement>("[data-race-pos]")!
+  const spdEl = overlay.querySelector<HTMLElement>("[data-race-spd]")!
+  const boostEl = overlay.querySelector<HTMLElement>("[data-race-boost]")!
+  const pctEl = overlay.querySelector<HTMLElement>("[data-race-pct]")!
+  const timeEl = overlay.querySelector<HTMLElement>("[data-race-time]")!
+  const bestPillEl = overlay.querySelector<HTMLElement>("[data-race-best-pill]")!
+  const bestEl = overlay.querySelector<HTMLElement>("[data-race-best]")!
+  const finishEl = overlay.querySelector<HTMLElement>("[data-race-finish]")!
+  const countdownEl = overlay.querySelector<HTMLElement>("[data-race-countdown]")!
+  const landmarkEl = overlay.querySelector<HTMLElement>("[data-race-landmark]")!
+  const itemBtn = overlay.querySelector<HTMLButtonElement>("[data-race-item]")!
+  const pvpBtn = overlay.querySelector<HTMLButtonElement>("[data-race-pvp]")
 
   // Three.js scene setup
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(minigamePixelRatio())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
   renderer.shadowMap.enabled = true
@@ -447,7 +467,8 @@ export function openBusRaceOverlay(
   const moonSun = new THREE.DirectionalLight("#c9dcf5", 0.95)
   moonSun.position.set(16, 28, 18)
   moonSun.castShadow = true
-  moonSun.shadow.mapSize.set(1024, 1024)
+  const shadowSize = minigameShadowMapSize()
+  moonSun.shadow.mapSize.set(shadowSize, shadowSize)
   moonSun.shadow.camera.near = 2
   moonSun.shadow.camera.far = 90
   moonSun.shadow.camera.left = -24
@@ -634,6 +655,16 @@ export function openBusRaceOverlay(
   let raf = 0
   let lastT = performance.now()
   const bestBefore = loadBusRaceBest()
+  if (bestBefore !== null) {
+    bestPillEl.style.display = "inline-flex"
+    bestEl.textContent = `${bestBefore.toFixed(2)}s`
+  }
+  let touchLeft = false
+  let touchRight = false
+  let touchBrake = false
+  let touchBoost = false
+  let autoGas = false
+  let isNarrow = false
 
   let aiRacers: AiRacer[] = []
   const hazards: Hazard[] = []
@@ -704,8 +735,10 @@ export function openBusRaceOverlay(
     const rect = canvas.getBoundingClientRect()
     const w = Math.max(1, Math.floor(rect.width))
     const h = Math.max(1, Math.floor(rect.height))
+    const aspect = w / h
+    isNarrow = aspect < 0.9
     renderer.setSize(w, h, false)
-    camera.aspect = w / h
+    camera.aspect = aspect
     camera.updateProjectionMatrix()
   }
   const resizeObs = new ResizeObserver(resize)
@@ -726,6 +759,7 @@ export function openBusRaceOverlay(
     elapsed = 0
     countdown = 2.4
     finished = false
+    finishEl.style.display = "none"
     updateItemButton()
     buildTrack()
   }
@@ -734,9 +768,11 @@ export function openBusRaceOverlay(
     if (!heldItem) {
       itemBtn.textContent = "No Item"
       itemBtn.disabled = true
+      itemBtn.classList.remove("active-item")
     } else {
-      itemBtn.textContent = `Use: ${ITEM_LABELS[heldItem]}`
+      itemBtn.textContent = ITEM_LABELS[heldItem].split(" (")[0]
       itemBtn.disabled = false
+      itemBtn.classList.add("active-item")
     }
   }
 
@@ -840,7 +876,22 @@ export function openBusRaceOverlay(
   window.addEventListener("keydown", onKeyDown)
   window.addEventListener("keyup", onKeyUp)
 
-  card.querySelector("[data-race-close]")?.addEventListener("click", () => {
+  const unbindLeft = bindHoldButton(overlay.querySelector("[data-race-left]")!, (held) => {
+    touchLeft = held
+    if (held) autoGas = true
+  })
+  const unbindRight = bindHoldButton(overlay.querySelector("[data-race-right]")!, (held) => {
+    touchRight = held
+    if (held) autoGas = true
+  })
+  const unbindBrake = bindHoldButton(overlay.querySelector("[data-race-brake]")!, (held) => {
+    touchBrake = held
+  })
+  const unbindBoost = bindHoldButton(overlay.querySelector("[data-race-boost-btn]")!, (held) => {
+    touchBoost = held
+    if (held) autoGas = true
+  })
+  overlay.querySelector("[data-race-close]")?.addEventListener("click", () => {
     cleanup()
     onClose()
   })
@@ -869,11 +920,11 @@ export function openBusRaceOverlay(
         countdown = pvpMode && pvpStartAt > 0 ? Math.max(0, (pvpStartAt - Date.now()) / 1000) : Math.max(0, countdown - dt)
       } else {
         elapsed += dt
-        const accel = keys.has("KeyW") || keys.has("ArrowUp")
-        const brake = keys.has("KeyS") || keys.has("ArrowDown")
-        const left = keys.has("KeyA") || keys.has("ArrowLeft")
-        const right = keys.has("KeyD") || keys.has("ArrowRight")
-        const boosting = keys.has("Space") && boost > 0.05
+        const accel = keys.has("KeyW") || keys.has("ArrowUp") || (autoGas && !touchBrake)
+        const brake = keys.has("KeyS") || keys.has("ArrowDown") || touchBrake
+        const left = keys.has("KeyA") || keys.has("ArrowLeft") || touchLeft
+        const right = keys.has("KeyD") || keys.has("ArrowRight") || touchRight
+        const boosting = (keys.has("Space") || touchBoost) && boost > 0.05
         const turbo = nowSec < turboUntil
         const spun = nowSec < spinUntil
         boostingNow = boosting || turbo
@@ -973,12 +1024,23 @@ export function openBusRaceOverlay(
           const standing = currentStanding()
           const won = standing.place === 1
           const best = saveBusRaceBest(elapsed)
+          bestPillEl.style.display = "inline-flex"
+          bestEl.textContent = `${best.toFixed(2)}s`
           onFinish({ won, place: standing.place, totalRacers: standing.total, timeSec: elapsed, bestSec: best })
-          statusEl.innerHTML = `<span style="color:${won ? "#7dcea0" : "#f0d78a"};">Finished #${standing.place}/${
-            standing.total
-          } · Time: ${elapsed.toFixed(2)}s · Best: ${best.toFixed(2)}s</span>
-          <button type="button" class="mini" data-race-again>Race again</button>`
-          statusEl.querySelector("[data-race-again]")?.addEventListener("click", () => resetRace(pvpMode))
+          finishEl.style.display = "flex"
+          finishEl.innerHTML = `
+            <div style="font-size:1.7rem;font-family:Georgia,serif;font-weight:700;color:${won ? "#7dcea0" : "#f0d78a"};">Finished #${standing.place} of ${standing.total}</div>
+            <div style="font-size:1rem;color:#f7eedb;">Time: <strong>${elapsed.toFixed(2)}s</strong> · Best: <strong>${best.toFixed(2)}s</strong></div>
+            <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;justify-content:center;">
+              <button type="button" class="mg-btn accent" data-race-again style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Race Again</button>
+              <button type="button" class="mg-btn" data-race-done style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Leave Race</button>
+            </div>
+          `
+          finishEl.querySelector("[data-race-again]")?.addEventListener("click", () => resetRace(pvpMode))
+          finishEl.querySelector("[data-race-done]")?.addEventListener("click", () => {
+            cleanup()
+            onClose()
+          })
         }
       }
     }
@@ -1137,7 +1199,8 @@ export function openBusRaceOverlay(
 
     // Dynamic chase camera with boost FOV kick & collision shake
     const camWithFov = camera as unknown as { fov: number; updateProjectionMatrix(): void }
-    const targetFov = boostingNow ? 57 : 48
+    const baseFov = isNarrow ? 58 : 48
+    const targetFov = boostingNow ? baseFov + 9 : baseFov
     if (Math.abs(camWithFov.fov - targetFov) > 0.05) {
       camWithFov.fov += (targetFov - camWithFov.fov) * Math.min(1, dt * 7)
       camWithFov.updateProjectionMatrix()
@@ -1145,8 +1208,8 @@ export function openBusRaceOverlay(
     const shakeX = nowSec < shakeUntil ? (Math.random() - 0.5) * 0.35 : 0
     const shakeY = nowSec < shakeUntil ? (Math.random() - 0.5) * 0.25 : 0
     camera.position.x += (pxWorld * 0.78 + shakeX - camera.position.x) * Math.min(1, dt * 8)
-    camera.position.y += (4.4 + shakeY - camera.position.y) * Math.min(1, dt * 8)
-    camera.position.z = 9.6
+    camera.position.y += ((isNarrow ? 4.9 : 4.4) + shakeY - camera.position.y) * Math.min(1, dt * 8)
+    camera.position.z = isNarrow ? 11.4 : 9.6
     camera.lookAt(pxWorld * 0.5, 1.85, -14)
 
     // Landmark & HUD updates
@@ -1163,10 +1226,11 @@ export function openBusRaceOverlay(
     if (!finished) {
       const standing = currentStanding()
       const pct = Math.min(100, Math.round((playerDist / COURSE_LEN) * 100))
-      const bestText = bestBefore !== null ? ` · Best: ${bestBefore.toFixed(2)}s` : ""
-      statusEl.textContent = `Pos: #${standing.place}/${standing.total} · ${Math.round(playerSpeed * 2.2)} km/h · Boost: ${Math.round(
-        boost * 100,
-      )}% · ${pct}% · ${elapsed.toFixed(1)}s${bestText}`
+      posEl.textContent = `#${standing.place}/${standing.total}`
+      spdEl.textContent = String(Math.round(playerSpeed * 2.2))
+      boostEl.textContent = `${Math.round(boost * 100)}%`
+      pctEl.textContent = `${pct}%`
+      timeEl.textContent = `${elapsed.toFixed(1)}s`
     }
 
     renderer.render(scene, camera)
@@ -1176,12 +1240,16 @@ export function openBusRaceOverlay(
   function cleanup(): void {
     cancelAnimationFrame(raf)
     resizeObs.disconnect()
+    unbindLeft()
+    unbindRight()
+    unbindBrake()
+    unbindBoost()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
     disposeThreeScene(scene, renderer)
-    overlay.remove()
+    unmountMinigameOverlay(overlay)
   }
 
   raf = requestAnimationFrame(frame)

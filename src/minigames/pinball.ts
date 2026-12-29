@@ -1,4 +1,12 @@
 import * as THREE from "three"
+import {
+  bindHoldButton,
+  fitCameraForHorizontalSpan,
+  minigamePixelRatio,
+  minigameShadowMapSize,
+  mountMinigameOverlay,
+  unmountMinigameOverlay,
+} from "./viewport"
 
 export interface PinballTableSpec {
   id: string
@@ -221,53 +229,59 @@ function disposeThreeScene(scene: THREE.Scene, renderer: THREE.WebGLRenderer): v
  * Opens the 516 Fisgard St 3D Pinball Arcade overlay with 4 playable tables.
  */
 export function openPinballArcadeOverlay(
-  host: HTMLElement,
+  _host: HTMLElement,
   onGameEnd: (tableId: string, score: number) => void,
   onClose: () => void,
 ): () => void {
-  const overlay = document.createElement("div")
-  overlay.className = "minigame-overlay"
-  overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(10,12,18,1);display:flex;align-items:center;justify-content:center;padding:10px;"
-
-  const card = document.createElement("div")
-  card.style.cssText =
-    "width:min(880px,100%);background:#161922;border:1px solid #4d3a2c;border-radius:14px;padding:12px 14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);display:grid;grid-template-columns:240px 1fr;gap:14px;align-items:stretch;"
-
-  card.innerHTML = `
-    <div style="grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;">
-      <div>
-        <strong style="font-size:1.05rem;">516 Fisgard · Pinball Arcade</strong>
-        <div style="font-size:0.76rem;color:#b7c0cc;">Z / Left flipper · / or Right flipper · Space plunger · W/Up nudge</div>
+  const overlay = mountMinigameOverlay("pinball-overlay", "516 Fisgard Pinball Arcade")
+  overlay.innerHTML = `
+    <div class="mg-stage">
+      <canvas></canvas>
+      <div class="mg-topbar">
+        <div class="mg-topbar-row">
+          <div class="mg-title-wrap">
+            <div class="mg-title">516 Fisgard Pinball</div>
+            <div class="mg-subtitle">Z / Left · / or Right · Space plunger · W/Up nudge</div>
+          </div>
+          <div class="mg-topbar-group">
+            <button type="button" class="mg-btn" data-pb-close>Leave</button>
+          </div>
+        </div>
+        <div class="mg-hud-row">
+          <span class="mg-pill">Score <strong data-pb-score>0</strong></span>
+          <span class="mg-pill">Mult <strong data-pb-mult>1x</strong></span>
+          <span class="mg-pill">Balls <strong data-pb-balls>3</strong></span>
+          <span class="mg-pill">Best <strong data-pb-best>0</strong></span>
+        </div>
+        <div class="mg-hud-row" data-pb-tables></div>
       </div>
-      <button type="button" class="mini" data-pb-close>Leave arcade</button>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:8px;">
-      <div style="font-size:0.78rem;color:#d9c4a4;text-transform:uppercase;letter-spacing:0.06em;">Select Machine</div>
-      <div style="display:flex;flex-direction:column;gap:6px;" data-pb-tables></div>
-      <div style="margin-top:4px;padding:10px;border-radius:10px;background:#11141c;font-size:0.84rem;" data-pb-hud></div>
-      <div style="display:flex;gap:6px;margin-top:auto;">
-        <button type="button" class="mini" style="flex:1;" data-pb-left>Left</button>
-        <button type="button" class="mini" style="flex:1;" data-pb-launch>Launch</button>
-        <button type="button" class="mini" style="flex:1;" data-pb-right>Right</button>
+      <div class="mg-controls">
+        <div class="mg-pad-group">
+          <button type="button" class="mg-pad" data-pb-left aria-label="Left flipper">LEFT</button>
+        </div>
+        <div class="mg-pad-group">
+          <button type="button" class="mg-pad small" data-pb-nudge aria-label="Nudge table">Nudge</button>
+          <button type="button" class="mg-pad primary" data-pb-launch aria-label="Launch ball">Launch</button>
+        </div>
+        <div class="mg-pad-group">
+          <button type="button" class="mg-pad" data-pb-right aria-label="Right flipper">RIGHT</button>
+        </div>
       </div>
-    </div>
-    <div style="position:relative;width:100%;aspect-ratio:4/5;max-height:580px;background:#0b0d12;border-radius:12px;overflow:hidden;border:2px solid #4a3525;">
-      <canvas style="width:100%;height:100%;display:block;"></canvas>
-      <div data-pb-gameover style="position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,12,18,0.82);text-align:center;padding:16px;"></div>
+      <div class="mg-modal" data-pb-gameover style="display:none;"></div>
     </div>
   `
-  overlay.appendChild(card)
-  host.appendChild(overlay)
 
-  const tablesEl = card.querySelector<HTMLElement>("[data-pb-tables]")!
-  const hudEl = card.querySelector<HTMLElement>("[data-pb-hud]")!
-  const gameOverEl = card.querySelector<HTMLElement>("[data-pb-gameover]")!
-  const canvas = card.querySelector("canvas")!
+  const tablesEl = overlay.querySelector<HTMLElement>("[data-pb-tables]")!
+  const scoreEl = overlay.querySelector<HTMLElement>("[data-pb-score]")!
+  const multEl = overlay.querySelector<HTMLElement>("[data-pb-mult]")!
+  const ballsEl = overlay.querySelector<HTMLElement>("[data-pb-balls]")!
+  const bestEl = overlay.querySelector<HTMLElement>("[data-pb-best]")!
+  const gameOverEl = overlay.querySelector<HTMLElement>("[data-pb-gameover]")!
+  const canvas = overlay.querySelector("canvas")!
 
   // Three.js scene
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(minigamePixelRatio())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.12
   renderer.shadowMap.enabled = true
@@ -285,7 +299,8 @@ export function openPinballArcadeOverlay(
   const overhead = new THREE.DirectionalLight("#fff2d6", 1.25)
   overhead.position.set(4, 15, 7)
   overhead.castShadow = true
-  overhead.shadow.mapSize.set(1024, 1024)
+  const shadowSize = minigameShadowMapSize()
+  overhead.shadow.mapSize.set(shadowSize, shadowSize)
   overhead.shadow.camera.near = 2
   overhead.shadow.camera.far = 34
   overhead.shadow.camera.left = -8
@@ -559,9 +574,25 @@ export function openPinballArcadeOverlay(
     const rect = canvas.getBoundingClientRect()
     const w = Math.max(1, Math.floor(rect.width))
     const h = Math.max(1, Math.floor(rect.height))
+    const aspect = w / h
     renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    camera.updateProjectionMatrix()
+    camera.aspect = aspect
+    const framed = fitCameraForHorizontalSpan({
+      aspect,
+      baseFov: 42,
+      narrowFov: 52,
+      narrowAspect: 0.85,
+      minHalfWidth: 5.7,
+      minDistance: 16.5,
+      maxDistance: 28,
+    })
+    const camWithFov = camera as unknown as { fov: number; updateProjectionMatrix(): void }
+    camWithFov.fov = framed.fov
+    // Keep camera angled nicely over the playfield on both portrait phones and wide desktops.
+    const ratio = framed.distance / 16.5
+    camera.position.set(0, 12.6 * ratio, 10.6 * ratio)
+    camera.lookAt(0, 0, aspect < 0.8 ? -0.35 : 0.45)
+    camWithFov.updateProjectionMatrix()
   }
   const resizeObs = new ResizeObserver(resize)
   resizeObs.observe(canvas)
@@ -596,11 +627,10 @@ export function openPinballArcadeOverlay(
   function renderTableButtons(): void {
     tablesEl.innerHTML = PINBALL_TABLES.map(
       (t) => `
-      <button type="button" class="mini ${t.id === table.id ? "on" : ""}" data-pb-table="${t.id}" style="text-align:left;padding:8px 10px;border:1px solid ${
-        t.id === table.id ? t.accent : "#2a3242"
+      <button type="button" class="mg-btn ${t.id === table.id ? "is-selected" : ""}" data-pb-table="${t.id}" style="border-color:${
+        t.id === table.id ? t.accent : "rgba(240,215,138,0.28)"
       };">
-        <div style="font-weight:600;">${t.name}</div>
-        <div style="font-size:0.72rem;color:#b7c0cc;">Best: ${loadPinballBest(t.id)}</div>
+        ${t.name}
       </button>`,
     ).join("")
     for (const btn of tablesEl.querySelectorAll<HTMLButtonElement>("[data-pb-table]")) {
@@ -611,6 +641,13 @@ export function openPinballArcadeOverlay(
     }
   }
   startTable(PINBALL_TABLES[0])
+
+  function nudgeTable(): void {
+    if (nudgeCooldown > 0 || inShooter || gameOver) return
+    vy -= 115
+    vx += (Math.random() - 0.5) * 90
+    nudgeCooldown = 0.65
+  }
 
   function launchBall(): void {
     if (gameOver) {
@@ -644,10 +681,8 @@ export function openPinballArcadeOverlay(
       else if (inShooter) pulling = true
       e.preventDefault()
     }
-    if ((e.code === "KeyW" || e.code === "ArrowUp") && nudgeCooldown <= 0 && !inShooter) {
-      vy -= 115
-      vx += (Math.random() - 0.5) * 90
-      nudgeCooldown = 0.65
+    if ((e.code === "KeyW" || e.code === "ArrowUp")) {
+      nudgeTable()
       e.preventDefault()
     }
   }
@@ -661,17 +696,46 @@ export function openPinballArcadeOverlay(
   window.addEventListener("keydown", onKeyDown)
   window.addEventListener("keyup", onKeyUp)
 
-  const leftBtn = card.querySelector("[data-pb-left]")!
-  const rightBtn = card.querySelector("[data-pb-right]")!
-  const launchBtn = card.querySelector("[data-pb-launch]")!
-  leftBtn.addEventListener("pointerdown", () => { leftHeld = true })
-  leftBtn.addEventListener("pointerup", () => { leftHeld = false })
-  leftBtn.addEventListener("pointerleave", () => { leftHeld = false })
-  rightBtn.addEventListener("pointerdown", () => { rightHeld = true })
-  rightBtn.addEventListener("pointerup", () => { rightHeld = false })
-  rightBtn.addEventListener("pointerleave", () => { rightHeld = false })
+  const leftBtn = overlay.querySelector("[data-pb-left]")!
+  const rightBtn = overlay.querySelector("[data-pb-right]")!
+  const launchBtn = overlay.querySelector("[data-pb-launch]")!
+  const nudgeBtn = overlay.querySelector("[data-pb-nudge]")!
+  const unbindLeft = bindHoldButton(leftBtn, (held) => { btnLeftHeld = held; syncFlipperState() })
+  const unbindRight = bindHoldButton(rightBtn, (held) => { btnRightHeld = held; syncFlipperState() })
+  let btnLeftHeld = false
+  let btnRightHeld = false
+  const canvasLeftPointers = new Set<number>()
+  const canvasRightPointers = new Set<number>()
+  function syncFlipperState(): void {
+    leftHeld = btnLeftHeld || canvasLeftPointers.size > 0
+    rightHeld = btnRightHeld || canvasRightPointers.size > 0
+  }
+  const onCanvasDown = (ev: PointerEvent): void => {
+    ev.preventDefault()
+    if (gameOver) return
+    if (inShooter) {
+      launchBall()
+      return
+    }
+    const rect = canvas.getBoundingClientRect()
+    if (ev.clientX < rect.left + rect.width * 0.5) canvasLeftPointers.add(ev.pointerId)
+    else canvasRightPointers.add(ev.pointerId)
+    syncFlipperState()
+  }
+  const onCanvasUp = (ev: PointerEvent): void => {
+    canvasLeftPointers.delete(ev.pointerId)
+    canvasRightPointers.delete(ev.pointerId)
+    syncFlipperState()
+  }
+  canvas.addEventListener("pointerdown", onCanvasDown)
+  canvas.addEventListener("pointerup", onCanvasUp)
+  canvas.addEventListener("pointercancel", onCanvasUp)
   launchBtn.addEventListener("click", launchBall)
-  card.querySelector("[data-pb-close]")?.addEventListener("click", () => {
+  nudgeBtn.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault()
+    nudgeTable()
+  })
+  overlay.querySelector("[data-pb-close]")?.addEventListener("click", () => {
     cleanup()
     onClose()
   })
@@ -819,9 +883,18 @@ export function openPinballArcadeOverlay(
           onGameEnd(table.id, score)
           gameOverEl.style.display = "flex"
           gameOverEl.innerHTML = `
-            <div style="font-size:1.5rem;font-weight:700;color:#f0d78a;margin-bottom:6px;">Game Over · ${score.toLocaleString()}</div>
-            <div style="font-size:0.9rem;color:#d9c4a4;">Press Space or Launch to play again</div>
+            <div style="font-size:1.7rem;font-family:Georgia,serif;font-weight:700;color:#f0d78a;">Game Over · ${score.toLocaleString()}</div>
+            <div style="font-size:0.95rem;color:#d9c4a4;">Best on ${table.name}: <strong>${best.toLocaleString()}</strong></div>
+            <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;justify-content:center;">
+              <button type="button" class="mg-btn accent" data-pb-modal-again style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Play Again</button>
+              <button type="button" class="mg-btn" data-pb-modal-close style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Leave Arcade</button>
+            </div>
           `
+          gameOverEl.querySelector("[data-pb-modal-again]")?.addEventListener("click", () => startTable(table))
+          gameOverEl.querySelector("[data-pb-modal-close]")?.addEventListener("click", () => {
+            cleanup()
+            onClose()
+          })
         } else {
           resetBall()
         }
@@ -895,13 +968,10 @@ export function openPinballArcadeOverlay(
     sparkPoints.visible = anySpark
     if (anySpark) sparkGeo.attributes.position.needsUpdate = true
 
-    hudEl.innerHTML = `
-      <div><strong>${table.name}</strong></div>
-      <div style="font-size:0.76rem;color:#b7c0cc;margin-bottom:6px;">${table.subtitle}</div>
-      <div>Score: <strong style="color:#f0d78a;">${score.toLocaleString()}</strong></div>
-      <div>Multiplier: <strong>${mult}x</strong> · Balls: <strong>${ballsLeft}</strong></div>
-      <div>Best: <strong>${Math.max(best, score).toLocaleString()}</strong></div>
-    `
+    scoreEl.textContent = score.toLocaleString()
+    multEl.textContent = `${mult}x`
+    ballsEl.textContent = String(ballsLeft)
+    bestEl.textContent = Math.max(best, score).toLocaleString()
 
     renderer.render(scene, camera)
     raf = requestAnimationFrame(frame)
@@ -910,10 +980,15 @@ export function openPinballArcadeOverlay(
   function cleanup(): void {
     cancelAnimationFrame(raf)
     resizeObs.disconnect()
+    unbindLeft()
+    unbindRight()
+    canvas.removeEventListener("pointerdown", onCanvasDown)
+    canvas.removeEventListener("pointerup", onCanvasUp)
+    canvas.removeEventListener("pointercancel", onCanvasUp)
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
     disposeThreeScene(scene, renderer)
-    overlay.remove()
+    unmountMinigameOverlay(overlay)
   }
 
   raf = requestAnimationFrame(frame)

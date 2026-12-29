@@ -7,6 +7,14 @@ import {
   type LiftPayload,
   type PartySession,
 } from "../game/party"
+import {
+  bindHoldButton,
+  fitCameraForHorizontalSpan,
+  minigamePixelRatio,
+  minigameShadowMapSize,
+  mountMinigameOverlay,
+  unmountMinigameOverlay,
+} from "./viewport"
 
 export interface HeritageLiftResult {
   survivedAll: boolean
@@ -239,52 +247,58 @@ function createCharacterRig(coatColour: string): CharacterRig {
  * Opens The Heritage Lift 3D survival minigame overlay inside Market Square.
  */
 export function openHeritageLiftOverlay(
-  host: HTMLElement,
+  _host: HTMLElement,
   onFinish: (result: HeritageLiftResult) => void,
   onClose: () => void,
   coopSession: PartySession | null = null,
 ): () => void {
-  const overlay = document.createElement("div")
-  overlay.className = "minigame-overlay"
-  overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(12,11,10,1);display:flex;align-items:center;justify-content:center;padding:10px;"
-
-  const card = document.createElement("div")
-  card.style.cssText =
-    "width:min(880px,100%);background:#1c1713;border:2px solid #8a6a38;border-radius:14px;padding:12px 14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:8px;"
-  card.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-      <div>
-        <strong style="font-size:1.05rem;color:#f0d78a;">The Heritage Lift · Market Square</strong>
-        <div style="font-size:0.76rem;color:#d9c4a4;">WASD / Arrows move · Space jump & dash · Survive 5 floors</div>
+  const overlay = mountMinigameOverlay("lift-overlay", "The Heritage Lift")
+  overlay.innerHTML = `
+    <div class="mg-stage">
+      <canvas></canvas>
+      <div class="mg-topbar">
+        <div class="mg-topbar-row">
+          <div class="mg-title-wrap">
+            <div class="mg-title">The Heritage Lift</div>
+            <div class="mg-subtitle">Market Square · WASD / Arrows · Space jump & dash</div>
+          </div>
+          <div class="mg-topbar-group">
+            ${coopSession ? `<button type="button" class="mg-btn accent" data-lift-party>Party Ride (${coopSession.code})</button>` : ""}
+            <button type="button" class="mg-btn" data-lift-mute>Sound: On</button>
+            <button type="button" class="mg-btn" data-lift-close>Leave</button>
+          </div>
+        </div>
+        <div class="mg-hud-row">
+          <span class="mg-pill">Floor <strong data-lift-floor>1/5</strong></span>
+          <span class="mg-pill" data-lift-time>20s</span>
+          <span class="mg-pill">Score <strong data-lift-score>0</strong></span>
+          <span class="mg-pill">Best <strong data-lift-best>0</strong></span>
+          <span class="mg-pill" data-lift-crew-pill style="display:none;">Crew <strong data-lift-crew>1/1</strong></span>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        ${coopSession ? `<button type="button" class="mini" data-lift-party>Start Party Ride (${coopSession.code})</button>` : ""}
-        <button type="button" class="mini" data-lift-mute>Sound: On</button>
-        <button type="button" class="mini" data-lift-close>Leave lift</button>
-      </div>
-    </div>
-    <div style="position:relative;width:100%;aspect-ratio:16/9;background:#100d0a;border-radius:10px;overflow:hidden;border:2px solid #5c4625;">
-      <canvas style="width:100%;height:100%;display:block;"></canvas>
-      <div data-lift-banner style="position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(14,11,9,0.74);text-align:center;padding:18px;pointer-events:none;"></div>
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-      <div style="font-size:0.84rem;" data-lift-status></div>
-      <div style="display:flex;gap:6px;">
-        <button type="button" class="mini" data-lift-left>Left</button>
-        <button type="button" class="mini" data-lift-jump>Jump / Dash</button>
-        <button type="button" class="mini" data-lift-right>Right</button>
+      <div data-lift-banner style="position:absolute;inset:0;z-index:12;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(14,11,9,0.78);backdrop-filter:blur(5px);text-align:center;padding:calc(env(safe-area-inset-top) + 64px) 18px calc(env(safe-area-inset-bottom) + 84px);pointer-events:none;"></div>
+      <div class="mg-controls">
+        <div class="mg-pad-group">
+          <button type="button" class="mg-pad" data-lift-left aria-label="Move left">◀</button>
+          <button type="button" class="mg-pad" data-lift-right aria-label="Move right">▶</button>
+        </div>
+        <div class="mg-pad-group">
+          <button type="button" class="mg-pad primary" data-lift-jump aria-label="Jump and dash">JUMP</button>
+        </div>
       </div>
     </div>
   `
-  overlay.appendChild(card)
-  host.appendChild(overlay)
 
-  const canvas = card.querySelector("canvas")!
-  const bannerEl = card.querySelector<HTMLElement>("[data-lift-banner]")!
-  const statusEl = card.querySelector<HTMLElement>("[data-lift-status]")!
-  const muteBtn = card.querySelector<HTMLButtonElement>("[data-lift-mute]")!
-  const partyBtn = card.querySelector<HTMLButtonElement>("[data-lift-party]")
+  const canvas = overlay.querySelector("canvas")!
+  const bannerEl = overlay.querySelector<HTMLElement>("[data-lift-banner]")!
+  const floorEl = overlay.querySelector<HTMLElement>("[data-lift-floor]")!
+  const timeEl = overlay.querySelector<HTMLElement>("[data-lift-time]")!
+  const scoreEl = overlay.querySelector<HTMLElement>("[data-lift-score]")!
+  const bestEl = overlay.querySelector<HTMLElement>("[data-lift-best]")!
+  const crewPillEl = overlay.querySelector<HTMLElement>("[data-lift-crew-pill]")!
+  const crewEl = overlay.querySelector<HTMLElement>("[data-lift-crew]")!
+  const muteBtn = overlay.querySelector<HTMLButtonElement>("[data-lift-mute]")!
+  const partyBtn = overlay.querySelector<HTMLButtonElement>("[data-lift-party]")
 
   let muted = false
   let audioCtx: AudioContext | null = null
@@ -314,7 +328,7 @@ export function openHeritageLiftOverlay(
 
   // Three.js scene setup
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(minigamePixelRatio())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
   renderer.shadowMap.enabled = true
@@ -332,7 +346,8 @@ export function openHeritageLiftOverlay(
   const cabLight = new THREE.PointLight("#ffd699", 22, 18, 1.4)
   cabLight.position.set(0, 5.7, 1.2)
   cabLight.castShadow = true
-  cabLight.shadow.mapSize.set(1024, 1024)
+  const shadowSize = minigameShadowMapSize()
+  cabLight.shadow.mapSize.set(shadowSize, shadowSize)
   scene.add(cabLight)
 
   const backdropLight = new THREE.DirectionalLight("#c8dcf0", 0.65)
@@ -481,9 +496,22 @@ export function openHeritageLiftOverlay(
     const rect = canvas.getBoundingClientRect()
     const w = Math.max(1, Math.floor(rect.width))
     const h = Math.max(1, Math.floor(rect.height))
+    const aspect = w / h
     renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    camera.updateProjectionMatrix()
+    camera.aspect = aspect
+    const framed = fitCameraForHorizontalSpan({
+      aspect,
+      baseFov: 42,
+      narrowFov: 54,
+      minHalfWidth: 6.1,
+      minDistance: 11.4,
+      maxDistance: 21.5,
+    })
+    const camWithFov = camera as unknown as { fov: number; updateProjectionMatrix(): void }
+    camWithFov.fov = framed.fov
+    camera.position.set(0, 3.6, framed.distance)
+    camera.lookAt(0, 2.9, 0)
+    camWithFov.updateProjectionMatrix()
   }
   const resizeObs = new ResizeObserver(resize)
   resizeObs.observe(canvas)
@@ -698,20 +726,20 @@ export function openHeritageLiftOverlay(
   window.addEventListener("keydown", onKeyDown)
   window.addEventListener("keyup", onKeyUp)
 
-  card.querySelector("[data-lift-close]")?.addEventListener("click", () => {
+  overlay.querySelector("[data-lift-close]")?.addEventListener("click", () => {
     cleanup()
     onClose()
   })
-  const lBtn = card.querySelector("[data-lift-left]")!
-  const rBtn = card.querySelector("[data-lift-right]")!
-  const jBtn = card.querySelector("[data-lift-jump]")!
-  lBtn.addEventListener("pointerdown", () => { touchLeft = true })
-  lBtn.addEventListener("pointerup", () => { touchLeft = false })
-  lBtn.addEventListener("pointerleave", () => { touchLeft = false })
-  rBtn.addEventListener("pointerdown", () => { touchRight = true })
-  rBtn.addEventListener("pointerup", () => { touchRight = false })
-  rBtn.addEventListener("pointerleave", () => { touchRight = false })
-  jBtn.addEventListener("click", triggerJump)
+  const lBtn = overlay.querySelector("[data-lift-left]")!
+  const rBtn = overlay.querySelector("[data-lift-right]")!
+  const jBtn = overlay.querySelector("[data-lift-jump]")!
+  const unbindLeft = bindHoldButton(lBtn, (held) => { touchLeft = held })
+  const unbindRight = bindHoldButton(rBtn, (held) => { touchRight = held })
+  const onJumpDown = (ev: Event): void => {
+    ev.preventDefault()
+    triggerJump()
+  }
+  jBtn.addEventListener("pointerdown", onJumpDown)
 
   function knockOut(reason: string): void {
     if (!alive) return
@@ -1073,37 +1101,55 @@ export function openHeritageLiftOverlay(
     // Banner overlay for transition & game over
     if (phase === "transition") {
       bannerEl.style.display = "flex"
+      bannerEl.style.pointerEvents = "none"
       bannerEl.innerHTML = `
-        <div style="color:${floorDef.accent};font-family:Georgia,serif;font-size:1.35rem;font-weight:700;margin-bottom:6px;">
+        <div style="color:${floorDef.accent};font-family:Georgia,serif;font-size:1.45rem;font-weight:700;">
           Floor ${floorIdx + 1} of 5 · ${floorDef.name}
         </div>
-        <div style="color:#d9c4a4;font-size:0.9rem;">${floorDef.subtitle}</div>
+        <div style="color:#d9c4a4;font-size:0.92rem;max-width:420px;">${floorDef.subtitle}</div>
       `
     } else if (phase === "ended") {
       bannerEl.style.display = "flex"
-      bannerEl.innerHTML = `
-        <div style="color:${survivedAll ? "#7dcea0" : "#e57373"};font-family:Georgia,serif;font-size:1.45rem;font-weight:700;margin-bottom:6px;">
-          ${survivedAll ? "All 5 Floors Survived! Lift Stamp Earned" : "Knocked Out!"}
-        </div>
-        <div style="color:#f7eedb;font-size:0.92rem;margin-bottom:4px;">${survivedAll ? `Final Score: ${score}` : epitaph}</div>
-        <div style="color:#f0d78a;font-size:0.88rem;">Score: ${score} · Best: ${saved.bestScore}</div>
-      `
+      bannerEl.style.pointerEvents = "auto"
+      if (bannerEl.dataset.endedKey !== `${score}:${survivedAll}:${floorIdx}`) {
+        bannerEl.dataset.endedKey = `${score}:${survivedAll}:${floorIdx}`
+        bannerEl.innerHTML = `
+          <div style="color:${survivedAll ? "#7dcea0" : "#e57373"};font-family:Georgia,serif;font-size:1.6rem;font-weight:700;">
+            ${survivedAll ? "All 5 Floors Survived!" : "Knocked Out!"}
+          </div>
+          <div style="color:#f7eedb;font-size:0.95rem;max-width:420px;">${survivedAll ? "Market Square Lift Stamp earned" : epitaph}</div>
+          <div style="color:#f0d78a;font-size:0.95rem;">Score: <strong>${score}</strong> · Best: <strong>${saved.bestScore}</strong></div>
+          <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;justify-content:center;">
+            <button type="button" class="mg-btn accent" data-lift-again style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Ride Again</button>
+            <button type="button" class="mg-btn" data-lift-done style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Leave Lift</button>
+          </div>
+        `
+        bannerEl.querySelector("[data-lift-again]")?.addEventListener("click", () => {
+          bannerEl.dataset.endedKey = ""
+          startNewRun(undefined, false)
+        })
+        bannerEl.querySelector("[data-lift-done]")?.addEventListener("click", () => {
+          cleanup()
+          onClose()
+        })
+      }
     } else {
       bannerEl.style.display = "none"
+      bannerEl.dataset.endedKey = ""
     }
 
     const aliveCrew = partyMode ? 1 + remotePlayers.filter((p) => p.lift.alive).length : 1
     const totalCrew = partyMode ? 1 + remotePlayers.length : 1
     const timeText = phase === "playing" ? `${Math.ceil(phaseTimer)}s` : phase === "transition" ? "Gates closing" : "Finished"
-    statusEl.innerHTML =
-      phase === "ended"
-        ? `<span>${survivedAll ? "Market Square Lift Stamp unlocked" : `Reached Floor ${floorIdx + 1}/5`}</span> <button type="button" class="mini" data-lift-again>Ride Again</button>`
-        : `<span>Floor ${floorIdx + 1}/5 · ${timeText} · Score: <strong>${score}</strong> · Best: ${saved.bestScore}${
-            partyMode ? ` · Survivors: ${aliveCrew}/${totalCrew}` : ""
-          }</span>`
-
-    if (phase === "ended") {
-      statusEl.querySelector("[data-lift-again]")?.addEventListener("click", () => startNewRun(undefined, false))
+    floorEl.textContent = `${floorIdx + 1}/5`
+    timeEl.textContent = timeText
+    scoreEl.textContent = String(score)
+    bestEl.textContent = String(saved.bestScore)
+    if (partyMode) {
+      crewPillEl.style.display = "inline-flex"
+      crewEl.textContent = `${aliveCrew}/${totalCrew}`
+    } else {
+      crewPillEl.style.display = "none"
     }
 
     renderer.render(scene, camera)
@@ -1113,13 +1159,16 @@ export function openHeritageLiftOverlay(
   function cleanup(): void {
     cancelAnimationFrame(raf)
     resizeObs.disconnect()
+    unbindLeft()
+    unbindRight()
+    jBtn.removeEventListener("pointerdown", onJumpDown)
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
     if (audioCtx) void audioCtx.close().catch(() => {})
     disposeThreeScene(scene, renderer)
-    overlay.remove()
+    unmountMinigameOverlay(overlay)
   }
 
   raf = requestAnimationFrame(frame)

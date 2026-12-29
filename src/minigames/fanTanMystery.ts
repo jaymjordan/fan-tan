@@ -1,5 +1,11 @@
 import * as THREE from "three"
 import {
+  minigamePixelRatio,
+  minigameShadowMapSize,
+  mountMinigameOverlay,
+  unmountMinigameOverlay,
+} from "./viewport"
+import {
   fetchPartyMystery,
   openPartyStream,
   sendPartyMysteryDropLantern,
@@ -319,97 +325,73 @@ export function launchFanTanMystery(opts: {
     }
   }
 
-  const overlay = document.createElement("div")
-  overlay.setAttribute("role", "dialog")
-  overlay.setAttribute("aria-label", "Fan Tan Mystery")
-  overlay.style.cssText = [
-    "position:fixed",
-    "inset:0",
-    "z-index:1200",
-    "display:flex",
-    "align-items:center",
-    "justify-content:center",
-    "background:rgba(12,9,10,1)",
-    "padding:14px",
-    "font-family:system-ui,-apple-system,sans-serif",
-    "color:#f5ebd8",
-  ].join(";")
-
-  const card = document.createElement("div")
-  card.style.cssText = [
-    "width:min(980px,100%)",
-    "background:#1a1314",
-    "border:1px solid #c85a32",
-    "border-radius:14px",
-    "padding:14px",
-    "box-shadow:0 24px 60px rgba(0,0,0,0.72)",
-    "display:flex",
-    "flex-direction:column",
-    "gap:10px",
-  ].join(";")
-
-  card.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-      <div>
-        <div style="font-family:Georgia,serif;font-size:1.25rem;color:#f3c87a;font-weight:700;">Fan Tan Mystery</div>
-        <div style="font-size:0.78rem;color:#c9b8a3;">Chinatown & Market Square · 8 Suspects · 3D Lantern Stealth Deduction</div>
+  const overlay = mountMinigameOverlay("mystery-overlay", "Fan Tan Mystery")
+  overlay.innerHTML = `
+    <div class="mg-stage">
+      <canvas data-my-canvas></canvas>
+      <canvas data-my-mini width="138" height="93" class="mg-minimap"></canvas>
+      <div class="mg-topbar">
+        <div class="mg-topbar-row">
+          <div class="mg-title-wrap">
+            <div class="mg-title">Fan Tan Mystery</div>
+            <div class="mg-subtitle">Chinatown & Market Square · 8 Suspects · Lantern Stealth</div>
+          </div>
+          <div class="mg-topbar-group">
+            ${coopSession ? `<button type="button" class="mg-btn accent" data-my-party>Party Round</button>` : ""}
+            <button type="button" class="mg-btn" data-my-sound>${muted ? "Sound: Off" : "Sound: On"}</button>
+            <button type="button" class="mg-btn" data-my-close>Leave</button>
+          </div>
+        </div>
+        <div class="mg-hud-row">
+          <span class="mg-pill" data-my-role>Role: Choosing...</span>
+          <span class="mg-pill" data-my-timer>2:30</span>
+          <span class="mg-pill" data-my-hud>Coins: 0/15 · Alive: 8/8 · Streak: ${loadMysteryStreak()}</span>
+        </div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <span data-my-role style="padding:4px 10px;border-radius:999px;font-size:0.78rem;font-weight:700;background:#2b1f21;color:#f3c87a;">Role: Choosing...</span>
-        <span data-my-timer style="padding:4px 10px;border-radius:999px;font-size:0.82rem;font-weight:700;background:#241b1c;color:#f5ebd8;">2:30</span>
-        ${coopSession ? `<button type="button" class="btn" data-my-party>Start Party Round</button>` : ""}
-        <button type="button" class="btn" data-my-sound>${muted ? "Sound: Off" : "Sound: On"}</button>
-        <button type="button" class="btn" data-my-close>Leave alley</button>
+      <div class="mg-controls">
+        <div class="mg-hint" data-my-move-hint>Drag anywhere to move</div>
+        <div class="mg-pad-group">
+          <button type="button" class="mg-pad small" data-my-holster style="display:none;">Holster</button>
+          <button type="button" class="mg-pad small" data-my-fan style="display:none;">Paper Fan</button>
+          <button type="button" class="mg-pad primary" data-my-action>Action</button>
+        </div>
       </div>
-    </div>
-    <div style="position:relative;width:100%;aspect-ratio:920/620;background:#0e090a;border-radius:10px;overflow:hidden;border:1px solid #3c2824;">
-      <canvas data-my-canvas style="width:100%;height:100%;display:block;"></canvas>
-      <canvas data-my-mini width="138" height="93" style="position:absolute;top:10px;right:10px;width:138px;height:93px;border:1px solid #8a5a44;border-radius:6px;background:rgba(16,11,12,0.86);pointer-events:none;"></canvas>
-      <div data-my-lobby style="position:absolute;inset:0;background:rgba(14,9,10,0.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;">
-        <div style="color:#e8998d;font-size:0.82rem;letter-spacing:0.08em;text-transform:uppercase;">Lantern-Lit Social Deduction</div>
-        <h2 style="margin:0;font-family:Georgia,serif;font-size:1.7rem;color:#f3c87a;">Choose Your Role in the Alley</h2>
-        <p style="margin:0;max-width:560px;font-size:0.9rem;color:#d6c7b4;line-height:1.45;">
+      <div class="mg-modal" data-my-lobby>
+        <div style="color:#e8998d;font-size:0.8rem;letter-spacing:0.08em;text-transform:uppercase;">Lantern-Lit Social Deduction</div>
+        <h2 style="margin:0;font-family:Georgia,serif;font-size:1.65rem;color:#f3c87a;">Choose Your Role in the Alley</h2>
+        <p style="margin:0;max-width:520px;font-size:0.9rem;color:#d6c7b4;line-height:1.45;">
           Explore narrow brick corridors, collect 15 Lantern Coins as an Innocent, fire the Brass Stun-Lantern as Detective, or stalk isolated suspects as the Culprit.
         </p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-          <button type="button" class="btn" data-my-pick="random" style="background:#8a2c24;border-color:#d46850;">Random Role</button>
-          <button type="button" class="btn" data-my-pick="innocent">Innocent</button>
-          <button type="button" class="btn" data-my-pick="detective">Detective</button>
-          <button type="button" class="btn" data-my-pick="culprit">Culprit</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
+          <button type="button" class="mg-btn accent" data-my-pick="random" style="min-height:44px;padding:8px 18px;font-size:0.9rem;">Random Role</button>
+          <button type="button" class="mg-btn" data-my-pick="innocent" style="min-height:44px;padding:8px 18px;font-size:0.9rem;">Innocent</button>
+          <button type="button" class="mg-btn" data-my-pick="detective" style="min-height:44px;padding:8px 18px;font-size:0.9rem;">Detective</button>
+          <button type="button" class="mg-btn danger" data-my-pick="culprit" style="min-height:44px;padding:8px 18px;font-size:0.9rem;">Culprit</button>
         </div>
-        <div style="font-size:0.76rem;color:#a89683;">WASD / Arrows move · Mouse / Space act · Shift / Right-Click throw Paper Fan · Q holster weapon</div>
+        <div style="font-size:0.75rem;color:#a89683;">WASD / Drag move · Space / Action · Shift Paper Fan · Q holster</div>
       </div>
-      <div data-my-reveal style="position:absolute;inset:0;background:rgba(14,9,10,0.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;text-align:center;"></div>
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-      <div data-my-hud style="font-size:0.82rem;color:#d6c7b4;">Coins: 0/15 · Alive: 8/8 · Win Streak: ${loadMysteryStreak()}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="button" class="btn" data-my-action>Action (Space)</button>
-        <button type="button" class="btn" data-my-fan style="display:none;">Paper Fan (Shift)</button>
-        <button type="button" class="btn" data-my-holster style="display:none;">Holster (Q)</button>
-      </div>
+      <div class="mg-modal" data-my-reveal style="display:none;"></div>
     </div>
   `
-  overlay.appendChild(card)
-  document.body.appendChild(overlay)
+  const card = overlay
 
-  const canvas = card.querySelector("[data-my-canvas]") as HTMLCanvasElement
-  const miniCanvas = card.querySelector("[data-my-mini]") as HTMLCanvasElement
+  const canvas = overlay.querySelector("[data-my-canvas]") as HTMLCanvasElement
+  const miniCanvas = overlay.querySelector("[data-my-mini]") as HTMLCanvasElement
   const miniCtx = miniCanvas.getContext("2d")!
-  const lobbyEl = card.querySelector("[data-my-lobby]") as HTMLElement
-  const revealEl = card.querySelector("[data-my-reveal]") as HTMLElement
-  const roleBadgeEl = card.querySelector("[data-my-role]") as HTMLElement
-  const timerEl = card.querySelector("[data-my-timer]") as HTMLElement
-  const hudEl = card.querySelector("[data-my-hud]") as HTMLElement
-  const soundBtn = card.querySelector("[data-my-sound]") as HTMLButtonElement
-  const partyBtn = card.querySelector("[data-my-party]") as HTMLButtonElement | null
-  const actionBtn = card.querySelector("[data-my-action]") as HTMLButtonElement
-  const fanBtn = card.querySelector("[data-my-fan]") as HTMLButtonElement
-  const holsterBtn = card.querySelector("[data-my-holster]") as HTMLButtonElement
+  const lobbyEl = overlay.querySelector("[data-my-lobby]") as HTMLElement
+  const revealEl = overlay.querySelector("[data-my-reveal]") as HTMLElement
+  const roleBadgeEl = overlay.querySelector("[data-my-role]") as HTMLElement
+  const timerEl = overlay.querySelector("[data-my-timer]") as HTMLElement
+  const hudEl = overlay.querySelector("[data-my-hud]") as HTMLElement
+  const soundBtn = overlay.querySelector("[data-my-sound]") as HTMLButtonElement
+  const partyBtn = overlay.querySelector("[data-my-party]") as HTMLButtonElement | null
+  const actionBtn = overlay.querySelector("[data-my-action]") as HTMLButtonElement
+  const fanBtn = overlay.querySelector("[data-my-fan]") as HTMLButtonElement
+  const holsterBtn = overlay.querySelector("[data-my-holster]") as HTMLButtonElement
 
   // Three.js scene
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(minigamePixelRatio())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.05
   renderer.shadowMap.enabled = true
@@ -428,7 +410,8 @@ export function launchFanTanMystery(opts: {
   const playerLight = new THREE.PointLight("#ffe3b0", 12, 13, 1.5)
   playerLight.position.set(0, 2.8, 0)
   playerLight.castShadow = true
-  playerLight.shadow.mapSize.set(1024, 1024)
+  const shadowSize = minigameShadowMapSize()
+  playerLight.shadow.mapSize.set(shadowSize, shadowSize)
   scene.add(playerLight)
 
   // Cobblestone ground
@@ -522,13 +505,18 @@ export function launchFanTanMystery(opts: {
   const fanMeshes: THREE.Mesh[] = []
   const beamMeshes: THREE.Mesh[] = []
 
+  let isNarrow = false
   function resize(): void {
     const rect = canvas.getBoundingClientRect()
     const w = Math.max(1, Math.floor(rect.width))
     const h = Math.max(1, Math.floor(rect.height))
+    const aspect = w / h
+    isNarrow = aspect < 0.85
     renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    camera.updateProjectionMatrix()
+    camera.aspect = aspect
+    const camWithFov = camera as unknown as { fov: number; updateProjectionMatrix(): void }
+    camWithFov.fov = isNarrow ? 58 : 48
+    camWithFov.updateProjectionMatrix()
   }
   const resizeObs = new ResizeObserver(resize)
   resizeObs.observe(canvas)
@@ -913,19 +901,21 @@ export function launchFanTanMystery(opts: {
   canvas.addEventListener("contextmenu", (ev) => ev.preventDefault())
 
   canvas.addEventListener("touchstart", (ev) => {
+    ev.preventDefault()
     const t = ev.changedTouches[0]
     if (!t) return
     touchStart = { id: t.identifier, x: t.clientX, y: t.clientY }
-  })
+  }, { passive: false })
   canvas.addEventListener("touchmove", (ev) => {
     if (!touchStart) return
+    ev.preventDefault()
     const t = Array.from(ev.changedTouches).find((item) => item.identifier === touchStart?.id)
     if (!t) return
     const dx = t.clientX - touchStart.x
     const dy = t.clientY - touchStart.y
     const mag = Math.hypot(dx, dy)
     touchMove = mag > 8 ? { x: dx / Math.max(24, mag), y: dy / Math.max(24, mag) } : { x: 0, y: 0 }
-  })
+  }, { passive: false })
   canvas.addEventListener("touchend", () => {
     touchStart = null
     touchMove = { x: 0, y: 0 }
@@ -1188,7 +1178,9 @@ export function launchFanTanMystery(opts: {
       playerLight.position.set(px3, 2.9, pz3)
       const camTx = px3 * 0.65
       const camTz = pz3 * 0.65
-      camera.position.set(camTx, 18.5, camTz + 12.5)
+      const camY = isNarrow ? 22.0 : 18.5
+      const camOffsetZ = isNarrow ? 14.5 : 12.5
+      camera.position.set(camTx, camY, camTz + camOffsetZ)
       camera.lookAt(camTx, 0, camTz)
     }
 
@@ -1331,7 +1323,7 @@ export function launchFanTanMystery(opts: {
     window.removeEventListener("keyup", onKeyUp, true)
     if (audioCtx) void audioCtx.close().catch(() => {})
     disposeThreeScene(scene, renderer)
-    overlay.remove()
+    unmountMinigameOverlay(overlay)
   }
 
   raf = requestAnimationFrame(frame)

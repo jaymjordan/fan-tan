@@ -7,6 +7,13 @@ import {
   type ButterPayload,
   type PartySession,
 } from "../game/party"
+import {
+  fitCameraForHorizontalSpan,
+  minigamePixelRatio,
+  minigameShadowMapSize,
+  mountMinigameOverlay,
+  unmountMinigameOverlay,
+} from "./viewport"
 
 export interface ButterStackerResult {
   heightM: number
@@ -274,53 +281,64 @@ function createFoodMesh(
  * Opens the Butter Stacker 3D tactile physics minigame overlay in Market Square.
  */
 export function openButterStackerOverlay(
-  host: HTMLElement,
+  _host: HTMLElement,
   onFinish: (result: ButterStackerResult) => void,
   onClose: () => void,
   coopSession: PartySession | null = null,
 ): () => void {
-  const overlay = document.createElement("div")
-  overlay.className = "minigame-overlay"
-  overlay.style.cssText =
-    "position:absolute;inset:0;z-index:20;background:rgba(14,16,22,1);display:flex;align-items:center;justify-content:center;padding:10px;"
-
-  const card = document.createElement("div")
-  card.style.cssText =
-    "width:min(880px,100%);background:#1f1c18;border:2px solid #d49b3b;border-radius:14px;padding:12px 14px;color:#f7eedb;font-family:system-ui,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,0.72);"
-  card.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-      <div>
-        <strong style="font-size:1.05rem;color:#f7d458;">Butter Stacker · Market Square Diner</strong>
-        <div style="font-size:0.76rem;color:#d9c4a4;">Space / Click / Tap to drop from the skillet onto the wobbling plate</div>
+  const overlay = mountMinigameOverlay("butter-overlay", "Butter Stacker")
+  overlay.innerHTML = `
+    <div class="mg-stage">
+      <canvas style="cursor:pointer;"></canvas>
+      <div class="mg-topbar">
+        <div class="mg-topbar-row">
+          <div class="mg-title-wrap">
+            <div class="mg-title">Butter Stacker</div>
+            <div class="mg-subtitle">Market Square Diner · Space / Tap anywhere to drop</div>
+          </div>
+          <div class="mg-topbar-group">
+            ${coopSession ? `<button type="button" class="mg-btn accent" data-bs-party>Stack-Off (${coopSession.code})</button>` : ""}
+            <button type="button" class="mg-btn" data-bs-again>Reset</button>
+            <button type="button" class="mg-btn" data-bs-mute>Sound: On</button>
+            <button type="button" class="mg-btn" data-bs-close>Leave</button>
+          </div>
+        </div>
+        <div class="mg-hud-row">
+          <span class="mg-pill">Height <strong data-bs-height>0.00 m</strong></span>
+          <span class="mg-pill">Pieces <strong data-bs-pieces>0</strong></span>
+          <span class="mg-pill">Best <strong data-bs-best>0.00 m</strong></span>
+          <span class="mg-pill">Sway <div class="mg-sway-track"><div class="mg-sway-fill" data-bs-sway-bar></div></div> <strong data-bs-sway>0%</strong></span>
+          <span class="mg-pill">Next <strong data-bs-next>Hotcake</strong></span>
+          <span class="mg-pill" data-bs-syrup style="display:none;color:#ffb74d;">Grip <strong data-bs-syrup-count>0</strong></span>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;">
-        ${coopSession ? `<button type="button" class="mini" data-bs-party>Start 60s Stack-Off (${coopSession.code})</button>` : ""}
-        <button type="button" class="mini" data-bs-mute>Sound: On</button>
-        <button type="button" class="mini" data-bs-close>Leave diner</button>
+      <div class="mg-leaderboard" data-bs-board style="display:none;"></div>
+      <div data-bs-banner style="position:absolute;top:calc(env(safe-area-inset-top) + 90px);left:50%;transform:translateX(-50%);z-index:11;padding:6px 14px;border-radius:999px;font-weight:700;font-size:0.84rem;display:none;pointer-events:none;white-space:nowrap;"></div>
+      <div data-bs-perfect style="position:absolute;top:calc(env(safe-area-inset-top) + 128px);left:50%;transform:translateX(-50%);z-index:11;font-family:Georgia,serif;font-weight:700;font-size:1.25rem;color:#fff0a0;text-shadow:0 2px 10px rgba(0,0,0,0.65);display:none;pointer-events:none;">Perfect Centre!</div>
+      <div class="mg-controls" style="justify-content:center;">
+        <div class="mg-hint" data-bs-hint>Tap anywhere to drop from the skillet</div>
       </div>
+      <div class="mg-modal" data-bs-gameover style="display:none;"></div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start;">
-      <div style="position:relative;width:100%;aspect-ratio:5/4;background:#87bdd8;border-radius:10px;overflow:hidden;border:2px solid #59442a;">
-        <canvas style="width:100%;height:100%;display:block;cursor:pointer;"></canvas>
-        <div data-bs-banner style="position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:6px 14px;border-radius:999px;font-weight:700;font-size:0.86rem;display:none;pointer-events:none;"></div>
-        <div data-bs-perfect style="position:absolute;top:52px;left:50%;transform:translateX(-50%);font-family:Georgia,serif;font-weight:700;font-size:1.15rem;color:#fff0a0;text-shadow:0 2px 10px rgba(0,0,0,0.6);display:none;pointer-events:none;">Perfect Centre!</div>
-        <div data-bs-gameover style="position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(14,16,22,0.82);text-align:center;padding:18px;"></div>
-      </div>
-      <div style="width:186px;display:flex;flex-direction:column;gap:8px;" data-bs-side></div>
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:0.84rem;" data-bs-status></div>
   `
-  overlay.appendChild(card)
-  host.appendChild(overlay)
 
-  const canvas = card.querySelector("canvas")!
-  const sideEl = card.querySelector<HTMLElement>("[data-bs-side]")!
-  const statusEl = card.querySelector<HTMLElement>("[data-bs-status]")!
-  const bannerEl = card.querySelector<HTMLElement>("[data-bs-banner]")!
-  const perfectEl = card.querySelector<HTMLElement>("[data-bs-perfect]")!
-  const gameOverEl = card.querySelector<HTMLElement>("[data-bs-gameover]")!
-  const muteBtn = card.querySelector<HTMLButtonElement>("[data-bs-mute]")!
-  const partyBtn = card.querySelector<HTMLButtonElement>("[data-bs-party]")
+  const canvas = overlay.querySelector("canvas")!
+  const heightEl = overlay.querySelector<HTMLElement>("[data-bs-height]")!
+  const piecesEl = overlay.querySelector<HTMLElement>("[data-bs-pieces]")!
+  const bestEl = overlay.querySelector<HTMLElement>("[data-bs-best]")!
+  const swayEl = overlay.querySelector<HTMLElement>("[data-bs-sway]")!
+  const swayBarEl = overlay.querySelector<HTMLElement>("[data-bs-sway-bar]")!
+  const nextEl = overlay.querySelector<HTMLElement>("[data-bs-next]")!
+  const syrupEl = overlay.querySelector<HTMLElement>("[data-bs-syrup]")!
+  const syrupCountEl = overlay.querySelector<HTMLElement>("[data-bs-syrup-count]")!
+  const boardEl = overlay.querySelector<HTMLElement>("[data-bs-board]")!
+  const hintEl = overlay.querySelector<HTMLElement>("[data-bs-hint]")!
+  const bannerEl = overlay.querySelector<HTMLElement>("[data-bs-banner]")!
+  const perfectEl = overlay.querySelector<HTMLElement>("[data-bs-perfect]")!
+  const gameOverEl = overlay.querySelector<HTMLElement>("[data-bs-gameover]")!
+  const muteBtn = overlay.querySelector<HTMLButtonElement>("[data-bs-mute]")!
+  const againBtn = overlay.querySelector<HTMLButtonElement>("[data-bs-again]")!
+  const partyBtn = overlay.querySelector<HTMLButtonElement>("[data-bs-party]")
 
   let muted = false
   let audioCtx: AudioContext | null = null
@@ -350,7 +368,7 @@ export function openButterStackerOverlay(
 
   // Three.js scene
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+  renderer.setPixelRatio(minigamePixelRatio())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
   renderer.shadowMap.enabled = true
@@ -361,7 +379,8 @@ export function openButterStackerOverlay(
   scene.fog = new THREE.FogExp2("#a7d1e8", 0.018)
 
   const camera = new THREE.PerspectiveCamera(42, 5 / 4, 0.2, 100)
-  camera.position.set(0, 2.5, 9.8)
+  let camZ = 9.8
+  camera.position.set(0, 2.5, camZ)
   camera.lookAt(0, 2.0, 0)
 
   const hemi = new THREE.HemisphereLight("#fff7e8", "#6b5544", 0.92)
@@ -369,7 +388,8 @@ export function openButterStackerOverlay(
   const sun = new THREE.DirectionalLight("#fff1d4", 1.3)
   sun.position.set(6, 14, 10)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
+  const shadowSize = minigameShadowMapSize()
+  sun.shadow.mapSize.set(shadowSize, shadowSize)
   sun.shadow.camera.near = 2
   sun.shadow.camera.far = 40
   sun.shadow.camera.left = -8
@@ -476,9 +496,21 @@ export function openButterStackerOverlay(
     const rect = canvas.getBoundingClientRect()
     const w = Math.max(1, Math.floor(rect.width))
     const h = Math.max(1, Math.floor(rect.height))
+    const aspect = w / h
     renderer.setSize(w, h, false)
-    camera.aspect = w / h
-    camera.updateProjectionMatrix()
+    camera.aspect = aspect
+    const framed = fitCameraForHorizontalSpan({
+      aspect,
+      baseFov: 42,
+      narrowFov: 52,
+      minHalfWidth: 3.85,
+      minDistance: 9.8,
+      maxDistance: 18.5,
+    })
+    const camWithFov = camera as unknown as { fov: number; updateProjectionMatrix(): void }
+    camWithFov.fov = framed.fov
+    camZ = framed.distance
+    camWithFov.updateProjectionMatrix()
   }
   const resizeObs = new ResizeObserver(resize)
   resizeObs.observe(canvas)
@@ -572,6 +604,8 @@ export function openButterStackerOverlay(
     hazardActive = null
     nextHazardAt = 5
     gameOverEl.style.display = "none"
+    hintEl.style.opacity = "1"
+    againBtn.textContent = "Reset"
   }
 
   resetGame()
@@ -617,10 +651,19 @@ export function openButterStackerOverlay(
     })
     gameOverEl.style.display = "flex"
     gameOverEl.innerHTML = `
-      <div style="font-size:1.5rem;font-family:Georgia,serif;font-weight:700;color:#f7d458;margin-bottom:6px;">Timber! Butter Down!</div>
-      <div style="font-size:0.95rem;color:#f7eedb;margin-bottom:6px;">Height: ${heightM.toFixed(2)} m · Pieces: ${stack.length} · Best: ${saved.bestHeightM.toFixed(2)} m</div>
-      <div style="font-size:0.84rem;color:#d9c4a4;">Press Space, tap, or click Stack Again</div>
+      <div style="font-size:1.7rem;font-family:Georgia,serif;font-weight:700;color:#f7d458;">Timber! Butter Down!</div>
+      <div style="font-size:1rem;color:#f7eedb;">Height: <strong>${heightM.toFixed(2)} m</strong> · Pieces: <strong>${stack.length}</strong> · Best: <strong>${saved.bestHeightM.toFixed(2)} m</strong></div>
+      <div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;justify-content:center;">
+        <button type="button" class="mg-btn accent" data-bs-modal-again style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Stack Again</button>
+        <button type="button" class="mg-btn" data-bs-modal-close style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Leave Diner</button>
+      </div>
     `
+    gameOverEl.querySelector("[data-bs-modal-again]")?.addEventListener("click", () => resetGame(partyMode))
+    gameOverEl.querySelector("[data-bs-modal-close]")?.addEventListener("click", () => {
+      cleanup()
+      onClose()
+    })
+    againBtn.textContent = "Reset"
     onFinish({ heightM, pieces: stack.length, bestHeightM: saved.bestHeightM, bestPieces: saved.bestPieces })
   }
 
@@ -673,11 +716,13 @@ export function openButterStackerOverlay(
   }
   window.addEventListener("keydown", onKeyDown)
 
-  canvas.addEventListener("pointerdown", () => {
+  canvas.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault()
     if (collapsed) resetGame(partyMode)
     else dropFromSkillet()
   })
-  card.querySelector("[data-bs-close]")?.addEventListener("click", () => {
+  againBtn.addEventListener("click", () => resetGame(partyMode))
+  overlay.querySelector("[data-bs-close]")?.addEventListener("click", () => {
     cleanup()
     onClose()
   })
@@ -853,7 +898,7 @@ export function openButterStackerOverlay(
     // Update 3D scene
     const camM = camY * SCALE
     const hornShake = hazardActive?.kind === "horn" ? Math.sin(now * 0.06) * 0.08 : 0
-    camera.position.set(hornShake, 2.5 + camM, 9.8)
+    camera.position.set(hornShake, 2.5 + camM, camZ)
     camera.lookAt(0, 2.0 + camM, 0)
 
     towerGroup.position.x = hornShake
@@ -903,11 +948,27 @@ export function openButterStackerOverlay(
     }
 
     const swayCol = swayPct > 70 ? "#e57373" : swayPct > 40 ? "#ffb74d" : "#7dcea0"
-    let partyHtml = ""
+    heightEl.textContent = `${heightM.toFixed(2)} m`
+    piecesEl.textContent = String(stack.length)
+    bestEl.textContent = `${saved.bestHeightM.toFixed(2)} m`
+    swayEl.textContent = `${swayPct}%`
+    swayEl.style.color = swayCol
+    swayBarEl.style.width = `${swayPct}%`
+    swayBarEl.style.background = swayCol
+    nextEl.textContent = nextSpec.label
+    if (stickyCharges > 0) {
+      syrupEl.style.display = "inline-flex"
+      syrupCountEl.textContent = String(stickyCharges)
+    } else {
+      syrupEl.style.display = "none"
+    }
+    hintEl.style.opacity = stack.length >= 2 || collapsed ? "0" : "1"
+
     if (partyMode && remotePlayers.length) {
       const sorted = [...remotePlayers].sort((a, b) => b.butter.heightM - a.butter.heightM)
-      partyHtml = `<div style="padding:8px;border-radius:8px;background:#141210;font-size:0.78rem;">
-        <div style="color:#f7d458;font-weight:600;margin-bottom:4px;">Stack-Off (${partyTimeLeft !== null ? `${Math.ceil(partyTimeLeft)}s` : "Live"})</div>
+      boardEl.style.display = "block"
+      boardEl.innerHTML = `
+        <div style="color:#f7d458;font-weight:700;margin-bottom:4px;">Stack-Off (${partyTimeLeft !== null ? `${Math.ceil(partyTimeLeft)}s` : "Live"})</div>
         ${sorted
           .map(
             (p, idx) =>
@@ -920,28 +981,11 @@ export function openButterStackerOverlay(
               </div>`,
           )
           .join("")}
-      </div>`
+      `
+    } else {
+      boardEl.style.display = "none"
     }
 
-    sideEl.innerHTML = `
-      <div style="padding:10px;border-radius:10px;background:#141210;font-size:0.82rem;">
-        <div>Height: <strong style="color:#f7d458;">${heightM.toFixed(2)} m</strong></div>
-        <div>Pieces: <strong>${stack.length}</strong></div>
-        <div>Best: <strong>${saved.bestHeightM.toFixed(2)} m</strong> (${saved.bestPieces})</div>
-        <div style="margin-top:6px;">Tower Sway: <strong style="color:${swayCol};">${swayPct}%</strong></div>
-        <div style="height:6px;background:#2a241d;border-radius:4px;overflow:hidden;margin-top:3px;">
-          <div style="height:100%;width:${swayPct}%;background:${swayCol};"></div>
-        </div>
-        <div style="margin-top:8px;font-size:0.76rem;color:#d9c4a4;">Next: ${nextSpec.label}${
-          stickyCharges > 0 ? `<br><span style="color:#ffb74d;">Syrup Grip: ${stickyCharges} left</span>` : ""
-        }</div>
-      </div>
-      ${partyHtml}
-      <button type="button" class="mini" data-bs-again>${collapsed ? "Stack Again" : "Reset Tower"}</button>
-    `
-    sideEl.querySelector("[data-bs-again]")?.addEventListener("click", () => resetGame(partyMode))
-
-    statusEl.textContent = `Pieces: ${stack.length} · Height: ${heightM.toFixed(2)} m · Best: ${saved.bestHeightM.toFixed(2)} m`
     renderer.render(scene, camera)
     raf = requestAnimationFrame(frame)
   }
@@ -954,7 +998,7 @@ export function openButterStackerOverlay(
     window.removeEventListener("keydown", onKeyDown)
     if (audioCtx) void audioCtx.close().catch(() => {})
     disposeThreeScene(scene, renderer)
-    overlay.remove()
+    unmountMinigameOverlay(overlay)
   }
 
   raf = requestAnimationFrame(frame)
