@@ -203,6 +203,8 @@ export function boot(root: HTMLElement): void {
     })
   const hasFamilyInvite = () =>
     hasInvitedFamilyAccess(location.search, accountProfile?.familyAccess ?? false)
+  const activePlayerName = () =>
+    savedCharacter?.name || accountProfile?.displayName || save?.playerName || "Visitor"
   let journalTab: "quests" | "clues" | "notes" = "quests"
   let boardOpen = false
   let huntNote: string | null = null
@@ -601,7 +603,7 @@ export function boot(root: HTMLElement): void {
         sync()
       } else if (action === "create") {
         void multiplayer
-          .createRoom(save?.playerName || "You")
+          .createRoom(activePlayerName())
           .then(() => sync())
           .catch((e) => pushToast(e instanceof Error ? e.message : "Co-op server unavailable."))
       } else if (action === "join") {
@@ -610,7 +612,7 @@ export function boot(root: HTMLElement): void {
           return
         }
         void multiplayer
-          .joinRoom(code, save?.playerName || "You")
+          .joinRoom(code, activePlayerName())
           .then(() => sync())
           .catch((e) => pushToast(e instanceof Error ? e.message : "Could not join room."))
       } else if (action === "leave") {
@@ -1053,7 +1055,7 @@ export function boot(root: HTMLElement): void {
   })
   const inviteRoom = typeof location !== "undefined" ? inviteCodeFromSearch(location.search) : null
   if (inviteRoom && multiplayer.getSession()?.code !== inviteRoom) {
-    void multiplayer.joinRoom(inviteRoom, save?.playerName || "You").catch(() => {})
+    void multiplayer.joinRoom(inviteRoom, activePlayerName()).catch(() => {})
   } else {
     void multiplayer.restoreSavedSession()
   }
@@ -2090,7 +2092,6 @@ export function boot(root: HTMLElement): void {
       riggedHero = loaded
       characterModelUrl = targetUrl
       riggedHero.applyCharacter?.(selection)
-      multiplayer.setHeroTemplate(loaded.model, loaded.animations)
     })
   }
 
@@ -2153,6 +2154,7 @@ export function boot(root: HTMLElement): void {
         cameraOverride = null
         applyCharacterAppearance(finalSelection)
         publicPlayers.updateSelfCharacter(finalSelection)
+        multiplayer.forceSyncNow()
         pushToast(`Character saved: ${finalSelection.name}`)
         focusGame()
         sync()
@@ -2165,6 +2167,7 @@ export function boot(root: HTMLElement): void {
         const resetSel = defaultCharacterSelection(save?.playerName || "You")
         applyCharacterAppearance(resetSel)
         publicPlayers.updateSelfCharacter(resetSel)
+        multiplayer.forceSyncNow()
         if (riggedHero && save && gameMode === "story") riggedHero.setOutfit?.(save.outfit)
         pushToast("Restored original hero")
         focusGame()
@@ -2226,6 +2229,7 @@ export function boot(root: HTMLElement): void {
           if (gameMode === "public" && screen === "play") {
             applyCharacterAppearance(cloudChar)
             publicPlayers.updateSelfCharacter(cloudChar)
+            multiplayer.forceSyncNow()
           }
         }
       })
@@ -2247,8 +2251,6 @@ export function boot(root: HTMLElement): void {
     characterModelUrl = savedCharacter ? resolveCharacterModelUrl(savedCharacter) : "/models/hero_animated.glb"
     if (savedCharacter) riggedHero.applyCharacter?.(savedCharacter)
     else if (save) riggedHero.setOutfit?.(save.outfit)
-    multiplayer.setHeroTemplate(loaded.model, loaded.animations)
-    publicPlayers.setHeroTemplate(loaded.model, loaded.animations)
   })
   void loadDogModel().then((loaded) => {
     if (!loaded) return
@@ -4724,6 +4726,7 @@ export function boot(root: HTMLElement): void {
         ? "home"
         : ((worldAssets.victoriaWorld.getActiveRoom() as { map?: string } | null)?.map ??
           (zoneAt(px, pz)?.id === "studio" ? "studio" : "victoria"))
+      const activeSel = savedCharacter ?? defaultCharacterSelection(activePlayerName())
       multiplayer.update(
         dt,
         now,
@@ -4736,14 +4739,13 @@ export function boot(root: HTMLElement): void {
           atSeat: !!seatedAt || !!ridingBus || !!pluginSeated || emoteSitting,
           map: mpMap,
           outfit: save?.outfit ?? "casual",
-          avatar: savedCharacter
-            ? {
-                kind: savedCharacter.kind,
-                presetId: savedCharacter.presetId,
-                baseModelId: savedCharacter.baseModelId,
-                scarfColour: savedCharacter.scarfColour,
-              }
-            : null,
+          name: activeSel.name,
+          avatar: {
+            kind: activeSel.kind,
+            presetId: activeSel.presetId,
+            baseModelId: activeSel.baseModelId,
+            scarfColour: activeSel.scarfColour,
+          },
         },
         watchingRain,
       )
@@ -4756,7 +4758,6 @@ export function boot(root: HTMLElement): void {
             void saveCloudProgress(accountProfile?.userId ?? null, publicProgress)
           }
         }
-        const activeSel = savedCharacter ?? defaultCharacterSelection(accountProfile?.displayName || "Visitor")
         publicPlayers.switchMap(mpMap, activeSel)
         publicPlayers.update(
           dt,
@@ -4772,7 +4773,7 @@ export function boot(root: HTMLElement): void {
             atSeat: !!seatedAt || !!ridingBus || !!pluginSeated || emoteSitting,
             map: mpMap,
           },
-          watchingRain,
+          watchingRain || multiplayer.isConnected(),
         )
         if (now - lastPublicProgressSaveMs >= 10000) {
           lastPublicProgressSaveMs = now

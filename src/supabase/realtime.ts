@@ -11,7 +11,7 @@ export type PublicPresenceMeta = {
   scarfColour: string | null
 }
 
-/** Compact position broadcast packet (~90 bytes) to stay well under Supabase Realtime limits. */
+/** Compact position broadcast packet to stay well under Supabase Realtime limits. */
 export type PublicPosePacket = {
   id: string
   x: number
@@ -24,6 +24,13 @@ export type PublicPosePacket = {
   seat: boolean
   map: string
   em: string
+  name?: string
+  av?: {
+    kind: "preset" | "custom"
+    presetId: string | null
+    baseModelId: string
+    scarfColour: string | null
+  }
 }
 
 const INTERIOR_MAPS = new Set(["claremont", "pace", "ballet", "mayfair", "uptown", "village", "studio"])
@@ -56,8 +63,9 @@ export function shouldBroadcastPose(input: {
   yawDelta: number
   emote: string
   seatChanged: boolean
+  force?: boolean
 }): boolean {
-  if (input.emote || input.seatChanged) return true
+  if (input.force || input.emote || input.seatChanged) return true
   const interval = broadcastIntervalMs(input.peerCount)
   if (input.moving) return input.nowMs - input.lastSentMs >= interval
   if (input.wasMoving) return true // Send one final settled speed=0 packet when stopping
@@ -86,6 +94,8 @@ export class PublicRealtimeClient {
   private lastSentYaw = 0
   private wasMoving = false
   private lastSeat = false
+  private forcePoseNext = false
+  private knownPeerUids = new Set<string>()
 
   constructor(callbacks: PublicRealtimeCallbacks) {
     this.callbacks = callbacks
@@ -120,10 +130,18 @@ export class PublicRealtimeClient {
     ch.on("presence", { event: "sync" }, () => {
       const state = ch.presenceState<PublicPresenceMeta>()
       const list: PublicPresenceMeta[] = []
+      const nextUids = new Set<string>()
       for (const entries of Object.values(state)) {
         const latest = entries[entries.length - 1]
-        if (latest && typeof latest.uid === "string") list.push(latest)
+        if (latest && typeof latest.uid === "string") {
+          list.push(latest)
+          if (latest.uid !== meta.uid) {
+            nextUids.add(latest.uid)
+            if (!this.knownPeerUids.has(latest.uid)) this.forcePoseNext = true
+          }
+        }
       }
+      this.knownPeerUids = nextUids
       this.peerCount = Math.max(1, list.length)
       this.callbacks.onPresenceSync(list)
       this.callbacks.onStatusChange?.(this.connected, this.peerCount)
@@ -133,6 +151,15 @@ export class PublicRealtimeClient {
       if (!payload || typeof payload !== "object") return
       const p = payload as Partial<PublicPosePacket>
       if (typeof p.id !== "string" || typeof p.x !== "number" || typeof p.z !== "number") return
+      const av =
+        p.av && typeof p.av === "object"
+          ? {
+              kind: (p.av.kind === "preset" ? "preset" : "custom") as "preset" | "custom",
+              presetId: typeof p.av.presetId === "string" ? p.av.presetId : null,
+              baseModelId: typeof p.av.baseModelId === "string" ? p.av.baseModelId : "hero",
+              scarfColour: typeof p.av.scarfColour === "string" ? p.av.scarfColour : null,
+            }
+          : undefined
       this.callbacks.onPose({
         id: p.id,
         x: p.x,
@@ -145,12 +172,15 @@ export class PublicRealtimeClient {
         seat: Boolean(p.seat),
         map: typeof p.map === "string" ? p.map : "chinatown",
         em: typeof p.em === "string" ? p.em : "",
+        name: typeof p.name === "string" && p.name.trim() ? p.name.trim() : undefined,
+        av,
       })
     })
 
     ch.subscribe((status) => {
       this.connected = status === "SUBSCRIBED"
       if (this.connected && this.selfMeta) {
+        this.forcePoseNext = true
         void ch.track(this.selfMeta)
       }
       this.callbacks.onStatusChange?.(this.connected, this.peerCount)
@@ -169,6 +199,7 @@ export class PublicRealtimeClient {
       baseModelId: selection.baseModelId,
       scarfColour: selection.scarfColour,
     }
+    this.forcePoseNext = true
     void this.channel.track(this.selfMeta)
   }
 
@@ -203,6 +234,7 @@ export class PublicRealtimeClient {
       yawDelta,
       emote: pose.emote,
       seatChanged,
+      force: this.forcePoseNext,
     })
     if (!ok) return false
 
@@ -210,6 +242,7 @@ export class PublicRealtimeClient {
     this.lastSentYaw = pose.yaw
     this.wasMoving = moving
     this.lastSeat = pose.atSeat
+    this.forcePoseNext = false
 
     const packet: PublicPosePacket = {
       id: this.selfMeta.uid,
@@ -223,6 +256,13 @@ export class PublicRealtimeClient {
       seat: pose.atSeat,
       map: pose.map,
       em: pose.emote,
+      name: this.selfMeta.name,
+      av: {
+        kind: this.selfMeta.kind,
+        presetId: this.selfMeta.presetId,
+        baseModelId: this.selfMeta.baseModelId,
+        scarfColour: this.selfMeta.scarfColour,
+      },
     }
     void this.channel.send({ type: "broadcast", event: "pos", payload: packet })
     return true
@@ -237,6 +277,8 @@ export class PublicRealtimeClient {
     this.currentChannelName = ""
     this.connected = false
     this.peerCount = 1
+    this.forcePoseNext = false
+    this.knownPeerUids.clear()
     this.callbacks.onStatusChange?.(false, 1)
   }
 }

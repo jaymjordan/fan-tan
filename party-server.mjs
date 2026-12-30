@@ -858,7 +858,7 @@ function normalizeAvatar(input) {
 }
 
 function sanitizePose(input) {
-  return {
+  const pose = {
     x: clampNum(input?.x, -10000, 10000, 0),
     y: clampNum(input?.y, -100, 200, 0),
     z: clampNum(input?.z, -10000, 10000, 0),
@@ -870,6 +870,9 @@ function sanitizePose(input) {
     emote: typeof input?.emote === "string" ? input.emote.slice(0, 28) : "",
     avatar: normalizeAvatar(input?.avatar),
   }
+  const nextName = nameOf(input?.name)
+  if (nextName) pose.name = nextName
+  return pose
 }
 
 function makeMember(name) {
@@ -1248,8 +1251,13 @@ export function createPartyServer() {
           return send(res, 200, { ok: true })
         }
         if (url.pathname === "/api/party/pose") {
-          found.member.pose = sanitizePose(input)
+          const nextPose = sanitizePose(input)
+          found.member.pose = nextPose
           found.member.poseAt = Date.now()
+          if (nextPose.name && nextPose.name !== found.member.name) {
+            found.member.name = nextPose.name
+            broadcastMembers(found.room)
+          }
           broadcastPoses(found.room)
           return send(res, 200, { ok: true })
         }

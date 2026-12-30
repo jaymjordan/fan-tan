@@ -22,10 +22,15 @@ import {
 } from "../src/game/publicMode"
 import { MINIGAME_SIGN_PLACEMENTS, createMinigameSigns } from "../src/world/minigameSigns"
 import { zoneAt } from "../src/world/city"
+import { characterHeightM } from "../src/content/characters"
 import {
   PHONE_MAX_UNIQUE_REMOTE_GLBS,
+  PublicPlayersManager,
   smoothRemotePose,
 } from "../src/game/publicPlayers"
+import { MultiplayerManager } from "../src/game/multiplayer"
+import { createNameplate } from "../src/world/nameplate"
+import * as THREE from "three"
 import {
   broadcastIntervalMs,
   realtimeChannelName,
@@ -162,6 +167,50 @@ describe("Supabase Realtime rate limiting and channel scoping", () => {
         seatChanged: false,
       }),
     ).toBe(true)
+
+    expect(
+      shouldBroadcastPose({
+        nowMs: 1010,
+        lastSentMs: 1000,
+        peerCount: 25,
+        moving: false,
+        wasMoving: false,
+        yawDelta: 0,
+        emote: "",
+        seatChanged: false,
+        force: true,
+      }),
+    ).toBe(true)
+  })
+})
+
+describe("character height and nameplate synchronization", () => {
+  it("resolves heights accurately for presets and custom base models", () => {
+    expect(characterHeightM({ kind: "preset", presetId: "duane", baseModelId: "jamal" })).toBe(1.88)
+    expect(characterHeightM({ kind: "preset", presetId: "jupiter", baseModelId: "rowan" })).toBe(0.95)
+    expect(characterHeightM({ kind: "preset", presetId: "scott", baseModelId: "owen" })).toBe(1.8)
+    expect(characterHeightM({ kind: "preset", presetId: "delilah", baseModelId: "hero" })).toBe(1.66)
+    expect(characterHeightM({ kind: "custom", presetId: null, baseModelId: "hero" })).toBe(1.6)
+    expect(characterHeightM({ kind: "custom", presetId: null, baseModelId: "jamal" })).toBe(1.88)
+    expect(characterHeightM(null)).toBe(1.6)
+  })
+
+  it("positions nameplates above each character height and supports 18-char names", () => {
+    const np = createNameplate("MaximilianVictoria", 1.88)
+    expect(np.sprite.position.y).toBeCloseTo(2.16, 2)
+    expect(np.tex.colorSpace).toBe(THREE.SRGBColorSpace)
+    np.update("Jupiter", 0.95, true)
+    expect(np.sprite.position.y).toBeCloseTo(1.23, 2)
+    np.dispose()
+  })
+
+  it("does not expose or reuse local heroTemplate in remote player managers", () => {
+    const scene = new THREE.Scene()
+    const pub = new PublicPlayersManager(scene, () => {}, () => {})
+    const mp = new MultiplayerManager(scene, () => {}, () => {})
+    expect("setHeroTemplate" in pub).toBe(false)
+    expect("setHeroTemplate" in mp).toBe(false)
+    expect(typeof mp.forceSyncNow).toBe("function")
   })
 })
 

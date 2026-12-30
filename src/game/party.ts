@@ -20,6 +20,7 @@ export type RemotePose = {
   map: string
   outfit: string
   emote: string
+  name?: string
   avatar?: PartyAvatarSummary | null
 }
 

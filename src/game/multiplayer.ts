@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js"
 import { outfitById } from "../content/config"
 import {
+  characterHeightM,
   normalizeCharacterSelection,
   resolveCharacterModelUrl,
 } from "../content/characters"
@@ -14,6 +15,7 @@ import {
   shouldLoadNpc,
   shouldUnloadNpc,
 } from "../world/memory"
+import { createNameplate, type NameplateRig } from "../world/nameplate"
 import { heroTimeScaleForSpeed } from "./controls"
 import { emoteDefById } from "./publicMode"
 import {
@@ -49,10 +51,9 @@ interface SpeechBubbleEntry {
 interface RemoteAvatar {
   id: string
   name: string
+  heightM: number
   root: THREE.Group
-  nameplate: THREE.Sprite
-  nameplateCanvas: HTMLCanvasElement
-  nameplateTex: THREE.CanvasTexture
+  nameplate: NameplateRig
   speaking: boolean
   bubble: SpeechBubbleEntry | null
   emoteBadge: EmoteBadgeEntry | null
@@ -78,47 +79,6 @@ interface RemoteAvatar {
 
 function removeChild(parent: THREE.Group, child: THREE.Object3D): void {
   ;(parent as THREE.Group & { remove(obj: THREE.Object3D): void }).remove(child)
-}
-
-function drawNameplateCanvas(canvas: HTMLCanvasElement, name: string, speaking: boolean): void {
-  const ctx = canvas.getContext("2d")
-  if (!ctx) return
-  ctx.clearRect(0, 0, 256, 64)
-  ctx.fillStyle = speaking ? "rgba(24, 52, 36, 0.88)" : "rgba(18, 22, 28, 0.78)"
-  ctx.beginPath()
-  ctx.roundRect(12, 12, 232, 40, 20)
-  ctx.fill()
-  if (speaking) {
-    ctx.strokeStyle = "#7de8a5"
-    ctx.lineWidth = 2.5
-    ctx.stroke()
-    ctx.fillStyle = "#7de8a5"
-    ctx.beginPath()
-    ctx.arc(34, 32, 6, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  ctx.font = "600 24px system-ui, -apple-system, sans-serif"
-  ctx.textAlign = "center"
-  ctx.textBaseline = "middle"
-  ctx.fillStyle = "#f7eedb"
-  ctx.fillText(name.slice(0, 14), speaking ? 136 : 128, 33)
-}
-
-function makeNameplateSprite(name: string): {
-  sprite: THREE.Sprite
-  canvas: HTMLCanvasElement
-  tex: THREE.CanvasTexture
-} {
-  const canvas = document.createElement("canvas")
-  canvas.width = 256
-  canvas.height = 64
-  drawNameplateCanvas(canvas, name, false)
-  const tex = new THREE.CanvasTexture(canvas)
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
-  const sprite = new THREE.Sprite(mat)
-  sprite.position.set(0, 1.88, 0)
-  sprite.scale.set(1.2, 0.3, 1)
-  return { sprite, canvas, tex }
 }
 
 function wrapBubbleLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
@@ -224,8 +184,6 @@ export class MultiplayerManager {
   private lastSendMs = 0
   private lastSentKey = ""
   private pendingEmote = ""
-  private heroTemplate: THREE.Group | null = null
-  private heroClips: THREE.AnimationClip[] = []
   private connected = false
   private comms: CommsManager | null = null
   private localBubble: SpeechBubbleEntry | null = null
@@ -273,14 +231,9 @@ export class MultiplayerManager {
     return out
   }
 
-  setHeroTemplate(model: THREE.Group, animations: THREE.AnimationClip[]): void {
-    this.heroTemplate = model
-    this.heroClips = animations
-    for (const avatar of this.avatars.values()) {
-      if (!avatar.modelRoot || avatar.loadedUrl === null) {
-        void this.upgradeAvatarModel(avatar)
-      }
-    }
+  forceSyncNow(): void {
+    this.lastSendMs = 0
+    this.lastSentKey = ""
   }
 
   getSession(): PartySession | null {
@@ -413,8 +366,7 @@ export class MultiplayerManager {
     disposeEmoteBadge(avatar.root, avatar.emoteBadge)
     avatar.emoteBadge = null
     this.unloadAvatarModel(avatar)
-    ;(avatar.nameplateTex as THREE.CanvasTexture & { dispose(): void }).dispose()
-    ;(avatar.nameplate.material as THREE.SpriteMaterial & { dispose(): void }).dispose()
+    avatar.nameplate.dispose()
     removeChild(this.group, avatar.root)
   }
 
@@ -486,24 +438,24 @@ export class MultiplayerManager {
 
   private upsertAvatar(member: RemoteMember): void {
     const summary = member.pose.avatar ?? null
-    const targetUrl = summary
-      ? resolveCharacterModelUrl(normalizeCharacterSelection(summary, member.name))
-      : "/models/hero_animated.glb"
+    const nextName = member.pose.name || member.name
+    const selection = summary ? normalizeCharacterSelection(summary, nextName) : null
+    const targetUrl = selection ? resolveCharacterModelUrl(selection) : "/models/hero_animated.glb"
+    const heightM = characterHeightM(selection)
     let avatar = this.avatars.get(member.id)
     if (!avatar) {
       const root = new THREE.Group()
       root.position.set(member.pose.x, member.pose.y, member.pose.z)
       root.rotation.y = member.pose.yaw
-      const np = makeNameplateSprite(member.name)
+      const np = createNameplate(nextName, heightM, false)
       root.add(np.sprite)
       this.group.add(root)
       avatar = {
         id: member.id,
-        name: member.name,
+        name: nextName,
+        heightM,
         root,
-        nameplate: np.sprite,
-        nameplateCanvas: np.canvas,
-        nameplateTex: np.tex,
+        nameplate: np,
         speaking: false,
         bubble: null,
         emoteBadge: null,
@@ -531,6 +483,12 @@ export class MultiplayerManager {
       this.onChange()
     }
 
+    const nameChanged = nextName !== avatar.name
+    avatar.name = nextName
+    avatar.heightM = heightM
+    avatar.nameplate.update(avatar.name, avatar.heightM, avatar.speaking)
+    if (nameChanged) this.onChange()
+
     avatar.targetPos.set(member.pose.x, member.pose.y, member.pose.z)
     avatar.targetYaw = member.pose.yaw
     avatar.speed = member.pose.speed
@@ -540,8 +498,9 @@ export class MultiplayerManager {
     avatar.avatarSummary = summary
     avatar.modelUrl = targetUrl
     avatar.outfit = member.pose.outfit
-    if (urlChanged && avatar.modelRoot) {
-      this.unloadAvatarModel(avatar)
+    if (urlChanged) {
+      if (avatar.modelRoot) this.unloadAvatarModel(avatar)
+      if (!avatar.loading) void this.upgradeAvatarModel(avatar)
     } else {
       this.applyScarf(avatar)
     }
@@ -553,6 +512,7 @@ export class MultiplayerManager {
         if (typeof document !== "undefined") {
           disposeEmoteBadge(avatar.root, avatar.emoteBadge)
           avatar.emoteBadge = createEmoteBadgeSprite(def.badgeText, performance.now())
+          avatar.emoteBadge.sprite.position.set(0, avatar.heightM + 0.68, 0)
           avatar.root.add(avatar.emoteBadge.sprite)
         }
         this.onToast(`${avatar.name} ${def.toastSuffix}`)
@@ -561,47 +521,36 @@ export class MultiplayerManager {
   }
 
   private async upgradeAvatarModel(avatar: RemoteAvatar): Promise<void> {
-    if (avatar.loading || avatar.modelRoot) return
+    if (avatar.loading || (avatar.modelRoot && avatar.loadedUrl === avatar.modelUrl)) return
     avatar.loading = true
+    const wantUrl = avatar.modelUrl
+    let retryNewest = false
     try {
-      const wantUrl = avatar.modelUrl
-      const useFallbackTemplate =
-        wantUrl === "/models/hero_animated.glb" ||
-        (this.phone && this.uniqueLoadedUrlCount() >= PHONE_MAX_UNIQUE_REMOTE_GLBS && !this.modelCache.has(wantUrl))
+      const capFallback =
+        this.phone &&
+        wantUrl !== "/models/hero_animated.glb" &&
+        this.uniqueLoadedUrlCount() >= PHONE_MAX_UNIQUE_REMOTE_GLBS &&
+        !this.modelCache.has(wantUrl)
+      const fetchUrl = capFallback ? "/models/hero_animated.glb" : wantUrl
 
-      let cloned: THREE.Group | null = null
-      let clips: THREE.AnimationClip[] = []
-      let resolvedUrl: string | null = null
-
-      if (useFallbackTemplate && this.heroTemplate) {
-        cloned = cloneSkinned(this.heroTemplate) as THREE.Group
-        clips = this.heroClips
-        resolvedUrl = "/models/hero_animated.glb"
-      } else if (wantUrl !== "/models/hero_animated.glb") {
-        let cached = this.modelCache.get(wantUrl)
-        if (!cached) {
-          cached = loadGameGltf(wantUrl)
-          this.modelCache.set(wantUrl, cached)
-        }
-        const gltf = await cached
-        if (!this.avatars.has(avatar.id) || avatar.modelUrl !== wantUrl) {
-          this.releaseUnusedCache(wantUrl)
-          return
-        }
-        cloned = cloneSkinned(gltf.scene) as THREE.Group
-        clips = gltf.animations
-        resolvedUrl = wantUrl
+      let cached = this.modelCache.get(fetchUrl)
+      if (!cached) {
+        cached = loadGameGltf(fetchUrl)
+        this.modelCache.set(fetchUrl, cached)
       }
-
-      if (!cloned) {
-        if (!avatar.modelRoot) {
-          const fallback = makeFallbackBody()
-          avatar.root.add(fallback)
-          avatar.modelRoot = fallback
-          avatar.loadedUrl = null
-        }
+      const gltf = await cached
+      if (!this.avatars.has(avatar.id)) {
+        this.releaseUnusedCache(fetchUrl)
         return
       }
+      if (avatar.modelUrl !== wantUrl) {
+        this.releaseUnusedCache(fetchUrl)
+        retryNewest = true
+        return
+      }
+
+      const cloned = cloneSkinned(gltf.scene) as THREE.Group
+      const clips = gltf.animations
 
       cloned.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -610,9 +559,13 @@ export class MultiplayerManager {
           obj.frustumCulled = false
         }
       })
+
+      if (avatar.modelRoot) {
+        this.unloadAvatarModel(avatar)
+      }
       avatar.root.add(cloned)
       avatar.modelRoot = cloned
-      avatar.loadedUrl = resolvedUrl
+      avatar.loadedUrl = fetchUrl
 
       const mixer = new THREE.AnimationMixer(cloned)
       const clipMap = Object.fromEntries(clips.map((c) => [c.name, c]))
@@ -634,9 +587,17 @@ export class MultiplayerManager {
       avatar.accessories = attachAvatarAccessories(cloned)
       this.applyScarf(avatar)
     } catch {
-      /* ignore failed remote model fetch */
+      if (!avatar.modelRoot && this.avatars.has(avatar.id)) {
+        const fallback = makeFallbackBody()
+        avatar.root.add(fallback)
+        avatar.modelRoot = fallback
+        avatar.loadedUrl = null
+      }
     } finally {
       avatar.loading = false
+      if (retryNewest && this.avatars.has(avatar.id)) {
+        void this.upgradeAvatarModel(avatar)
+      }
     }
   }
 
@@ -658,7 +619,7 @@ export class MultiplayerManager {
       const avKey = local.avatar
         ? `${local.avatar.kind}:${local.avatar.presetId ?? ""}:${local.avatar.baseModelId}:${local.avatar.scarfColour ?? ""}`
         : ""
-      const key = `${local.x.toFixed(2)}|${local.y.toFixed(2)}|${local.z.toFixed(2)}|${local.yaw.toFixed(2)}|${local.speed.toFixed(1)}|${local.atSeat ? 1 : 0}|${local.map}|${local.outfit}|${avKey}|${this.pendingEmote}`
+      const key = `${local.name ?? ""}|${local.x.toFixed(2)}|${local.y.toFixed(2)}|${local.z.toFixed(2)}|${local.yaw.toFixed(2)}|${local.speed.toFixed(1)}|${local.atSeat ? 1 : 0}|${local.map}|${local.outfit}|${avKey}|${this.pendingEmote}`
       const interval = local.speed > 0.1 || key !== this.lastSentKey ? 95 : 1500
       if (nowMs - this.lastSendMs >= interval) {
         this.lastSendMs = nowMs
@@ -685,10 +646,10 @@ export class MultiplayerManager {
       const isSpeaking = Boolean(peerVoiceStates?.[avatar.id]?.voice.speaking)
       if (isSpeaking !== avatar.speaking) {
         avatar.speaking = isSpeaking
-        drawNameplateCanvas(avatar.nameplateCanvas, avatar.name, isSpeaking)
-        avatar.nameplateTex.needsUpdate = true
+        avatar.nameplate.update(avatar.name, avatar.heightM, isSpeaking)
       }
       if (avatar.bubble) {
+        avatar.bubble.sprite.position.y = avatar.heightM + 0.72
         const remaining = avatar.bubble.expiresAt - nowMs
         if (remaining <= 0) {
           disposeSpeechBubble(avatar.root, avatar.bubble)
@@ -705,7 +666,7 @@ export class MultiplayerManager {
         } else {
           const ageSec = Math.max(0, (nowMs - avatar.emoteBadge.startedAt) / 1000)
           const rise = Math.min(0.24, ageSec * 0.14)
-          avatar.emoteBadge.sprite.position.set(0, 2.34 + rise, 0)
+          avatar.emoteBadge.sprite.position.set(0, avatar.heightM + 0.68 + rise, 0)
           avatar.emoteBadge.mat.opacity = remaining < 800 ? Math.max(0, remaining / 800) : 1
         }
       }

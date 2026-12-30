@@ -1,6 +1,7 @@
 import * as THREE from "three"
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js"
 import {
+  characterHeightM,
   normalizeCharacterSelection,
   resolveCharacterModelUrl,
   type CharacterSelection,
@@ -19,6 +20,7 @@ import {
   shouldLoadNpc,
   shouldUnloadNpc,
 } from "../world/memory"
+import { createNameplate, type NameplateRig } from "../world/nameplate"
 import { heroTimeScaleForSpeed } from "./controls"
 import { emoteDefById, type PublicEmoteKind } from "./publicMode"
 
@@ -85,6 +87,7 @@ function animateEmoteBadge(
   baseY: number,
   baseZ: number,
   nowMs: number,
+  heightOffset = 2.34,
 ): EmoteBadgeEntry | null {
   if (!entry) return null
   const remaining = entry.expiresAt - nowMs
@@ -94,7 +97,7 @@ function animateEmoteBadge(
   }
   const ageSec = Math.max(0, (nowMs - entry.startedAt) / 1000)
   const rise = Math.min(0.24, ageSec * 0.14)
-  entry.sprite.position.set(baseX, baseY + 2.34 + rise, baseZ)
+  entry.sprite.position.set(baseX, baseY + heightOffset + rise, baseZ)
   entry.mat.opacity = remaining < EMOTE_BADGE_FADE_MS ? Math.max(0, remaining / EMOTE_BADGE_FADE_MS) : 1
   return entry
 }
@@ -142,12 +145,12 @@ export function smoothRemotePose(input: SmoothedPoseInput): {
 type RemotePublicPlayer = {
   uid: string
   meta: PublicPresenceMeta
+  heightM: number
   modelUrl: string
   loadedUrl: string | null
   loading: boolean
   root: THREE.Group
-  nameplate: THREE.Sprite
-  nameplateTex: THREE.CanvasTexture
+  nameplate: NameplateRig
   emoteBadge: EmoteBadgeEntry | null
   modelRoot: THREE.Object3D | null
   accessories: AvatarAccessoryRig | null
@@ -170,42 +173,16 @@ type RemotePublicPlayer = {
   lastEmote: string
 }
 
-function makeNameplate(name: string): { sprite: THREE.Sprite; tex: THREE.CanvasTexture } {
-  const canvas = document.createElement("canvas")
-  canvas.width = 256
-  canvas.height = 64
-  const ctx = canvas.getContext("2d")
-  if (ctx) {
-    ctx.clearRect(0, 0, 256, 64)
-    ctx.fillStyle = "rgba(18, 22, 28, 0.78)"
-    ctx.beginPath()
-    ctx.roundRect(12, 12, 232, 40, 20)
-    ctx.fill()
-    ctx.font = "600 24px system-ui, -apple-system, sans-serif"
-    ctx.textAlign = "center"
-    ctx.textBaseline = "middle"
-    ctx.fillStyle = "#f7eedb"
-    ctx.fillText(name.slice(0, 14), 128, 33)
-  }
-  const tex = new THREE.CanvasTexture(canvas)
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false })
-  const sprite = new THREE.Sprite(mat)
-  sprite.position.set(0, 1.92, 0)
-  sprite.scale.set(1.2, 0.3, 1)
-  return { sprite, tex }
-}
-
 export class PublicPlayersManager {
   private readonly scene: THREE.Scene
   private readonly group = new THREE.Group()
   private readonly players = new Map<string, RemotePublicPlayer>()
+  private readonly pendingPoses = new Map<string, PublicPosePacket>()
   private readonly modelCache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>()
   private readonly realtime: PublicRealtimeClient
   private readonly onToast: (text: string) => void
   private readonly onStatus: (connected: boolean, count: number) => void
   private selfUid = ""
-  private heroTemplate: THREE.Group | null = null
-  private heroClips: THREE.AnimationClip[] = []
   private pendingEmote = ""
   private localEmoteBadge: EmoteBadgeEntry | null = null
   private active = false
@@ -226,11 +203,6 @@ export class PublicPlayersManager {
       onPose: (packet) => this.handlePose(packet),
       onStatusChange: (connected, count) => this.onStatus(connected, count),
     })
-  }
-
-  setHeroTemplate(model: THREE.Group, animations: THREE.AnimationClip[]): void {
-    this.heroTemplate = model
-    this.heroClips = animations
   }
 
   start(uid: string, map: string, selection: CharacterSelection): void {
@@ -293,60 +265,74 @@ export class PublicPlayersManager {
     }
   }
 
+  private upsertPlayerMeta(meta: PublicPresenceMeta): RemotePublicPlayer {
+    const normalized = normalizeCharacterSelection(meta)
+    const targetUrl = resolveCharacterModelUrl(normalized)
+    const heightM = characterHeightM(normalized)
+    let entry = this.players.get(meta.uid)
+    if (!entry) {
+      const root = new THREE.Group()
+      root.visible = false
+      const np = createNameplate(normalized.name, heightM, false)
+      root.add(np.sprite)
+      this.group.add(root)
+      entry = {
+        uid: meta.uid,
+        meta: { ...meta, name: normalized.name },
+        heightM,
+        modelUrl: targetUrl,
+        loadedUrl: null,
+        loading: false,
+        root,
+        nameplate: np,
+        emoteBadge: null,
+        modelRoot: null,
+        accessories: null,
+        mixer: null,
+        idleAction: null,
+        walkAction: null,
+        sitAction: null,
+        animState: "idle",
+        targetX: 34.91,
+        targetY: 0,
+        targetZ: -10.03,
+        targetYaw: 0,
+        vx: 0,
+        vz: 0,
+        speed: 0,
+        atSeat: false,
+        map: this.currentMap,
+        hasPose: false,
+        lastPoseMs: performance.now(),
+        lastEmote: "",
+      }
+      this.players.set(meta.uid, entry)
+    } else {
+      const urlChanged = entry.modelUrl !== targetUrl
+      entry.meta = { ...meta, name: normalized.name }
+      entry.heightM = heightM
+      entry.modelUrl = targetUrl
+      entry.nameplate.update(normalized.name, heightM, false)
+      if (urlChanged) {
+        if (entry.modelRoot) this.unloadPlayerModel(entry)
+        if (entry.hasPose && !entry.loading) void this.ensurePlayerModel(entry)
+      } else if (entry.accessories) {
+        entry.accessories.apply(normalized)
+      }
+    }
+    return entry
+  }
+
   private handlePresence(members: PublicPresenceMeta[]): void {
     const seen = new Set<string>()
     for (const meta of members) {
       if (meta.uid === this.selfUid) continue
       seen.add(meta.uid)
-      const normalized = normalizeCharacterSelection(meta)
-      const targetUrl = resolveCharacterModelUrl(normalized)
-      let entry = this.players.get(meta.uid)
-      if (!entry) {
-        const root = new THREE.Group()
-        root.visible = false
-        const np = makeNameplate(meta.name)
-        root.add(np.sprite)
-        this.group.add(root)
-        entry = {
-          uid: meta.uid,
-          meta,
-          modelUrl: targetUrl,
-          loadedUrl: null,
-          loading: false,
-          root,
-          nameplate: np.sprite,
-          nameplateTex: np.tex,
-          emoteBadge: null,
-          modelRoot: null,
-          accessories: null,
-          mixer: null,
-          idleAction: null,
-          walkAction: null,
-          sitAction: null,
-          animState: "idle",
-          targetX: 34.91,
-          targetY: 0,
-          targetZ: -10.03,
-          targetYaw: 0,
-          vx: 0,
-          vz: 0,
-          speed: 0,
-          atSeat: false,
-          map: this.currentMap,
-          hasPose: false,
-          lastPoseMs: performance.now(),
-          lastEmote: "",
-        }
-        this.players.set(meta.uid, entry)
-      } else {
-        const urlChanged = entry.modelUrl !== targetUrl
-        entry.meta = meta
-        entry.modelUrl = targetUrl
-        if (urlChanged && entry.modelRoot) {
-          this.unloadPlayerModel(entry)
-        } else if (entry.accessories) {
-          entry.accessories.apply(normalized)
-        }
+      this.upsertPlayerMeta(meta)
+      const pending = this.pendingPoses.get(meta.uid)
+      if (pending) {
+        this.pendingPoses.delete(meta.uid)
+        this.applyPosePacket(pending)
       }
     }
 
@@ -360,6 +346,35 @@ export class PublicPlayersManager {
 
   private handlePose(packet: PublicPosePacket): void {
     if (packet.id === this.selfUid) return
+    let entry = this.players.get(packet.id)
+    if (!entry) {
+      if (packet.av) {
+        entry = this.upsertPlayerMeta({
+          uid: packet.id,
+          name: packet.name ?? "Visitor",
+          kind: packet.av.kind,
+          presetId: packet.av.presetId,
+          baseModelId: packet.av.baseModelId,
+          scarfColour: packet.av.scarfColour,
+        })
+      } else {
+        this.pendingPoses.set(packet.id, packet)
+        return
+      }
+    } else if (packet.av || packet.name) {
+      this.upsertPlayerMeta({
+        uid: packet.id,
+        name: packet.name ?? entry.meta.name,
+        kind: packet.av?.kind ?? entry.meta.kind,
+        presetId: packet.av ? packet.av.presetId : entry.meta.presetId,
+        baseModelId: packet.av?.baseModelId ?? entry.meta.baseModelId,
+        scarfColour: packet.av ? packet.av.scarfColour : entry.meta.scarfColour,
+      })
+    }
+    this.applyPosePacket(packet)
+  }
+
+  private applyPosePacket(packet: PublicPosePacket): void {
     const entry = this.players.get(packet.id)
     if (!entry) return
     if (!entry.hasPose) {
@@ -386,6 +401,7 @@ export class PublicPlayersManager {
         if (typeof document !== "undefined") {
           disposeEmoteBadge(entry.root, entry.emoteBadge)
           const badge = createEmoteBadgeSprite(def.badgeText, performance.now())
+          badge.sprite.position.set(0, entry.heightM + 0.68, 0)
           entry.root.add(badge.sprite)
           entry.emoteBadge = badge
         }
@@ -403,37 +419,36 @@ export class PublicPlayersManager {
   }
 
   private async ensurePlayerModel(entry: RemotePublicPlayer): Promise<void> {
-    if (entry.loading || entry.modelRoot) return
+    if (entry.loading || (entry.modelRoot && entry.loadedUrl === entry.modelUrl)) return
     entry.loading = true
+    const wantUrl = entry.modelUrl
+    let retryNewest = false
     try {
-      const wantUrl = entry.modelUrl
-      const useFallbackTemplate =
-        wantUrl === "/models/hero_animated.glb" ||
-        (this.phone && this.uniqueLoadedUrlCount() >= PHONE_MAX_UNIQUE_REMOTE_GLBS && !this.modelCache.has(wantUrl))
+      const capFallback =
+        this.phone &&
+        wantUrl !== "/models/hero_animated.glb" &&
+        this.uniqueLoadedUrlCount() >= PHONE_MAX_UNIQUE_REMOTE_GLBS &&
+        !this.modelCache.has(wantUrl)
+      const fetchUrl = capFallback ? "/models/hero_animated.glb" : wantUrl
 
-      let cloned: THREE.Group | null = null
-      let clips: THREE.AnimationClip[] = []
-      let resolvedUrl = "/models/hero_animated.glb"
-
-      if (useFallbackTemplate && this.heroTemplate) {
-        cloned = cloneSkinned(this.heroTemplate) as THREE.Group
-        clips = this.heroClips
-        resolvedUrl = "/models/hero_animated.glb"
-      } else {
-        let cached = this.modelCache.get(wantUrl)
-        if (!cached) {
-          cached = loadGameGltf(wantUrl)
-          this.modelCache.set(wantUrl, cached)
-        }
-        const gltf = await cached
-        if (!this.players.has(entry.uid)) {
-          this.releaseUnusedCache(wantUrl)
-          return
-        }
-        cloned = cloneSkinned(gltf.scene) as THREE.Group
-        clips = gltf.animations
-        resolvedUrl = wantUrl
+      let cached = this.modelCache.get(fetchUrl)
+      if (!cached) {
+        cached = loadGameGltf(fetchUrl)
+        this.modelCache.set(fetchUrl, cached)
       }
+      const gltf = await cached
+      if (!this.players.has(entry.uid)) {
+        this.releaseUnusedCache(fetchUrl)
+        return
+      }
+      if (entry.modelUrl !== wantUrl) {
+        this.releaseUnusedCache(fetchUrl)
+        retryNewest = true
+        return
+      }
+
+      const cloned = cloneSkinned(gltf.scene) as THREE.Group
+      const clips = gltf.animations
 
       cloned.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -443,6 +458,9 @@ export class PublicPlayersManager {
         }
       })
 
+      if (entry.modelRoot) {
+        this.unloadPlayerModel(entry)
+      }
       const accessories = attachAvatarAccessories(cloned)
       accessories.apply(normalizeCharacterSelection(entry.meta))
 
@@ -464,12 +482,15 @@ export class PublicPlayersManager {
       entry.mixer = mixer
       entry.accessories = accessories
       entry.modelRoot = cloned
-      entry.loadedUrl = resolvedUrl
+      entry.loadedUrl = fetchUrl
       entry.root.add(cloned)
     } catch {
       /* ignore failed remote model fetch */
     } finally {
       entry.loading = false
+      if (retryNewest && this.players.has(entry.uid)) {
+        void this.ensurePlayerModel(entry)
+      }
     }
   }
 
@@ -507,14 +528,14 @@ export class PublicPlayersManager {
     disposeEmoteBadge(entry.root, entry.emoteBadge)
     entry.emoteBadge = null
     this.unloadPlayerModel(entry)
-    entry.nameplateTex.dispose()
-    ;(entry.nameplate.material as THREE.SpriteMaterial).dispose()
+    entry.nameplate.dispose()
     this.group.remove(entry.root)
   }
 
   private clearAll(): void {
     disposeEmoteBadge(this.group, this.localEmoteBadge)
     this.localEmoteBadge = null
+    this.pendingPoses.clear()
     for (const entry of this.players.values()) {
       this.disposePlayer(entry)
     }
@@ -558,7 +579,7 @@ export class PublicPlayersManager {
       entry.root.visible = sameMap
       if (!sameMap) continue
 
-      entry.emoteBadge = animateEmoteBadge(entry.root, entry.emoteBadge, 0, 0, 0, nowMs)
+      entry.emoteBadge = animateEmoteBadge(entry.root, entry.emoteBadge, 0, 0, 0, nowMs, entry.heightM + 0.68)
 
       const dist = Math.hypot(entry.targetX - local.x, entry.targetZ - local.z)
       if (!entry.modelRoot && !entry.loading && shouldLoadNpc(dist)) {

@@ -297,6 +297,15 @@ export function resolveCharacterModelUrl(selection: CharacterSelection): string 
   return baseModelById(selection.baseModelId).modelUrl
 }
 
+/** Returns the target height in metres for a preset or custom character selection. */
+export function characterHeightM(selection: Partial<CharacterSelection> | null | undefined): number {
+  if (selection?.kind === "preset") {
+    const preset = familyPresetById(selection.presetId)
+    if (preset) return preset.heightM
+  }
+  return baseModelById(selection?.baseModelId).heightM
+}
+
 /** Temporary toggle opening the 7 Family & Friends presets to everyone. Set to false to re-enable invite-only gating. */
 export const FAMILY_CAST_PUBLIC = true
 

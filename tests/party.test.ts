@@ -43,7 +43,7 @@ describe("shared family route", () => {
     expect(partyProgress(state, stops)).toEqual({ counts: [1, 1, 1, 1], together: 0, finished: false })
   })
 
-  it("supports optional avatar summary on RemotePose", () => {
+  it("supports optional name and avatar summary on RemotePose", () => {
     const pose: RemotePose = {
       x: 1,
       y: 0,
@@ -54,6 +54,7 @@ describe("shared family route", () => {
       map: "victoria",
       outfit: "casual",
       emote: "cheer:123",
+      name: "Jay",
       avatar: {
         kind: "preset",
         presetId: "jay",
@@ -61,6 +62,7 @@ describe("shared family route", () => {
         scarfColour: "#2f6d5a",
       },
     }
+    expect(pose.name).toBe("Jay")
     expect(pose.avatar?.presetId).toBe("jay")
     expect(pose.avatar?.scarfColour).toBe("#2f6d5a")
   })

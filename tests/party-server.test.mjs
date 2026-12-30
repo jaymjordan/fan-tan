@@ -564,3 +564,48 @@ test("sanitizes and preserves avatar summaries on party poses", async () => {
     scarfColour: null,
   })
 })
+
+test("updates member display name live via party pose and broadcasts members", async () => {
+  const created = await post("create", { name: "Visitor" })
+  const roomCode = created.value.state.code
+  const p1 = { code: roomCode, token: created.value.token }
+  const joined = await post("join", { code: roomCode, name: "Delilah" })
+  const p2 = { code: roomCode, token: joined.value.token }
+
+  const ac = new AbortController()
+  const streamP2 = await openSseReader(`${base}/api/party/stream?code=${roomCode}&token=${p2.token}`, ac.signal)
+  await streamP2.waitFor((e) => e.event === "members" && e.data.members.length === 2)
+
+  const res = await post("pose", {
+    ...p1,
+    name: "Duane",
+    x: 2,
+    y: 0,
+    z: 3,
+    yaw: 0,
+    speed: 0,
+    atSeat: false,
+    map: "victoria",
+    outfit: "casual",
+    emote: "",
+    avatar: {
+      kind: "preset",
+      presetId: "duane",
+      baseModelId: "jamal",
+      scarfColour: null,
+    },
+  })
+  assert.equal(res.status, 200)
+
+  const updatedMembers = await streamP2.waitFor(
+    (e) => e.event === "members" && e.data.members.some((m) => m.name === "Duane"),
+  )
+  assert.ok(updatedMembers.data.members.some((m) => m.name === "Duane"))
+
+  const posesForP2 = await (await fetch(`${base}/api/party/poses?code=${roomCode}&token=${p2.token}`)).json()
+  assert.equal(posesForP2.members[0].name, "Duane")
+  assert.equal(posesForP2.members[0].pose.name, "Duane")
+  assert.equal(posesForP2.members[0].pose.avatar.presetId, "duane")
+
+  ac.abort()
+})
