@@ -49,10 +49,14 @@ describe("minigame viewport framing", () => {
   it("mounts every minigame full-viewport without inset aspect-ratio boxes or fixed sidebars", () => {
     for (const rel of MINIGAME_FILES) {
       const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8")
+      const gpuSrc =
+        rel === "src/minigames/pinball.ts"
+          ? fs.readFileSync(path.resolve(process.cwd(), "src/minigames/pinball/scene.ts"), "utf8")
+          : src
       expect(src, `${rel} should mount via mountMinigameOverlay`).toContain("mountMinigameOverlay(")
       expect(src, `${rel} should unmount via unmountMinigameOverlay`).toContain("unmountMinigameOverlay(")
-      expect(src, `${rel} should use minigamePixelRatio`).toContain("minigamePixelRatio()")
-      expect(src, `${rel} should use minigameShadowMapSize`).toContain("minigameShadowMapSize()")
+      expect(gpuSrc, `${rel} should use minigamePixelRatio`).toContain("minigamePixelRatio()")
+      expect(gpuSrc, `${rel} should use minigameShadowMapSize`).toContain("minigameShadowMapSize()")
       expect(src, `${rel} should not box its canvas with aspect-ratio`).not.toContain("aspect-ratio:")
       expect(src, `${rel} should not use a fixed 186px sidebar`).not.toContain("width:186px")
       expect(src, `${rel} should not use a fixed 240px sidebar`).not.toContain("grid-template-columns:240px 1fr")
