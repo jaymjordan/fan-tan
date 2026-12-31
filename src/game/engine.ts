@@ -63,6 +63,7 @@ import { makeEnvironmentTexture } from "../world/textures"
 import { insideBusPack } from "../world/busPackGeometry"
 import { DOUGLAS_SHOT } from "../world/douglasSidewalks"
 import { CARILLON_CENTRE, CARILLON_SHOT } from "../world/carillonTower"
+import { BLUE_BRIDGE_CENTRE, BLUE_BRIDGE_SHOT } from "../world/blueBridge"
 import { THRIFT_STREET_SHOT } from "../world/thriftShop"
 import { EMPRESS_FRONT_SHOT, EMPRESS_HARBOUR_SHOT } from "../world/empressHotel"
 import {
@@ -267,7 +268,7 @@ export function boot(root: HTMLElement): void {
   const previewParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : null
   const clockParam = Number(previewParams?.get("clock") ?? Number.NaN)
   const defaultClock =
-    shotParam === "empress_dusk" || shotParam === "empress_harbour_dusk" ? 19.1 : 15.4
+    shotParam === "empress_dusk" || shotParam === "empress_harbour_dusk" || shotParam === "blue_bridge_dusk" ? 19.1 : 15.4
   let clock = Number.isFinite(clockParam) && clockParam >= 7.6 && clockParam <= 21.5 ? clockParam : defaultClock
   let rainOn = previewParams?.get("rain") === "1"
   let rainBlend = rainOn ? 1 : 0
@@ -934,6 +935,104 @@ export function boot(root: HTMLElement): void {
       })
       .catch(() => handleMinigameLoadError(seq))
   }
+
+  function launchCarillonTsunami(): void {
+    const seq = prepMinigameLaunch()
+    void import("../minigames/carillonTsunami")
+      .then(({ openCarillonTsunamiOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openCarillonTsunamiOverlay(
+          stageEl,
+          (res) => {
+            if (save && gameMode === "story") {
+              save.mood = Math.min(100, save.mood + (res.finished ? 8 : 4))
+              persist()
+              sync()
+            }
+            awardPublicStamp("tsunami", Math.round(res.maxHeightM * 10) / 10)
+            playChime(res.finished ? "quest" : "clue")
+            pushToast(
+              res.finished
+                ? `Reached the Carillon belfry! Place #${res.place}/${res.totalClimbers}`
+                : `Climbed ${res.maxHeightM.toFixed(1)} m ahead of the wave`,
+            )
+          },
+          () => {
+            resumeFromMinigame()
+          },
+          multiplayer.getSession(),
+          currentMinigameIdentity(),
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
+  }
+
+  function launchEmpressLava(): void {
+    const seq = prepMinigameLaunch()
+    void import("../minigames/empressLava")
+      .then(({ openEmpressLavaOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openEmpressLavaOverlay(
+          stageEl,
+          (res) => {
+            if (save && gameMode === "story") {
+              save.mood = Math.min(100, save.mood + (res.place === 1 ? 8 : 4))
+              persist()
+              sync()
+            }
+            awardPublicStamp("lava", res.score)
+            playChime(res.place === 1 ? "quest" : "clue")
+            pushToast(
+              res.place === 1
+                ? `Last guest standing in the Empress! ${res.score} pts`
+                : `Empress Floor Is Lava: ${res.score} pts (#${res.place}/${res.totalPlayers})`,
+            )
+          },
+          () => {
+            resumeFromMinigame()
+          },
+          multiplayer.getSession(),
+          currentMinigameIdentity(),
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
+  }
+
+  function launchBlueBridge(): void {
+    const seq = prepMinigameLaunch()
+    void import("../minigames/blueBridgeRunner")
+      .then(({ openBlueBridgeOverlay }) => {
+        if (seq !== minigameLaunchSeq) return
+        loadingMinigame = false
+        closeMinigame = openBlueBridgeOverlay(
+          stageEl,
+          (res) => {
+            if (save && gameMode === "story") {
+              save.mood = Math.min(100, save.mood + (res.finished ? 8 : 4))
+              persist()
+              sync()
+            }
+            if (res.finished) {
+              awardPublicStamp("blue-bridge", Math.round(res.timeSec * 10) / 10)
+            }
+            playChime(res.place === 1 ? "quest" : "clue")
+            pushToast(
+              res.finished
+                ? `Crossed the Blue Bridge in ${res.timeSec.toFixed(1)}s! Place #${res.place}/${res.totalRunners}`
+                : `Blue Bridge Dash: ${res.distanceM} m reached`,
+            )
+          },
+          () => {
+            resumeFromMinigame()
+          },
+          multiplayer.getSession(),
+          currentMinigameIdentity(),
+        )
+      })
+      .catch(() => handleMinigameLoadError(seq))
+  }
   const fpsOverlay = document.createElement("div")
   fpsOverlay.hidden = true
   fpsOverlay.style.cssText =
@@ -1559,6 +1658,18 @@ export function boot(root: HTMLElement): void {
         dogYaw = CARILLON_SHOT.yaw
         return
       }
+      if (shotParam === "blue_bridge" || shotParam === "blue_bridge_dusk") {
+        px = BLUE_BRIDGE_SHOT.x
+        py = 0
+        pz = BLUE_BRIDGE_SHOT.z
+        yaw = BLUE_BRIDGE_SHOT.yaw
+        cameraYaw = BLUE_BRIDGE_SHOT.yaw
+        camDist = BLUE_BRIDGE_SHOT.camDist
+        dogX = BLUE_BRIDGE_SHOT.x + 1.2
+        dogZ = BLUE_BRIDGE_SHOT.z + 0.6
+        dogYaw = BLUE_BRIDGE_SHOT.yaw
+        return
+      }
       if (shotParam === "empress" || shotParam === "empress_dusk") {
         px = EMPRESS_FRONT_SHOT.x
         py = 0
@@ -1778,6 +1889,27 @@ export function boot(root: HTMLElement): void {
       cameraOverride = (_dt, cam, look) => {
         cam.position.set(camX, py + 3.2, camZ)
         look.set(CARILLON_CENTRE[0], 13.0, CARILLON_CENTRE[1])
+      }
+      return
+    }
+    if (shotParam === "blue_bridge" || shotParam === "blue_bridge_dusk") {
+      px = BLUE_BRIDGE_SHOT.x
+      py = 0
+      pz = BLUE_BRIDGE_SHOT.z
+      yaw = BLUE_BRIDGE_SHOT.yaw
+      cameraYaw = BLUE_BRIDGE_SHOT.yaw
+      camExtra = 0
+      camDist = BLUE_BRIDGE_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const camX = -256.0
+      const camY = 14.5
+      const camZ = 152.0
+      camera.position.set(camX, camY, camZ)
+      cameraLook.set(BLUE_BRIDGE_CENTRE[0], 4.0, BLUE_BRIDGE_CENTRE[1])
+      cameraOverride = (_dt, cam, look) => {
+        cam.position.set(camX, camY, camZ)
+        look.set(BLUE_BRIDGE_CENTRE[0], 4.0, BLUE_BRIDGE_CENTRE[1])
       }
       return
     }
@@ -2836,6 +2968,27 @@ export function boot(root: HTMLElement): void {
       cameraOverride = (_dt, cam, look) => {
         cam.position.set(camX, py + 3.2, camZ)
         look.set(CARILLON_CENTRE[0], 13.0, CARILLON_CENTRE[1])
+      }
+      return
+    }
+    if (shotParam === "blue_bridge" || shotParam === "blue_bridge_dusk") {
+      px = BLUE_BRIDGE_SHOT.x
+      py = 0
+      pz = BLUE_BRIDGE_SHOT.z
+      yaw = BLUE_BRIDGE_SHOT.yaw
+      cameraYaw = BLUE_BRIDGE_SHOT.yaw
+      camExtra = 0
+      camDist = BLUE_BRIDGE_SHOT.camDist
+      hero.group.position.set(px, py, pz)
+      hero.group.rotation.y = yaw
+      const camX = -256.0
+      const camY = 14.5
+      const camZ = 152.0
+      camera.position.set(camX, camY, camZ)
+      cameraLook.set(BLUE_BRIDGE_CENTRE[0], 4.0, BLUE_BRIDGE_CENTRE[1])
+      cameraOverride = (_dt, cam, look) => {
+        cam.position.set(camX, camY, camZ)
+        look.set(BLUE_BRIDGE_CENTRE[0], 4.0, BLUE_BRIDGE_CENTRE[1])
       }
       return
     }
@@ -4162,6 +4315,18 @@ export function boot(root: HTMLElement): void {
       launchBusRace()
       return
     }
+    if (hit.spot.id === "carillon_tsunami") {
+      launchCarillonTsunami()
+      return
+    }
+    if (hit.spot.id === "empress_lava") {
+      launchEmpressLava()
+      return
+    }
+    if (hit.spot.id === "blue_bridge_dash") {
+      launchBlueBridge()
+      return
+    }
     if (hit.spot.id === "bus_driver") {
       pluginContext.choose("Denise Okada", "Want to take the 30 double-decker for an after-hours run up Douglas?", [
         { label: "Start Bus Race (Route 30)", onPick: () => launchBusRace() },
@@ -5329,7 +5494,11 @@ export function boot(root: HTMLElement): void {
     minigameParam === "butter" ||
     minigameParam === "trivia" ||
     minigameParam === "mystery" ||
-    minigameParam === "ferry"
+    minigameParam === "ferry" ||
+    minigameParam === "tsunami" ||
+    minigameParam === "lava" ||
+    minigameParam === "bridge" ||
+    minigameParam === "blue-bridge"
   ) {
     if (!save) save = newGame("You", "Olly")
     screen = "play"
@@ -5339,6 +5508,9 @@ export function boot(root: HTMLElement): void {
     else if (minigameParam === "trivia") launchTriviaShow()
     else if (minigameParam === "mystery") launchMystery()
     else if (minigameParam === "ferry") launchSalishCrossing()
+    else if (minigameParam === "tsunami") launchCarillonTsunami()
+    else if (minigameParam === "lava") launchEmpressLava()
+    else if (minigameParam === "bridge" || minigameParam === "blue-bridge") launchBlueBridge()
     else if (minigameParam === "pinball") launchPinball()
     else launchBusRace()
   }

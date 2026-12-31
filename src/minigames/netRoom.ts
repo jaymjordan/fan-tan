@@ -9,6 +9,9 @@ export type MinigameId =
   | "butter-stacker"
   | "trivia"
   | "ferry"
+  | "carillon-tsunami"
+  | "empress-lava"
+  | "blue-bridge"
 
 export type MinigamePlayerIdentity = {
   id: string

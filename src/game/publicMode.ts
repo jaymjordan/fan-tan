@@ -133,6 +133,37 @@ export const PASSPORT_STAMPS: PassportStampDef[] = [
     scoreLabel: "Best streak",
     jump: { map: "chinatown", x: -42.6, z: 81.8, yaw: 0 },
   },
+  {
+    id: "tsunami",
+    spotId: "carillon_tsunami",
+    title: "Carillon Tsunami Climb",
+    place: "Netherlands Carillon Tower",
+    kind: "minigame",
+    scoreLabel: "Best climb",
+    unit: "m",
+    jump: { map: "chinatown", x: -92.0, z: 987.0, yaw: 0.65 },
+  },
+  {
+    id: "lava",
+    spotId: "empress_lava",
+    title: "Empress Floor Is Lava",
+    place: "Fairmont Empress Parlour",
+    kind: "minigame",
+    scoreLabel: "Best survival",
+    unit: "pts",
+    jump: { map: "chinatown", x: -72.0, z: 854.0, yaw: 1.55 },
+  },
+  {
+    id: "blue-bridge",
+    spotId: "blue_bridge_dash",
+    title: "Blue Bridge Dash",
+    place: "Johnson Street Bridge",
+    kind: "minigame",
+    scoreLabel: "Best time",
+    unit: "s",
+    lowerIsBetter: true,
+    jump: { map: "chinatown", x: -256.0, z: 113.5, yaw: -1.75 },
+  },
 ]
 
 export const LANDMARK_STAMPS: LandmarkStampDef[] = [
@@ -190,6 +221,33 @@ export const LANDMARK_STAMPS: LandmarkStampDef[] = [
     radius: 26,
     yaw: 0.2,
   },
+  {
+    id: "landmark:carillon",
+    title: "Netherlands Carillon Tower",
+    neighbourhood: "Royal BC Museum Plaza",
+    x: -82.3,
+    z: 997.0,
+    radius: 22,
+    yaw: 0.65,
+  },
+  {
+    id: "landmark:empress",
+    title: "Fairmont Empress Hotel",
+    neighbourhood: "Inner Harbour Front",
+    x: -50.7,
+    z: 857.5,
+    radius: 28,
+    yaw: 1.55,
+  },
+  {
+    id: "landmark:blue_bridge",
+    title: "The Blue Bridge",
+    neighbourhood: "Johnson Street · Inner Harbour",
+    x: -328.3,
+    z: 115.6,
+    radius: 42,
+    yaw: -1.75,
+  },
 ]
 
 /** Zero-texture scarf colour unlocks earned by collecting Victoria Passport stamps. */
@@ -207,9 +265,12 @@ export const QUICK_JUMP_SPOTS: QuickJumpSpot[] = [
   { id: "centennial", label: "Centennial Square", map: "chinatown", x: 116, z: 72, yaw: 0 },
   { id: "bus-stop", label: "Douglas Bus Stop", map: "chinatown", x: -32.2, z: -196.2, yaw: 0.4 },
   { id: "harbour", label: "Inner Harbour Ferry", map: "chinatown", x: -194.3, z: 917.2, yaw: 0 },
+  { id: "carillon", label: "Carillon Tower", map: "chinatown", x: -92.0, z: 987.0, yaw: 0.65 },
+  { id: "empress", label: "Fairmont Empress", map: "chinatown", x: -72.0, z: 854.0, yaw: 1.55 },
+  { id: "blue-bridge", label: "The Blue Bridge", map: "chinatown", x: -256.0, z: 113.5, yaw: -1.75 },
 ]
 
-/** Uniform prompt text for all 7 outdoor minigame spots. */
+/** Uniform prompt text for all 10 outdoor minigame spots. */
 export const MINIGAME_SPOT_PROMPTS: Record<string, string> = {
   fisgard_pinball: "Play 516 Fisgard Pinball",
   market_lift: "Play The Heritage Lift",
@@ -218,6 +279,9 @@ export const MINIGAME_SPOT_PROMPTS: Record<string, string> = {
   fantan_mystery: "Play Fan Tan Mystery",
   harbour_ferry_berth: "Play MV Salish Crossing",
   douglas_bus_race: "Play Douglas Bus Race",
+  carillon_tsunami: "Play Carillon Tsunami Climb",
+  empress_lava: "Play Empress Floor Is Lava",
+  blue_bridge_dash: "Play Blue Bridge Dash",
 }
 
 export function minigamePromptForSpot(spotId: string): string | null {

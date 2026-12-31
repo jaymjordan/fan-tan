@@ -1,0 +1,544 @@
+/**
+ * Pure deterministic logic for Blue Bridge Dash (Victoria's Johnson Street Bridge
+ * 3-lane 3D sprint minigame). Zero DOM or Three.js dependencies so Vitest runs fast.
+ */
+
+export const BRIDGE_FINISH_M = 400
+export const LANE_POSITIONS = [-2.35, 0, 2.35] as const
+export const BASE_RUN_SPEED = 14.5
+export const MAX_RUN_SPEED = 22.5
+export const COFFEE_BOOST_MULT = 1.38
+export const COFFEE_BOOST_SEC = 3.5
+export const GRAVITY = 26.0
+export const JUMP_VEL = 10.6
+export const RAMP_LAUNCH_VEL = 14.2
+export const SLIDE_DURATION = 0.65
+
+export type BridgeLane = -1 | 0 | 1
+
+export type BridgeObstacleKind =
+  | "barricade"
+  | "overhead_beam"
+  | "cyclist"
+  | "seagulls"
+  | "bascule_gap"
+
+export interface BridgeObstacle {
+  id: number
+  z: number
+  lane: BridgeLane | "all"
+  kind: BridgeObstacleKind
+  widthLanes: 1 | 3
+  rampZ?: number
+  gapLen?: number
+  speed?: number
+}
+
+export interface BridgePickup {
+  id: number
+  z: number
+  lane: BridgeLane
+  y: number
+  kind: "gear" | "coffee"
+  collected: boolean
+}
+
+export interface BasculeZone {
+  id: number
+  rampStartZ: number
+  gapStartZ: number
+  gapEndZ: number
+}
+
+export interface BridgeCourse {
+  seed: number
+  lengthM: number
+  obstacles: BridgeObstacle[]
+  pickups: BridgePickup[]
+  basculeZones: BasculeZone[]
+}
+
+export interface BridgeRunnerState {
+  id: string
+  name: string
+  colour: string
+  isBot: boolean
+  z: number
+  lane: BridgeLane
+  x: number
+  y: number
+  vy: number
+  slidingT: number
+  boostT: number
+  stumbleT: number
+  jumpCount: number
+  gears: number
+  streak: number
+  score: number
+  finished: boolean
+  finishTimeSec: number | null
+  airborneFromRamp: boolean
+}
+
+export interface BridgeStepInput {
+  laneDelta?: -1 | 0 | 1
+  jumpPressed?: boolean
+  slidePressed?: boolean
+}
+
+export interface BridgeStepEvents {
+  jumped: boolean
+  rampLaunched: boolean
+  slid: boolean
+  hitObstacle: boolean
+  splashed: boolean
+  pickedGear: boolean
+  pickedCoffee: boolean
+  finishedNow: boolean
+}
+
+const LANES: readonly BridgeLane[] = [-1, 0, 1]
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export function laneToX(lane: BridgeLane): number {
+  return LANE_POSITIONS[lane + 1]
+}
+
+export function createRunnerState(
+  id: string,
+  name: string,
+  colour: string,
+  isBot: boolean,
+  lane: BridgeLane = 0,
+): BridgeRunnerState {
+  return {
+    id,
+    name,
+    colour,
+    isBot,
+    z: 0,
+    lane,
+    x: laneToX(lane),
+    y: 0,
+    vy: 0,
+    slidingT: 0,
+    boostT: 0,
+    stumbleT: 0,
+    jumpCount: 0,
+    gears: 0,
+    streak: 0,
+    score: 0,
+    finished: false,
+    finishTimeSec: null,
+    airborneFromRamp: false,
+  }
+}
+
+/**
+ * Generates a deterministic 400 m sprint across the Johnson Street Blue Bridge
+ * with 4 lifting bascule drawbridge zones, barricades (never blocking all 3 lanes),
+ * overhead caution beams, swooping seagulls, approaching cyclists, gears, and coffee.
+ */
+export function generateBridgeCourse(seed: number): BridgeCourse {
+  const rng = mulberry32(seed || 1)
+  const obstacles: BridgeObstacle[] = []
+  const pickups: BridgePickup[] = []
+  const basculeZones: BasculeZone[] = []
+
+  let nextObsId = 1
+  let nextPickId = 1
+
+  const basculeCentres = [95, 185, 275, 355]
+  for (let i = 0; i < basculeCentres.length; i++) {
+    const gapStartZ = basculeCentres[i]
+    const rampStartZ = gapStartZ - 7.5
+    const gapLen = 8.5
+    const gapEndZ = gapStartZ + gapLen
+    basculeZones.push({ id: i + 1, rampStartZ, gapStartZ, gapEndZ })
+    obstacles.push({
+      id: nextObsId++,
+      z: gapStartZ,
+      lane: "all",
+      kind: "bascule_gap",
+      widthLanes: 3,
+      rampZ: rampStartZ,
+      gapLen,
+    })
+    // Arc of 4 golden bridge gears hovering above the open bascule gap
+    const arcLane = LANES[Math.floor(rng() * LANES.length)]
+    for (let g = 0; g < 4; g++) {
+      const t = (g + 0.5) / 4
+      pickups.push({
+        id: nextPickId++,
+        z: gapStartZ + t * gapLen,
+        lane: arcLane,
+        y: 1.9 + Math.sin(t * Math.PI) * 2.1,
+        kind: "gear",
+        collected: false,
+      })
+    }
+  }
+
+  const nearBascule = (z: number): boolean =>
+    basculeZones.some((b) => z >= b.rampStartZ - 11 && z <= b.gapEndZ + 11)
+
+  let nextCoffeeZ = 56
+  for (let z = 26; z < BRIDGE_FINISH_M - 16; z += 16 + rng() * 6) {
+    if (nearBascule(z)) continue
+
+    const roll = rng()
+    if (roll < 0.42) {
+      // Barricades: at most 2 of 3 lanes blocked so 1 lane is ALWAYS open
+      const openLane = LANES[Math.floor(rng() * 3)]
+      const blockCount = rng() < 0.55 ? 2 : 1
+      const candidates = LANES.filter((l) => l !== openLane)
+      for (let b = 0; b < blockCount; b++) {
+        obstacles.push({
+          id: nextObsId++,
+          z,
+          lane: candidates[b],
+          kind: "barricade",
+          widthLanes: 1,
+        })
+      }
+      // Reward gears along the open lane
+      pickups.push({
+        id: nextPickId++,
+        z,
+        lane: openLane,
+        y: 0.75,
+        kind: "gear",
+        collected: false,
+      })
+    } else if (roll < 0.68) {
+      // Overhead steel beam or swooping seagulls (duckable or dodgeable)
+      const kind: BridgeObstacleKind = rng() < 0.55 ? "overhead_beam" : "seagulls"
+      if (kind === "overhead_beam" && rng() < 0.4) {
+        obstacles.push({
+          id: nextObsId++,
+          z,
+          lane: "all",
+          kind,
+          widthLanes: 3,
+        })
+      } else {
+        const targetLane = LANES[Math.floor(rng() * 3)]
+        obstacles.push({
+          id: nextObsId++,
+          z,
+          lane: targetLane,
+          kind,
+          widthLanes: 1,
+        })
+      }
+    } else {
+      // Approaching commuter cyclist in 1 lane
+      const cycLane = LANES[Math.floor(rng() * 3)]
+      obstacles.push({
+        id: nextObsId++,
+        z,
+        lane: cycLane,
+        kind: "cyclist",
+        widthLanes: 1,
+        speed: 4.5 + rng() * 2.5,
+      })
+      const safeLane = LANES[(cycLane + 2) % 3]
+      pickups.push({
+        id: nextPickId++,
+        z: z - 2,
+        lane: safeLane,
+        y: 0.75,
+        kind: "gear",
+        collected: false,
+      })
+    }
+
+    if (z >= nextCoffeeZ) {
+      const cLane = LANES[Math.floor(rng() * 3)]
+      pickups.push({
+        id: nextPickId++,
+        z: z + 7.5,
+        lane: cLane,
+        y: 0.9,
+        kind: "coffee",
+        collected: false,
+      })
+      nextCoffeeZ += 52 + rng() * 14
+    }
+  }
+
+  // Opening line of 3 welcoming gears down the centre lane
+  for (let i = 0; i < 3; i++) {
+    pickups.push({
+      id: nextPickId++,
+      z: 10 + i * 3.5,
+      lane: 0,
+      y: 0.8,
+      kind: "gear",
+      collected: false,
+    })
+  }
+
+  return {
+    seed,
+    lengthM: BRIDGE_FINISH_M,
+    obstacles,
+    pickups,
+    basculeZones,
+  }
+}
+
+export function rampSurfaceHeightAt(z: number, zone: BasculeZone): number {
+  if (z < zone.rampStartZ || z > zone.gapStartZ) return 0
+  const t = (z - zone.rampStartZ) / Math.max(0.01, zone.gapStartZ - zone.rampStartZ)
+  return t * 2.2
+}
+
+export function obstacleCurrentZ(obs: BridgeObstacle, elapsedSec: number): number {
+  if (obs.kind !== "cyclist") return obs.z
+  return obs.z - (obs.speed ?? 5) * Math.max(0, elapsedSec - 0.5) * 0.25
+}
+
+export function runnerSpeedMps(runner: BridgeRunnerState, course: BridgeCourse): number {
+  const progress = Math.max(0, Math.min(1, runner.z / course.lengthM))
+  let speed = BASE_RUN_SPEED + (MAX_RUN_SPEED - BASE_RUN_SPEED) * progress
+  if (runner.boostT > 0) speed *= COFFEE_BOOST_MULT
+  if (runner.stumbleT > 0) speed *= 0.48
+  return speed
+}
+
+export function stepBridgeRunner(
+  runner: BridgeRunnerState,
+  input: BridgeStepInput,
+  course: BridgeCourse,
+  dt: number,
+  elapsedSec: number,
+  trackPickups = true,
+): BridgeStepEvents {
+  const events: BridgeStepEvents = {
+    jumped: false,
+    rampLaunched: false,
+    slid: false,
+    hitObstacle: false,
+    splashed: false,
+    pickedGear: false,
+    pickedCoffee: false,
+    finishedNow: false,
+  }
+
+  if (runner.finished) return events
+
+  const safeDt = Math.max(0, Math.min(0.05, dt))
+
+  if (input.laneDelta) {
+    const next = Math.max(-1, Math.min(1, runner.lane + input.laneDelta)) as BridgeLane
+    runner.lane = next
+  }
+
+  const targetX = laneToX(runner.lane)
+  runner.x += (targetX - runner.x) * (1 - Math.exp(-safeDt * 18))
+
+  if (runner.boostT > 0) runner.boostT = Math.max(0, runner.boostT - safeDt)
+  if (runner.stumbleT > 0) runner.stumbleT = Math.max(0, runner.stumbleT - safeDt)
+  if (runner.slidingT > 0) runner.slidingT = Math.max(0, runner.slidingT - safeDt)
+
+  if (input.slidePressed && runner.slidingT <= 0.08) {
+    runner.slidingT = SLIDE_DURATION
+    if (runner.y > 0.2 && runner.vy > -14) {
+      runner.vy = -14.5 // crisp fast-fall slam into slide
+    }
+    events.slid = true
+  }
+
+  if (input.jumpPressed && runner.jumpCount < 2) {
+    runner.vy = runner.jumpCount === 0 ? JUMP_VEL : JUMP_VEL * 0.92
+    runner.jumpCount += 1
+    runner.slidingT = 0
+    events.jumped = true
+  }
+
+  const prevZ = runner.z
+  const speed = runnerSpeedMps(runner, course)
+  runner.z += speed * safeDt
+  runner.score += speed * safeDt * 1.5
+
+  // Bascule launch ramp check (tilting blue leaf boosts you skyward over the harbour gap!)
+  let activeFloorY = 0
+  let overOpenGap: BasculeZone | null = null
+  for (const zone of course.basculeZones) {
+    if (runner.z >= zone.rampStartZ && runner.z <= zone.gapStartZ) {
+      activeFloorY = rampSurfaceHeightAt(runner.z, zone)
+      if (!runner.airborneFromRamp && runner.z >= zone.gapStartZ - 1.2 && runner.y <= activeFloorY + 0.85) {
+        runner.vy = Math.max(runner.vy, RAMP_LAUNCH_VEL)
+        runner.y = Math.max(runner.y, activeFloorY + 0.1)
+        runner.jumpCount = 1
+        runner.airborneFromRamp = true
+        events.rampLaunched = true
+      }
+    } else if (runner.z > zone.gapStartZ && runner.z < zone.gapEndZ) {
+      overOpenGap = zone
+    } else if (runner.z >= zone.gapEndZ && prevZ < zone.gapEndZ) {
+      runner.airborneFromRamp = false
+    }
+  }
+
+  // Vertical motion
+  if (runner.y > activeFloorY || runner.vy > 0 || overOpenGap) {
+    runner.vy -= GRAVITY * safeDt
+    runner.y += runner.vy * safeDt
+  }
+
+  if (overOpenGap) {
+    if (runner.y <= -0.35) {
+      // Splashed into the Inner Harbour! Quick bounce-back onto the far leaf.
+      runner.z = overOpenGap.gapEndZ + 1.5
+      runner.y = 0
+      runner.vy = 0
+      runner.jumpCount = 0
+      runner.stumbleT = 1.1
+      runner.streak = 0
+      runner.airborneFromRamp = false
+      events.splashed = true
+    }
+  } else if (runner.y <= activeFloorY) {
+    runner.y = activeFloorY
+    runner.vy = 0
+    runner.jumpCount = 0
+    if (activeFloorY === 0) runner.airborneFromRamp = false
+  }
+
+  // Obstacle collisions (skip while recovering from a stumble)
+  if (runner.stumbleT <= 0) {
+    for (const obs of course.obstacles) {
+      if (obs.kind === "bascule_gap") continue
+      const oz = obstacleCurrentZ(obs, elapsedSec)
+      if (Math.abs(runner.z - oz) > 0.85) continue
+      const sameLane = obs.lane === "all" || Math.abs(runner.x - laneToX(obs.lane)) < 0.95
+      if (!sameLane) continue
+
+      if (obs.kind === "barricade" && runner.y >= 1.15) continue
+      if (obs.kind === "cyclist" && runner.y >= 1.25) continue
+      if ((obs.kind === "overhead_beam" || obs.kind === "seagulls") && runner.slidingT > 0) continue
+
+      runner.stumbleT = 0.85
+      runner.streak = 0
+      runner.boostT = Math.min(runner.boostT, 0.25)
+      events.hitObstacle = true
+      break
+    }
+  }
+
+  // Pickups
+  if (trackPickups) {
+    for (const p of course.pickups) {
+      if (p.collected) continue
+      if (Math.abs(runner.z - p.z) > 1.35) continue
+      if (Math.abs(runner.x - laneToX(p.lane)) > 1.25) continue
+      if (Math.abs(runner.y + 0.9 - p.y) > 2.2) continue
+      p.collected = true
+      if (p.kind === "gear") {
+        runner.gears += 1
+        runner.streak += 1
+        runner.score += 25 + Math.min(50, runner.streak * 2)
+        events.pickedGear = true
+      } else {
+        runner.boostT = COFFEE_BOOST_SEC
+        runner.score += 60
+        events.pickedCoffee = true
+      }
+    }
+  }
+
+  if (runner.z >= course.lengthM) {
+    runner.z = course.lengthM
+    runner.finished = true
+    runner.finishTimeSec = elapsedSec
+    runner.score += 250
+    events.finishedNow = true
+  }
+
+  return events
+}
+
+/**
+ * Smart AI runner controller: looks ahead 15 m to pick open lanes, slides under
+ * overhead beams and gulls, launches off bascule ramps, and chases coffee boosts.
+ */
+export function stepBridgeBot(
+  bot: BridgeRunnerState,
+  course: BridgeCourse,
+  dt: number,
+  elapsedSec: number,
+  skill = 0.85,
+): BridgeStepEvents {
+  const input: BridgeStepInput = { laneDelta: 0, jumpPressed: false, slidePressed: false }
+  if (!bot.finished) {
+    const laneBlocked = (lane: BridgeLane, horizon = 14): BridgeObstacle | null => {
+      for (const obs of course.obstacles) {
+        if (obs.kind === "bascule_gap") continue
+        const oz = obstacleCurrentZ(obs, elapsedSec)
+        const dz = oz - bot.z
+        if (dz > -0.5 && dz < horizon && (obs.lane === "all" || obs.lane === lane)) {
+          return obs
+        }
+      }
+      return null
+    }
+
+    const ahead = laneBlocked(bot.lane, 14)
+    if (ahead) {
+      if ((ahead.kind === "overhead_beam" || ahead.kind === "seagulls") && ahead.z - bot.z < 5.5) {
+        input.slidePressed = true
+      } else if (ahead.lane !== "all") {
+        const alt = LANES.find((l) => !laneBlocked(l, 14))
+        if (alt !== undefined) {
+          input.laneDelta = alt < bot.lane ? -1 : alt > bot.lane ? 1 : 0
+        } else if (ahead.kind === "barricade" && ahead.z - bot.z < 4.5 && skill > 0.5) {
+          input.jumpPressed = true
+        }
+      }
+    }
+
+    // Jump slightly on bascule launch lips for extra flair
+    for (const b of course.basculeZones) {
+      if (bot.z > b.gapStartZ - 1.4 && bot.z < b.gapStartZ && bot.y < 2.3) {
+        input.jumpPressed = true
+      }
+    }
+  }
+
+  return stepBridgeRunner(bot, input, course, dt, elapsedSec, false)
+}
+
+export interface BridgeStanding {
+  id: string
+  name: string
+  colour: string
+  z: number
+  score: number
+  finished: boolean
+  finishTimeSec: number | null
+}
+
+/** Finished runners rank first by fastest finish time, then active runners by greatest distance. */
+export function sortBridgeStandings(runners: readonly BridgeStanding[]): BridgeStanding[] {
+  return [...runners].sort((a, b) => {
+    if (a.finished !== b.finished) return a.finished ? -1 : 1
+    if (a.finished && b.finished) {
+      const dt = (a.finishTimeSec ?? Infinity) - (b.finishTimeSec ?? Infinity)
+      if (dt !== 0) return dt
+    }
+    if (b.z !== a.z) return b.z - a.z
+    return b.score - a.score
+  })
+}

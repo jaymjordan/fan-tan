@@ -321,6 +321,9 @@ export const SPOTS: Spot[] = [
   { id: "fantan_mystery", x: -42.627, z: 84.397, radius: 2.2, label: "Fan Tan Mystery" },
   { id: "harbour_ferry_berth", x: -194.3, z: 920.4, radius: 3.2, label: "MV Salish Crossing Ferry Berth" },
   { id: "douglas_bus_race", x: -32.2, z: -196.2, radius: 2.2, label: "Douglas Bus Race" },
+  { id: "carillon_tsunami", x: -88.5, z: 991.5, radius: 3.0, label: "Carillon Tsunami Climb" },
+  { id: "empress_lava", x: -66.0, z: 855.0, radius: 3.2, label: "Empress Floor Is Lava" },
+  { id: "blue_bridge_dash", x: -265.0, z: 110.5, radius: 3.2, label: "Blue Bridge Dash" },
 ]
 
 export const ZONES: Zone[] = [
@@ -344,6 +347,7 @@ export const ZONES: Zone[] = [
   { id: "centennial", name: "Centennial Square · City Hall", music: "alley", minX: 90, maxX: 165, minZ: 50, maxZ: 125 },
   { id: "fisgard_west", name: "516 Fisgard · Chinatown", music: "alley", minX: -115, maxX: -60, minZ: -24, maxZ: 6 },
   { id: "harbour_ferry", name: "Inner Harbour · Ferry Berth", music: "alley", minX: -240, maxX: -145, minZ: 880, maxZ: 990 },
+  { id: "blue_bridge", name: "Johnson St · The Blue Bridge", music: "alley", minX: -395, maxX: -245, minZ: 88, maxZ: 140 },
   { id: "douglas_stop", name: "Douglas Street · Bus Stop", music: "alley", minX: -48, maxX: -12, minZ: -210, maxZ: -180 },
   { id: "chinatown", name: "Chatham St · Chinatown", music: "alley", minX: -45, maxX: 44, minZ: -2, maxZ: 51.6 },
 ]

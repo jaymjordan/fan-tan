@@ -510,7 +510,7 @@ export function mount(root: HTMLElement, hooks: Hooks): { sync: (view: View) => 
            </div>`
       : `<div class="public-box">
            <p class="eyebrow">Public Victoria</p>
-           <p class="fine" style="margin-top:0">Walk Victoria, play all seven minigames, and choose your character.</p>
+           <p class="fine" style="margin-top:0">Walk Victoria, play all ten multiplayer minigames, and choose your character.</p>
            <div class="row">
              <button class="btn" data-act="enter-public" type="button">Enter Victoria</button>
            </div>

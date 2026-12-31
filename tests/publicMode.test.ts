@@ -238,8 +238,8 @@ describe("remote player smoothing, phone caps, and Victoria Passport", () => {
   })
 
   it("tracks Victoria Passport stamps and personal bests", () => {
-    expect(PASSPORT_STAMPS.length).toBe(7)
-    expect(QUICK_JUMP_SPOTS.length).toBeGreaterThanOrEqual(5)
+    expect(PASSPORT_STAMPS.length).toBe(10)
+    expect(QUICK_JUMP_SPOTS.length).toBeGreaterThanOrEqual(8)
 
     const prog = defaultPublicProgress()
     const first = recordPassportStamp(prog, "pinball", 12500)
@@ -259,9 +259,9 @@ describe("remote player smoothing, phone caps, and Victoria Passport", () => {
     expect(normalized.bestScores.pinball).toBe(18400)
   })
 
-  it("provides uniform Play prompts and brass-and-lantern signs for all 7 minigames", () => {
-    expect(Object.keys(MINIGAME_SPOT_PROMPTS).length).toBe(7)
-    expect(MINIGAME_SIGN_PLACEMENTS.length).toBe(7)
+  it("provides uniform Play prompts and brass-and-lantern signs for all 10 minigames", () => {
+    expect(Object.keys(MINIGAME_SPOT_PROMPTS).length).toBe(10)
+    expect(MINIGAME_SIGN_PLACEMENTS.length).toBe(10)
     for (const stamp of PASSPORT_STAMPS) {
       const prompt = minigamePromptForSpot(stamp.spotId)
       expect(prompt).toMatch(/^Play /)
@@ -273,7 +273,7 @@ describe("remote player smoothing, phone caps, and Victoria Passport", () => {
 
     // Safe to construct in Node without DOM canvas
     const signs = createMinigameSigns()
-    expect(signs.group.children.length).toBe(7)
+    expect(signs.group.children.length).toBe(10)
     signs.update(1000, 0.5)
   })
 
@@ -290,7 +290,7 @@ describe("remote player smoothing, phone caps, and Victoria Passport", () => {
     expect(recordNpcMet(prog, "walter_leung")).toBe(true)
     recordPassportStamp(prog, "ferry", 4)
 
-    expect(LANDMARK_STAMPS.length).toBe(6)
+    expect(LANDMARK_STAMPS.length).toBe(9)
     expect(collectedLandmarkIds(prog)).toEqual(["landmark:gate"])
     expect(metNpcIds(prog)).toEqual(["june_lau", "walter_leung"])
     expect(collectedMinigameIds(prog)).toEqual(["ferry"])

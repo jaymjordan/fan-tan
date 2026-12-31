@@ -10,7 +10,7 @@ export type MinigameSignPlacement = {
 }
 
 /**
- * Uniform Victorian brass-and-lantern signposts beside each of the 7 outdoor minigames.
+ * Uniform Victorian brass-and-lantern signposts beside each of the 10 outdoor minigames.
  * No real modern business logos, trademarks, or brand text.
  */
 export const MINIGAME_SIGN_PLACEMENTS: MinigameSignPlacement[] = [
@@ -70,6 +70,30 @@ export const MINIGAME_SIGN_PLACEMENTS: MinigameSignPlacement[] = [
     z: -196.2,
     yaw: 0,
   },
+  {
+    spotId: "carillon_tsunami",
+    title: "Tsunami Climb",
+    subtitle: "Carillon Tower",
+    x: -87.0,
+    z: 990.0,
+    yaw: -2.5,
+  },
+  {
+    spotId: "empress_lava",
+    title: "Floor Is Lava",
+    subtitle: "Empress Parlour",
+    x: -64.5,
+    z: 852.0,
+    yaw: -1.55,
+  },
+  {
+    spotId: "blue_bridge_dash",
+    title: "Blue Bridge Dash",
+    subtitle: "Johnson St Bridge",
+    x: -263.5,
+    z: 108.0,
+    yaw: -1.4,
+  },
 ]
 
 export type MinigameSignsController = {
@@ -123,7 +147,7 @@ function makePlacardTexture(title: string, subtitle: string): THREE.CanvasTextur
 
 /**
  * Builds matching Victorian wrought-iron, brass, and glowing lantern signposts
- * for all 7 outdoor minigame locations using shared geometries and materials
+ * for all 10 outdoor minigame locations using shared geometries and materials
  * (zero shadow casting, light on phone memory).
  */
 export function createMinigameSigns(): MinigameSignsController {

@@ -35,6 +35,7 @@ import { createDouglasSidewalks } from "./douglasSidewalks"
 import { CARILLON_DETAIL_EXCLUDES, cullCarillonBuilding, loadCarillonTower } from "./carillonTower"
 import { cullThriftShopBuilding, loadThriftShop, THRIFT_DETAIL_EXCLUDES } from "./thriftShop"
 import { createEmpressHotel, cullEmpressBuilding, cullEmpressRoofs } from "./empressHotel"
+import { createBlueBridge, cullBlueBridgeBuildings } from "./blueBridge"
 import type { Scenery } from "./scenery"
 import { createFoodCourt } from "./foodCourt"
 import { buildProceduralHeroClips } from "./heroAnims"
@@ -666,6 +667,15 @@ export function loadWorldAssets(opts: {
     }
     if (streetProps) attachEmpress(streetProps)
     else pendingPropsAttach.push(attachEmpress)
+
+    const blueBridge = createBlueBridge()
+    scenery.group.add(blueBridge.group)
+    const attachBlueBridge = (ctrl: StreetPropsController) => {
+      ctrl.addNightMats(blueBridge.nightMats)
+      ctrl.addLampPoints(blueBridge.lampPoints)
+    }
+    if (streetProps) attachBlueBridge(streetProps)
+    else pendingPropsAttach.push(attachBlueBridge)
   }
 
   loadThriftShop({
@@ -830,6 +840,8 @@ export function loadWorldAssets(opts: {
       if (!skipLandmarks) {
         const empressRemoved = cullEmpressBuilding(root)
         console.info(`cullEmpressBuilding: removed ${empressRemoved} triangles`)
+        const bridgeRemoved = cullBlueBridgeBuildings(root)
+        console.info(`cullBlueBridgeBuildings: removed ${bridgeRemoved} triangles`)
       }
       const maxAniso = Math.min(8, renderer.capabilities?.getMaxAnisotropy?.() ?? 8)
       root.traverse((obj) => {
