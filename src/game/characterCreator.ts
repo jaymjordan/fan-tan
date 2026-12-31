@@ -107,7 +107,7 @@ export function openCharacterCreator(opts: CharacterCreatorOptions): CharacterCr
         </div>`
     }
     return `
-      <p class="char-hint">Choose one of the ${FAMILY_PRESETS.length} family and friends characters. Each slot will automatically switch to its bespoke Mixamo GLB once added.</p>
+      <p class="char-hint">Choose any of the ${FAMILY_PRESETS.length} Victoria family and friends characters, turn the preview, and set your display name.</p>
       <div class="char-preset-grid">
         ${FAMILY_PRESETS.map((preset) => {
           const active = draft.kind === "preset" && draft.presetId === preset.id
