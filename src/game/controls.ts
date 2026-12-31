@@ -142,3 +142,19 @@ export function cameraAxes(camA: number): { lookX: number; lookZ: number; rightX
   const lookZ = -Math.cos(camA)
   return { lookX, lookZ, rightX: -lookZ, rightZ: lookX }
 }
+
+/**
+ * Calms lateral strafe sensitivity and gently steadies walk pace inside narrow
+ * alleys so small adjustments do not ping-pong between brick walls.
+ */
+export function scaleCorridorInput(
+  fwd: number,
+  strafe: number,
+  tightness: number,
+  sprinting: boolean,
+): { fwd: number; strafe: number; speedScale: number } {
+  const t = Math.max(0, Math.min(1, tightness))
+  const strafeScale = 1 - 0.48 * t
+  const speedScale = sprinting ? 1 : 1 - 0.15 * t
+  return { fwd, strafe: strafe * strafeScale, speedScale }
+}

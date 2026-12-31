@@ -598,7 +598,7 @@ function buildLifeRoutes(): Record<StreetLifeKind, LifeRoute[]> {
     sidewalkRoute("harbour-walk", HARBOUR_PROMENADE, 1.2),
     sidewalkRoute("causeway-walk", HARBOUR_CAUSEWAY, 1.0),
   ]
-  return { bike, scooter, skater, pedestrian: walk, jogger: walk }
+  return { bike, scooter, skater, pedestrian: walk, jogger: walk.filter((r) => !r.narrow) }
 }
 
 function wrapSeed(dist: number, total: number): number {
@@ -763,9 +763,9 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
         dir: i % 2 === 0 ? 1 : -1,
         cruise: cruiseFor(kind, i),
         phase: i * 0.7,
-        avoidRadius: route.narrow ? 1.35 : kind === "pedestrian" || kind === "jogger" ? 1.7 : 2.1,
-        avoidShift: route.narrow ? 0.38 : 0.85,
-        bodyRadius: bodyRadiusFor(kind),
+        avoidRadius: route.narrow ? 1.85 : kind === "pedestrian" || kind === "jogger" ? 1.7 : 2.1,
+        avoidShift: route.narrow ? 0.48 : 0.85,
+        bodyRadius: route.narrow ? 0.24 : bodyRadiusFor(kind),
         lateralOffset: 0,
         pauseTimer: 0,
       })
@@ -942,7 +942,7 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
           }
         }
 
-        desiredOffset = Math.max(agent.route.narrow ? -0.42 : -1.8, Math.min(agent.route.narrow ? 0.42 : 1.8, desiredOffset))
+        desiredOffset = Math.max(agent.route.narrow ? -0.52 : -1.8, Math.min(agent.route.narrow ? 0.52 : 1.8, desiredOffset))
         agent.lateralOffset += (desiredOffset - agent.lateralOffset) * (1 - Math.exp(-dt * 5.2))
 
         const speed = paused ? 0 : agent.cruise * (steered.slowed ? 0.35 : 1)
@@ -976,10 +976,32 @@ export function createStreetLife(quality: Quality = "medium"): StreetLifeControl
         let fx = basePlaced.x
         let fz = basePlaced.z
         if (obstacleBlocked && obstacleBlocked(fx, fz, agent.bodyRadius)) {
-          // Never push into a building or prop while sidestepping the player
-          fx = agent.group.position.x
-          fz = agent.group.position.z
-          paused = true
+          const rx = sample.x + sNx * agent.lateralOffset
+          const rz = sample.z + sNz * agent.lateralOffset
+          const shiftX = basePlaced.x - rx
+          const shiftZ = basePlaced.z - rz
+          const fallbacks: Array<[number, number]> = [
+            [rx + shiftX * 0.5, rz + shiftZ * 0.5],
+            [rx + shiftX * 0.25, rz + shiftZ * 0.25],
+            [rx - shiftX, rz - shiftZ],
+            [rx - shiftX * 0.5, rz - shiftZ * 0.5],
+            [rx, rz],
+          ]
+          let resolved = false
+          for (const [cx, cz] of fallbacks) {
+            if (!obstacleBlocked(cx, cz, agent.bodyRadius)) {
+              fx = cx
+              fz = cz
+              resolved = true
+              break
+            }
+          }
+          if (!resolved) {
+            // Never push into a building or prop while sidestepping the player
+            fx = agent.group.position.x
+            fz = agent.group.position.z
+            paused = true
+          }
         }
         const yaw = agent.dir === 1 ? sample.yaw : sample.yaw + Math.PI
         agent.group.position.set(fx, agent.route.y, fz)

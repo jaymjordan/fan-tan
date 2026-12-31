@@ -202,7 +202,7 @@ export const PASSPORT_SCARF_UNLOCKS: PassportScarfUnlock[] = [
 
 export const QUICK_JUMP_SPOTS: QuickJumpSpot[] = [
   { id: "chinatown", label: "Chinatown Gate", map: "chinatown", x: 18, z: -10, yaw: -1.55 },
-  { id: "fantan", label: "Fan Tan Alley", map: "chinatown", x: -42.6, z: 81.8, yaw: 0 },
+  { id: "fantan", label: "Fan Tan Alley", map: "chinatown", x: -43.84, z: 10.6, yaw: 0.02 },
   { id: "market", label: "Market Square", map: "chinatown", x: -115, z: 142, yaw: 0 },
   { id: "centennial", label: "Centennial Square", map: "chinatown", x: 116, z: 72, yaw: 0 },
   { id: "bus-stop", label: "Douglas Bus Stop", map: "chinatown", x: -32.2, z: -196.2, yaw: 0.4 },

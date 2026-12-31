@@ -123,3 +123,88 @@ export function computeFollowCameraPose(
 
   return { cameraHeight, lookDistance, lookHeight }
 }
+
+/**
+ * Pulls the maximum camera distance in toward 3.2 m inside narrow corridors
+ * so looking straight down an alley feels intimate instead of tunnel-zoomed.
+ */
+export function computeCorridorCamLimit(baseCamDist: number, tightness: number): number {
+  return lerp(baseCamDist, Math.min(baseCamDist, 3.2), clamp01(tightness))
+}
+
+/**
+ * Probes candidate headings around `refYaw` to locate the most open corridor
+ * axis (combined forward + rear clearance). Returns null in dead-end alcoves
+ * so tight corners do not force the camera to spin.
+ */
+export function findCorridorHeading(
+  px: number,
+  py: number,
+  pz: number,
+  refYaw: number,
+  isBlocked: BlockedProbe,
+): { yaw: number; clearance: number } | null {
+  const offsets = [0, 0.18, -0.18, 0.36, -0.36, 0.58, -0.58, 0.85, -0.85, 1.12, -1.12]
+  let bestYaw = refYaw
+  let bestClearance = -Infinity
+  let bestScore = -Infinity
+
+  for (const offset of offsets) {
+    const candidate = refYaw + offset
+    const fwdClear = probeCameraDistance(px, py, pz, candidate, 4.2, isBlocked)
+    const rearClear = probeCameraDistance(px, py, pz, candidate + Math.PI, 4.2, isBlocked)
+    const clearance = fwdClear + rearClear
+    const score = clearance - Math.abs(offset) * 0.45
+    if (score > bestScore) {
+      bestScore = score
+      bestClearance = clearance
+      bestYaw = candidate
+    }
+  }
+
+  if (bestClearance < 4.0) return null
+  return { yaw: bestYaw, clearance: bestClearance }
+}
+
+export interface TightCameraShoulderOffset {
+  offsetX: number
+  offsetZ: number
+  extraHeight: number
+}
+
+/**
+ * Applies a subtle over-the-shoulder lateral offset and lift when the camera
+ * is pulled closer than 1.85 m in a tight space, keeping tall characters clear.
+ */
+export function computeTightCameraShoulderOffset(
+  px: number,
+  py: number,
+  pz: number,
+  camA: number,
+  camDist: number,
+  tightness: number,
+  isBlocked: BlockedProbe,
+): TightCameraShoulderOffset {
+  if (camDist >= 1.85 || tightness <= 0.25) {
+    return { offsetX: 0, offsetZ: 0, extraHeight: 0 }
+  }
+  const closeT = (1 - smoothstep(camDist, 0.75, 1.85)) * clamp01(tightness)
+  const shift = 0.30 * closeT
+  const camX = px + Math.sin(camA) * camDist
+  const camZ = pz + Math.cos(camA) * camDist
+  const rightX = Math.cos(camA)
+  const rightZ = -Math.sin(camA)
+  const probeRadius = 0.22
+
+  let offsetX = 0
+  let offsetZ = 0
+  if (!isBlocked(camX + rightX * shift, camZ + rightZ * shift, probeRadius, py)) {
+    offsetX = rightX * shift
+    offsetZ = rightZ * shift
+  } else if (!isBlocked(camX - rightX * shift, camZ - rightZ * shift, probeRadius, py)) {
+    offsetX = -rightX * shift
+    offsetZ = -rightZ * shift
+  }
+
+  return { offsetX, offsetZ, extraHeight: 0.24 * closeT }
+}

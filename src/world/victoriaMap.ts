@@ -338,8 +338,90 @@ export class VictoriaWorld {
     }
     let nx = x
     let nz = z
-    if (!this.blocked(x + dx, z, radius, feetY, true)) nx = x + dx
-    if (!this.blocked(nx, z + dz, radius, feetY, true)) nz = z + dz
+    const len = Math.hypot(dx, dz)
+    if (len >= 1e-7) {
+      if (!this.blocked(x + dx, z + dz, radius, feetY, true)) {
+        nx = x + dx
+        nz = z + dz
+      } else {
+        const ux = dx / len
+        const uz = dz / len
+        const angles = [0.14, -0.14, 0.30, -0.30, 0.48, -0.48, 0.68, -0.68, 0.90, -0.90, 1.12, -1.12, 1.32, -1.32, 1.44, -1.44]
+        const scales = [1, 0.5, 0.25]
+        let sweepMoved = false
+        let sweepX = x
+        let sweepZ = z
+        let sweepAbsTheta = Infinity
+        for (const scale of scales) {
+          let bestProj = -Infinity
+          let bestAbsTheta = Infinity
+          let bestX = x
+          let bestZ = z
+          for (const theta of angles) {
+            const cosT = Math.cos(theta)
+            const sinT = Math.sin(theta)
+            const rx = ux * cosT - uz * sinT
+            const rz = ux * sinT + uz * cosT
+            const step = len * cosT * scale
+            const cx = x + rx * step
+            const cz = z + rz * step
+            if (!this.blocked(cx, cz, radius, feetY, true)) {
+              const proj = step * cosT
+              const absT = Math.abs(theta)
+              if (proj > bestProj + 1e-9 || (Math.abs(proj - bestProj) <= 1e-9 && absT < bestAbsTheta)) {
+                bestProj = proj
+                bestAbsTheta = absT
+                bestX = cx
+                bestZ = cz
+                sweepMoved = true
+              }
+            }
+          }
+          if (sweepMoved) {
+            sweepX = bestX
+            sweepZ = bestZ
+            sweepAbsTheta = bestAbsTheta
+            break
+          }
+        }
+        let moved = false
+        // Prefer asymmetric corner-slip over extreme (>= 1.0 rad) wall deflections so tilted
+        // ledges like Fan Tan Alley's z=68 jog never drag players into a dead-end pocket.
+        if (!sweepMoved || sweepAbsTheta >= 1.0) {
+          const px = -uz
+          const pz = ux
+          const lookAhead = Math.max(len, 0.14)
+          for (const probeShift of [0.18, 0.36, 0.56, 0.78]) {
+            const leftOpen = !this.blocked(x + px * probeShift + ux * lookAhead, z + pz * probeShift + uz * lookAhead, radius, feetY, true)
+            const rightOpen = !this.blocked(x - px * probeShift + ux * lookAhead, z - pz * probeShift + uz * lookAhead, radius, feetY, true)
+            if (leftOpen !== rightOpen) {
+              const side = leftOpen ? 1 : -1
+              const slip = len * 0.65
+              for (const backOff of [0, 0.015]) {
+                const cx = x + side * px * slip - ux * backOff
+                const cz = z + side * pz * slip - uz * backOff
+                if (!this.blocked(cx, cz, radius, feetY, true)) {
+                  nx = cx
+                  nz = cz
+                  moved = true
+                  break
+                }
+              }
+              if (moved) break
+            }
+          }
+        }
+        if (!moved && sweepMoved) {
+          nx = sweepX
+          nz = sweepZ
+          moved = true
+        }
+        if (!moved) {
+          if (!this.blocked(x + dx, z, radius, feetY, true)) nx = x + dx
+          if (!this.blocked(nx, z + dz, radius, feetY, true)) nz = z + dz
+        }
+      }
+    }
     const surf = this.surfaceAt(nx, nz, feetY)
     return { x: nx, z: nz, y: surf.walkable ? surf.y : 0 }
   }

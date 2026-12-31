@@ -27,7 +27,10 @@ import { initAudioFeature } from "../audio/index"
 import { initMenusFeature } from "../menus/index"
 import {
   computeCameraTightness,
+  computeCorridorCamLimit,
   computeFollowCameraPose,
+  computeTightCameraShoulderOffset,
+  findCorridorHeading,
   probeCameraDistance,
   shortestAngleDelta,
 } from "./cameraFollow"
@@ -97,7 +100,7 @@ import {
 } from "./board"
 import { boardHtml, checkedPending, importText, pinFields, rowFields, withExport, type BoardTab } from "./board-ui"
 import { controlFrom, isTyping, movementStrength } from "./input"
-import { cameraAxes, computeHeelTarget, CONTROL_FEELS, easeVelocity, initialCameraDistance, loadControlFeel, nextControlFeel, RUN_SPEED, shouldFollowCamera, stepSpring2D, storeControlFeel, type ControlFeel } from "./controls"
+import { cameraAxes, computeHeelTarget, CONTROL_FEELS, easeVelocity, initialCameraDistance, loadControlFeel, nextControlFeel, RUN_SPEED, scaleCorridorInput, shouldFollowCamera, stepSpring2D, storeControlFeel, type ControlFeel } from "./controls"
 import { HUNT_STOPS, huntUnlocked, nearStop, nextHuntStop, normalizeHunt, recordVisit, type HuntVisit } from "./hunt"
 import { createParty, inviteCodeFromSearch, joinParty, leaveParty, loadParty, partyState as readPartyState, partyVisit, shareableInviteUrl, storeParty, type PartySession, type PartyState } from "./party"
 import { MultiplayerManager } from "./multiplayer"
@@ -1002,7 +1005,7 @@ export function boot(root: HTMLElement): void {
 
     // Fan Tan Mystery noticeboard & glowing red paper lantern cluster at south Fan Tan mouth
     const mysteryBoard = new THREE.Group()
-    mysteryBoard.position.set(-42.55, 0, 83.4)
+    mysteryBoard.position.set(-41.82, 0, 84.35)
     const postMat = new THREE.MeshStandardMaterial({ color: "#4e3322", roughness: 0.85 })
     const boardMat = new THREE.MeshStandardMaterial({ color: "#d8c49e", roughness: 0.9 })
     const redLanternMat = new THREE.MeshStandardMaterial({
@@ -4523,9 +4526,10 @@ export function boot(root: HTMLElement): void {
         const strength = movementStrength(inputLength)
         fwd /= inputLength
         strafe /= inputLength
+        const corridorInput = scaleCorridorInput(fwd, strafe, smoothTightness, shiftHeld)
         const { lookX, lookZ, rightX, rightZ } = cameraAxes(cameraYaw + Math.PI + camExtra)
-        targetX = (lookX * fwd + rightX * strafe) * activeSpeed * strength
-        targetZ = (lookZ * fwd + rightZ * strafe) * activeSpeed * strength
+        targetX = (lookX * corridorInput.fwd + rightX * corridorInput.strafe) * activeSpeed * corridorInput.speedScale * strength
+        targetZ = (lookZ * corridorInput.fwd + rightZ * corridorInput.strafe) * activeSpeed * corridorInput.speedScale * strength
       }
       const rate = targetX || targetZ ? feel.acceleration : feel.braking
       walkX = easeVelocity(walkX, targetX, dt, rate)
@@ -4853,25 +4857,36 @@ export function boot(root: HTMLElement): void {
       } else {
         const cameraObstructed = (x: number, z: number, r: number, y: number) =>
           worldAssets.victoriaWorld.blocked(x, z, r, y, false)
-        const effectiveCamDist = zoneAt(px, pz)?.id === "studio" ? Math.min(camDist, 1.45) : camDist
+        const baseCamDist = zoneAt(px, pz)?.id === "studio" ? Math.min(camDist, 1.45) : camDist
+        const effectiveCamDist = computeCorridorCamLimit(baseCamDist, smoothTightness)
         let camA = cameraYaw + Math.PI + camExtra
         let safe = probeCameraDistance(px, py, pz, camA, effectiveCamDist, cameraObstructed)
         const rawTightness = computeCameraTightness(px, py, pz, yaw, safe, cameraObstructed)
         smoothTightness = lerp(smoothTightness, rawTightness, 1 - Math.exp(-dt * 8))
-        if (moved > 0.001 && smoothTightness > 0.25 && !dragging && now > dragUntil) {
-          const alignEase = 1 - Math.exp(-dt * 4.2 * smoothTightness)
-          cameraYaw += shortestAngleDelta(cameraYaw, yaw) * alignEase
-          camExtra = lerp(camExtra, 0, alignEase)
-          camA = cameraYaw + Math.PI + camExtra
-          safe = probeCameraDistance(px, py, pz, camA, effectiveCamDist, cameraObstructed)
+        const walkingBack = fwd < -0.25 && Math.abs(strafe) < 0.3
+        if (moved > 0.001 && smoothTightness > 0.25 && !dragging && now > dragUntil && !walkingBack) {
+          const inputSpeed = Math.hypot(walkX, walkZ)
+          const inputYaw = inputSpeed > 0.05 ? Math.atan2(walkX, walkZ) : cameraYaw
+          const refYaw = fwd > 0.2 ? inputYaw : cameraYaw
+          const corridor = findCorridorHeading(px, py, pz, refYaw, cameraObstructed)
+          const targetYaw = corridor ? corridor.yaw : (fwd > 0.25 ? inputYaw : cameraYaw)
+          const delta = shortestAngleDelta(cameraYaw, targetYaw)
+          if (Math.abs(delta) < Math.PI * 0.65) {
+            const alignEase = 1 - Math.exp(-dt * 3.4 * smoothTightness)
+            cameraYaw += delta * alignEase
+            camExtra = lerp(camExtra, 0, alignEase)
+            camA = cameraYaw + Math.PI + camExtra
+            safe = probeCameraDistance(px, py, pz, camA, effectiveCamDist, cameraObstructed)
+          }
         }
         const distEase = safe < currentCamDist ? 1 - Math.exp(-dt * 18) : 1 - Math.exp(-dt * 4.5)
         currentCamDist = lerp(currentCamDist, safe, distEase)
         const pose = computeFollowCameraPose(py, currentCamDist, smoothTightness, shotParam === "harbour" || (!!shotParam && shotParam.startsWith("street_")))
+        const shoulder = computeTightCameraShoulderOffset(px, py, pz, camA, currentCamDist, smoothTightness, cameraObstructed)
         const dest = new THREE.Vector3(
-          px + Math.sin(camA) * currentCamDist,
-          pose.cameraHeight,
-          pz + Math.cos(camA) * currentCamDist,
+          px + Math.sin(camA) * currentCamDist + shoulder.offsetX,
+          pose.cameraHeight + shoulder.extraHeight,
+          pz + Math.cos(camA) * currentCamDist + shoulder.offsetZ,
         )
         const faceX = Math.sin(cameraYaw)
         const faceZ = Math.cos(cameraYaw)
@@ -4892,9 +4907,9 @@ export function boot(root: HTMLElement): void {
           camera.position.lerp(dest, posEase)
           const lookEase = 1 - Math.exp(-dt * 12)
           cameraLook.set(
-            lerp(cameraLook.x, px + faceX * pose.lookDistance, lookEase),
-            lerp(cameraLook.y, pose.lookHeight, lookEase),
-            lerp(cameraLook.z, pz + faceZ * pose.lookDistance, lookEase),
+            lerp(cameraLook.x, px + faceX * pose.lookDistance + shoulder.offsetX * 0.65, lookEase),
+            lerp(cameraLook.y, pose.lookHeight + shoulder.extraHeight * 0.5, lookEase),
+            lerp(cameraLook.z, pz + faceZ * pose.lookDistance + shoulder.offsetZ * 0.65, lookEase),
           )
           camera.lookAt(cameraLook.x, cameraLook.y, cameraLook.z)
         }
