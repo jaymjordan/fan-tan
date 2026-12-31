@@ -22,7 +22,7 @@ import {
 } from "../src/world/memory"
 
 describe("characters registry and phone memory caps", () => {
-  it("defines the 7 invited family and friends presets", () => {
+  it("defines the 12 invited family and friends presets", () => {
     expect(FAMILY_PRESETS.map((p) => p.name)).toEqual([
       "Delilah",
       "Jay",
@@ -31,12 +31,16 @@ describe("characters registry and phone memory caps", () => {
       "Duane",
       "Sharon",
       "Jupiter",
+      "Dalton",
+      "Amalia",
+      "Kieran",
+      "Jeff",
+      "Monica",
     ])
     for (const preset of FAMILY_PRESETS) {
       expect(preset.access).toBe("invited")
       expect(preset.hasDedicatedGlb).toBe(true)
-      const expectedDir = preset.id === "delilah" || preset.id === "jay" ? "npcs" : "characters"
-      expect(preset.modelUrl).toBe(`/${expectedDir}/${preset.id}.glb`)
+      expect(preset.modelUrl).toBe(`/characters/${preset.id}.glb`)
       // @ts-expect-error process used in Vitest only
       const file = path.resolve(process.cwd(), "public", preset.modelUrl.replace(/^\//, ""))
       expect(fs.existsSync(file), file).toBe(true)
@@ -87,13 +91,22 @@ describe("characters registry and phone memory caps", () => {
     expect(normalized.scarfColour).toBeNull()
   })
 
-  it("resolves dedicated Mixamo GLBs for all 7 family and friends presets", () => {
-    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("delilah")!))).toBe("/npcs/delilah.glb")
-    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("jay")!))).toBe("/npcs/jay.glb")
-    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("scott")!))).toBe("/characters/scott.glb")
-    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("paula")!))).toBe("/characters/paula.glb")
-    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("duane")!))).toBe("/characters/duane.glb")
-    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("sharon")!))).toBe("/characters/sharon.glb")
-    expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById("jupiter")!))).toBe("/characters/jupiter.glb")
+  it("resolves dedicated Mixamo GLBs for all 12 family and friends presets", () => {
+    for (const id of [
+      "delilah",
+      "jay",
+      "scott",
+      "paula",
+      "duane",
+      "sharon",
+      "jupiter",
+      "dalton",
+      "amalia",
+      "kieran",
+      "jeff",
+      "monica",
+    ]) {
+      expect(resolveCharacterModelUrl(selectionFromPreset(familyPresetById(id)!))).toBe(`/characters/${id}.glb`)
+    }
   })
 })

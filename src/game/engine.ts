@@ -2124,13 +2124,13 @@ export function boot(root: HTMLElement): void {
     characterSpinAngle = 0
     cameraOverride = (dt, cam, look) => {
       const angle = yaw + characterSpinAngle
-      const dist = window.innerWidth <= 720 ? 2.55 : 2.25
+      const dist = window.innerWidth <= 720 ? 2.85 : 2.60
       const sideOffset = window.innerWidth <= 720 ? 0 : 0.42
       const camX = px + Math.sin(angle) * dist + Math.cos(angle) * sideOffset
       const camZ = pz + Math.cos(angle) * dist - Math.sin(angle) * sideOffset
       const ease = 1 - Math.exp(-dt * 10)
-      cam.position.lerp(new THREE.Vector3(camX, py + 1.24, camZ), ease)
-      look.lerp(new THREE.Vector3(px + Math.cos(angle) * (sideOffset * 0.65), py + 0.94, pz - Math.sin(angle) * (sideOffset * 0.65)), ease)
+      cam.position.lerp(new THREE.Vector3(camX, py + 1.18, camZ), ease)
+      look.lerp(new THREE.Vector3(px + Math.cos(angle) * (sideOffset * 0.65), py + 0.96, pz - Math.sin(angle) * (sideOffset * 0.65)), ease)
     }
     characterCreator = openCharacterCreator({
       container: stageEl,
