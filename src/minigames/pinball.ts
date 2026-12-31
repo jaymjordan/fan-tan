@@ -15,8 +15,36 @@ import {
   mountMinigameOverlay,
   unmountMinigameOverlay,
 } from "./viewport"
+import {
+  fallbackMinigameIdentity,
+  ThrottledSender,
+  type MinigamePlayerIdentity,
+  type RoomMember,
+} from "./netRoom"
+import { mountMinigameMultiplayerUi } from "./lobbyUi"
+import type { PartySession } from "../game/party"
 
 export { PINBALL_TABLES, type PinballTableSpec }
+
+export type PinballStanding = {
+  id: string
+  name: string
+  colour: string
+  score: number
+  ballNumber: number
+  gameOver: boolean
+  multiball: boolean
+}
+
+/** Sorts Pinball multiplayer standings: highest score, then fewest balls used, then name. */
+export function sortPinballStandings(entries: readonly PinballStanding[]): PinballStanding[] {
+  return [...entries].sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score
+    if (a.gameOver !== b.gameOver) return a.gameOver ? 1 : -1
+    if (a.ballNumber !== b.ballNumber) return a.ballNumber - b.ballNumber
+    return a.name.localeCompare(b.name)
+  })
+}
 
 const SCORE_KEY = "lantern-days-pinball-v1"
 
@@ -50,7 +78,10 @@ export function openPinballArcadeOverlay(
   _host: HTMLElement,
   onGameEnd: (tableId: string, score: number) => void,
   onClose: () => void,
+  coopSession: PartySession | null = null,
+  playerIdentity?: MinigamePlayerIdentity,
 ): () => void {
+  const selfIdentity = playerIdentity ?? fallbackMinigameIdentity("Player", "#f7d458")
   const overlay = mountMinigameOverlay("pinball-overlay", "516 Fisgard Pinball")
   overlay.innerHTML = `
     <style>
@@ -125,7 +156,7 @@ export function openPinballArcadeOverlay(
           <div class="pb-dmd-wrap" aria-label="Score display">
             <canvas data-pb-dmd></canvas>
           </div>
-          <div class="mg-topbar-group">
+          <div class="mg-topbar-group" data-pb-topbar-group>
             <button type="button" class="mg-btn" data-pb-cam>Cam: FX Dynamic</button>
             <button type="button" class="mg-btn" data-pb-tables-btn>Tables</button>
             <button type="button" class="mg-btn" data-pb-mute>Sound: On</button>
@@ -157,11 +188,15 @@ export function openPinballArcadeOverlay(
           <button type="button" class="mg-pad" data-pb-right aria-label="Right flipper">RIGHT</button>
         </div>
       </div>
+      <div class="mg-leaderboard" data-pb-board style="display:none;"></div>
       <div class="mg-modal" data-pb-tables-modal style="display:none;"></div>
       <div class="mg-modal" data-pb-gameover style="display:none;"></div>
     </div>
   `
 
+  const stageEl = overlay.querySelector<HTMLElement>(".mg-stage")!
+  const topbarGroup = overlay.querySelector<HTMLElement>("[data-pb-topbar-group]")!
+  const boardEl = overlay.querySelector<HTMLElement>("[data-pb-board]")!
   const canvas = overlay.querySelector<HTMLCanvasElement>("[data-pb-canvas]")!
   const dmdMirror = overlay.querySelector<HTMLCanvasElement>("[data-pb-dmd]")!
   const camBtn = overlay.querySelector<HTMLButtonElement>("[data-pb-cam]")!
@@ -187,6 +222,123 @@ export function openPinballArcadeOverlay(
   let state: PinballState = createPinballState(PINBALL_TABLES[0], loadPinballBest(PINBALL_TABLES[0].id))
   let cameraMode: CameraModeIndex = 0
   let modalOpen = false
+  let mpActive = false
+  let mpStandings = new Map<string, PinballStanding>()
+  const scoreSender = new ThrottledSender(250)
+
+  function updateOwnStanding(force = false): void {
+    if (!mpActive) return
+    mpStandings.set(selfIdentity.id, {
+      id: selfIdentity.id,
+      name: selfIdentity.name,
+      colour: selfIdentity.colour,
+      score: state.score,
+      ballNumber: state.ballNumber,
+      gameOver: state.gameOver,
+      multiball: state.multiballActive,
+    })
+    renderBoard()
+    if (scoreSender.canSend(performance.now(), force)) {
+      lobby.client.send("pinball_score", {
+        name: selfIdentity.name,
+        colour: selfIdentity.colour,
+        score: state.score,
+        ballNumber: state.ballNumber,
+        gameOver: state.gameOver,
+        multiball: state.multiballActive,
+      })
+    }
+  }
+
+  function renderBoard(): void {
+    if (!mpActive || mpStandings.size === 0) {
+      boardEl.style.display = "none"
+      return
+    }
+    const sorted = sortPinballStandings([...mpStandings.values()])
+    boardEl.style.display = "block"
+    boardEl.innerHTML = `
+      <div style="color:#f7d458;font-weight:700;margin-bottom:4px;font-size:0.74rem;letter-spacing:0.06em;">ARCADE SHOWDOWN</div>
+      ${sorted
+        .map((p, idx) => {
+          const badge = p.gameOver ? "Done" : `B${p.ballNumber}`
+          const mb = p.multiball ? ` <span style="color:#ffdf6b;font-weight:700;">MB!</span>` : ""
+          const selfStyle = p.id === selfIdentity.id ? "color:#7dcea0;font-weight:700;" : ""
+          return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:0.74rem;${selfStyle}">
+            <span>#${idx + 1} ${p.name} <span style="opacity:0.7;">(${badge})</span>${mb}</span>
+            <strong>${p.score.toLocaleString()}</strong>
+          </div>`
+        })
+        .join("")}
+    `
+  }
+
+  function startMultiplayerShowdown(tableId: string, members: RoomMember[]): void {
+    const spec = PINBALL_TABLES.find((t) => t.id === tableId) ?? PINBALL_TABLES[0]
+    mpActive = true
+    mpStandings = new Map()
+    for (const m of members) {
+      mpStandings.set(m.id, {
+        id: m.id,
+        name: m.name,
+        colour: m.colour,
+        score: 0,
+        ballNumber: 1,
+        gameOver: false,
+        multiball: false,
+      })
+    }
+    scoreSender.reset()
+    startTable(spec)
+    updateOwnStanding(true)
+  }
+
+  const tableOptionsHtml = `
+    <div style="display:flex;flex-direction:column;gap:4px;align-items:center;">
+      <label style="font-size:0.76rem;color:#d9c4a4;">Table</label>
+      <select data-pb-mp-table style="min-height:36px;border-radius:8px;background:#1a1e28;color:#f7eedb;border:1px solid rgba(240,215,138,0.4);padding:4px 10px;">
+        ${PINBALL_TABLES.map((t) => `<option value="${t.id}">${t.name}</option>`).join("")}
+      </select>
+    </div>
+  `
+  const lobby = mountMinigameMultiplayerUi({
+    overlay,
+    stageEl,
+    topbarGroup,
+    gameId: "pinball",
+    gameTitle: "516 Fisgard Pinball",
+    identity: selfIdentity,
+    defaultCode: coopSession?.code,
+    startLabel: "Start Showdown",
+    description: "Compete head-to-head on the same 3-ball Victoria pinball table with live scores.",
+    settingsHtml: tableOptionsHtml,
+    onStartMatch: ({ members, settingsRoot }) => {
+      const sel = settingsRoot.querySelector<HTMLSelectElement>("[data-pb-mp-table]")
+      const tableId = sel?.value || state.table.id
+      lobby.client.send("match_start", { tableId, members })
+      startMultiplayerShowdown(tableId, members)
+    },
+    onMessage: (env) => {
+      const p = (env.payload ?? {}) as Record<string, unknown>
+      if (env.type === "match_start") {
+        const tableId = typeof p.tableId === "string" ? p.tableId : PINBALL_TABLES[0].id
+        const mems = Array.isArray(p.members) ? (p.members as RoomMember[]) : lobby.getMembers()
+        startMultiplayerShowdown(tableId, mems)
+      } else if (env.type === "pinball_score") {
+        mpActive = true
+        mpStandings.set(env.from, {
+          id: env.from,
+          name: typeof p.name === "string" ? p.name : "Player",
+          colour: typeof p.colour === "string" ? p.colour : "#7ec8e3",
+          score: Number(p.score) || 0,
+          ballNumber: Number(p.ballNumber) || 1,
+          gameOver: Boolean(p.gameOver),
+          multiball: Boolean(p.multiball),
+        })
+        renderBoard()
+      }
+    },
+  })
 
   function startTable(spec: PinballTableSpec): void {
     state = createPinballState(spec, loadPinballBest(spec.id))
@@ -431,6 +583,7 @@ export function openPinballArcadeOverlay(
           gfx.flashLightAt(0, 184, 220, "#ffdf6b", 12)
           gfx.flashLightAt(1, 100, 260, state.table.accent, 12)
           gfx.flashLightAt(2, 268, 260, state.table.secondaryAccent, 12)
+          updateOwnStanding(true)
           break
         case "jackpot":
           audio.playJackpot(ev.super)
@@ -472,23 +625,47 @@ export function openPinballArcadeOverlay(
           break
         case "drain":
           audio.playDrain()
+          updateOwnStanding(true)
           break
         case "gameOver": {
           const savedBest = savePinballBest(state.table.id, ev.score)
           state.best = savedBest
+          updateOwnStanding(true)
           onGameEnd(state.table.id, ev.score)
+          const podiumHtml =
+            mpActive && mpStandings.size > 1
+              ? `<div style="width:min(380px,92%);background:rgba(16,20,28,0.9);border:1px solid rgba(240,215,138,0.35);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:4px;">
+                  <div style="font-size:0.76rem;color:#f7d458;text-transform:uppercase;letter-spacing:0.08em;">Showdown Podium</div>
+                  ${sortPinballStandings([...mpStandings.values()])
+                    .map(
+                      (p, i) => `<div style="display:flex;justify-content:space-between;font-size:0.86rem;">
+                        <span>#${i + 1} ${p.name}</span><strong>${p.score.toLocaleString()}</strong>
+                      </div>`,
+                    )
+                    .join("")}
+                </div>`
+              : ""
           gameOverEl.style.display = "flex"
           gameOverEl.innerHTML = `
             <div style="font-family:Georgia,serif;font-size:1.8rem;font-weight:700;color:#f7d458;">Game Over</div>
             <div style="font-size:1.25rem;color:#fff4dc;">Score: <strong>${ev.score.toLocaleString()}</strong></div>
             <div style="font-size:0.9rem;color:#d9c4a4;">Best on ${state.table.name}: <strong>${savedBest.toLocaleString()}</strong> · Max Combo: <strong>${state.maxCombo}x</strong> · Missions: <strong>${state.missionsCompleted}</strong></div>
+            ${podiumHtml}
             <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;justify-content:center;">
-              <button type="button" class="mg-btn accent" data-pb-again style="min-height:44px;padding:8px 20px;font-size:0.9rem;">Play Again</button>
+              <button type="button" class="mg-btn accent" data-pb-again style="min-height:44px;padding:8px 20px;font-size:0.9rem;">${mpActive ? "Rematch" : "Play Again"}</button>
               <button type="button" class="mg-btn" data-pb-switch style="min-height:44px;padding:8px 18px;font-size:0.9rem;">Switch Table</button>
               <button type="button" class="mg-btn" data-pb-exit style="min-height:44px;padding:8px 18px;font-size:0.9rem;">Leave</button>
             </div>
           `
-          gameOverEl.querySelector("[data-pb-again]")?.addEventListener("click", () => startTable(state.table))
+          gameOverEl.querySelector("[data-pb-again]")?.addEventListener("click", () => {
+            if (mpActive && lobby.isHost()) {
+              const members = lobby.getMembers()
+              lobby.client.send("match_start", { tableId: state.table.id, members })
+              startMultiplayerShowdown(state.table.id, members)
+            } else {
+              startTable(state.table)
+            }
+          })
           gameOverEl.querySelector("[data-pb-switch]")?.addEventListener("click", () => {
             gameOverEl.style.display = "none"
             openTablePicker()
@@ -533,6 +710,7 @@ export function openPinballArcadeOverlay(
       scoreEl.textContent = state.score.toLocaleString()
       ballEl.textContent = `${state.ballNumber}/3`
       multEl.textContent = `${state.bonusMult}x`
+      updateOwnStanding(false)
       saveEl.style.display = state.ballSaveTimer > 0 ? "inline-flex" : "none"
       if (state.multiballActive) {
         lockEl.style.display = "inline-flex"
@@ -568,6 +746,7 @@ export function openPinballArcadeOverlay(
     audio.dispose()
     dmd.dispose()
     gfx.dispose()
+    lobby.dispose()
     unmountMinigameOverlay(overlay)
   }
 

@@ -14,6 +14,12 @@ import {
   mountMinigameOverlay,
   unmountMinigameOverlay,
 } from "./viewport"
+import {
+  fallbackMinigameIdentity,
+  ThrottledSender,
+  type MinigamePlayerIdentity,
+} from "./netRoom"
+import { mountMinigameMultiplayerUi } from "./lobbyUi"
 
 export interface ButterStackerResult {
   heightM: number
@@ -285,7 +291,9 @@ export function openButterStackerOverlay(
   onFinish: (result: ButterStackerResult) => void,
   onClose: () => void,
   coopSession: PartySession | null = null,
+  playerIdentity?: MinigamePlayerIdentity,
 ): () => void {
+  const selfIdentity = playerIdentity ?? fallbackMinigameIdentity("Chef", "#f4d06f")
   const overlay = mountMinigameOverlay("butter-overlay", "Butter Stacker")
   overlay.innerHTML = `
     <div class="mg-stage">
@@ -701,6 +709,58 @@ export function openButterStackerOverlay(
     if (!coopSession) return
     void startPartyButter(coopSession).catch(() => {})
   })
+  const sbButterSender = new ThrottledSender(180)
+  let sbButterActive = false
+  const sbLobby = mountMinigameMultiplayerUi({
+    overlay,
+    stageEl: overlay.querySelector<HTMLElement>(".mg-stage")!,
+    topbarGroup: overlay.querySelector<HTMLElement>(".mg-topbar-group")!,
+    gameId: "butter-stacker",
+    gameTitle: "Butter Stacker",
+    identity: selfIdentity,
+    defaultCode: coopSession?.code,
+    startLabel: "Start 90s Stack-Off",
+    description: "Go head-to-head in a 90-second breakfast tower Stack-Off with live heights.",
+    onStartMatch: () => {
+      const startAt = Date.now()
+      const endAt = startAt + 90_000
+      sbButterActive = true
+      selfId = selfIdentity.id
+      partyStartAt = startAt
+      partyEndAt = endAt
+      remotePlayers = []
+      sbLobby.client.send("match_start", { startAt, endAt })
+      resetGame(true)
+    },
+    onMessage: (env) => {
+      const p = (env.payload ?? {}) as Record<string, unknown>
+      if (env.type === "match_start") {
+        sbButterActive = true
+        selfId = selfIdentity.id
+        partyStartAt = Number(p.startAt) || Date.now()
+        partyEndAt = Number(p.endAt) || partyStartAt + 90_000
+        remotePlayers = []
+        resetGame(true)
+      } else if (env.type === "butter_state") {
+        sbButterActive = true
+        partyMode = true
+        const id = env.from
+        const entry = {
+          id,
+          name: typeof p.name === "string" ? p.name : "Chef",
+          butter: {
+            heightM: Number(p.heightM) || 0,
+            pieces: Number(p.pieces) || 0,
+            collapsed: Boolean(p.collapsed),
+          },
+          butterAt: Date.now(),
+        }
+        const idx = remotePlayers.findIndex((r) => r.id === id)
+        if (idx >= 0) remotePlayers[idx] = entry
+        else remotePlayers.push(entry)
+      }
+    },
+  })
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.code === "Escape") {
@@ -890,9 +950,22 @@ export function openButterStackerOverlay(
       }
     }
 
-    if (partyMode && coopSession && now - lastSyncMs >= 160) {
-      lastSyncMs = now
-      void sendPartyButter(coopSession, { heightM, pieces: stack.length, collapsed }).catch(() => {})
+    if (partyMode && (sbButterActive || coopSession)) {
+      if (sbButterActive && sbButterSender.canSend(now, collapsed)) {
+        const ownEntry = {
+          id: selfIdentity.id,
+          name: selfIdentity.name,
+          butter: { heightM, pieces: stack.length, collapsed },
+          butterAt: Date.now(),
+        }
+        const idx = remotePlayers.findIndex((r) => r.id === selfIdentity.id)
+        if (idx >= 0) remotePlayers[idx] = ownEntry
+        else remotePlayers.push(ownEntry)
+        sbLobby.client.send("butter_state", { name: selfIdentity.name, ...ownEntry.butter })
+      } else if (coopSession && now - lastSyncMs >= 160) {
+        lastSyncMs = now
+        void sendPartyButter(coopSession, { heightM, pieces: stack.length, collapsed }).catch(() => {})
+      }
     }
 
     // Update 3D scene
@@ -995,6 +1068,7 @@ export function openButterStackerOverlay(
     resizeObs.disconnect()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
+    sbLobby.dispose()
     window.removeEventListener("keydown", onKeyDown)
     if (audioCtx) void audioCtx.close().catch(() => {})
     disposeThreeScene(scene, renderer)

@@ -15,6 +15,11 @@ import {
   mountMinigameOverlay,
   unmountMinigameOverlay,
 } from "./viewport"
+import {
+  fallbackMinigameIdentity,
+  type MinigamePlayerIdentity,
+} from "./netRoom"
+import { mountMinigameMultiplayerUi } from "./lobbyUi"
 
 export interface TriviaResult {
   score: number
@@ -380,7 +385,9 @@ export function openTriviaShowOverlay(
   onFinish: (result: TriviaResult) => void,
   onClose: () => void,
   coopSession: PartySession | null = null,
+  playerIdentity?: MinigamePlayerIdentity,
 ): () => void {
+  const selfIdentity = playerIdentity ?? fallbackMinigameIdentity("Contestant", "#f4d06f")
   const overlay = mountMinigameOverlay("trivia-overlay", "You Don't Know Victoria")
   overlay.innerHTML = `
     <div class="mg-stage" style="display:flex;flex-direction:column;">
@@ -708,12 +715,23 @@ export function openTriviaShowOverlay(
   }
 
   function syncPartyScore(): void {
-    if (!partyMode || !coopSession) return
-    void sendPartyTriviaScore(coopSession, {
+    if (!partyMode) return
+    const state = {
       score,
       round,
       title: pickShowTitle(score, fooledCount),
-    }).catch(() => {})
+    }
+    if (sbTriviaActive) {
+      const own = { id: selfIdentity.id, name: selfIdentity.name, trivia: state, triviaAt: Date.now() }
+      const idx = remotePlayers.findIndex((p) => p.id === selfIdentity.id)
+      if (idx >= 0) remotePlayers[idx] = own
+      else remotePlayers.push(own)
+      sbLobby.client.send("trivia_score", { name: selfIdentity.name, ...state })
+      return
+    }
+    if (coopSession) {
+      void sendPartyTriviaScore(coopSession, state).catch(() => {})
+    }
   }
 
   function renderBuzzerRound(q: BuzzerQuestion, mult: number): void {
@@ -746,10 +764,14 @@ export function openTriviaShowOverlay(
     }
     stageEl.querySelector("[data-tr-screw]")?.addEventListener("click", () => {
       const target = remotePlayers.find((p) => p.id !== selfId)
-      if (target && coopSession) {
+      if (target) {
         screwTokens--
         sound(780, 0.2, "sawtooth", 0.04)
-        void sendPartyTriviaScrew(coopSession, target.id).catch(() => {})
+        if (sbTriviaActive) {
+          sbLobby.client.send("trivia_screw", { targetId: target.id })
+        } else if (coopSession) {
+          void sendPartyTriviaScrew(coopSession, target.id).catch(() => {})
+        }
         const quipEl = stageEl.querySelector("[data-tr-quip]")
         if (quipEl) quipEl.textContent = `You threw a Screw at ${target.name}!`
       }
@@ -864,7 +886,10 @@ export function openTriviaShowOverlay(
       `
       stageEl.querySelector("[data-tr-submit-lie]")?.addEventListener("click", () => {
         const val = stageEl.querySelector<HTMLInputElement>("#tr-lie-input")?.value.trim()
-        if (val && coopSession) void sendPartyTriviaLie(coopSession, val).catch(() => {})
+        if (val) {
+          if (sbTriviaActive) sbLobby.client.send("trivia_lie", { name: selfIdentity.name, text: val })
+          else if (coopSession) void sendPartyTriviaLie(coopSession, val).catch(() => {})
+        }
         bluffPhase = "vote"
         timerMax = 15
         timerLeft = 15
@@ -1045,6 +1070,62 @@ export function openTriviaShowOverlay(
     if (!coopSession) return
     void startPartyTrivia(coopSession).catch(() => {})
   })
+  let sbTriviaActive = false
+  const sbLobby = mountMinigameMultiplayerUi({
+    overlay,
+    stageEl: overlay.querySelector<HTMLElement>(".mg-stage")!,
+    topbarGroup: overlay.querySelector<HTMLElement>(".mg-topbar-group")!,
+    gameId: "trivia",
+    gameTitle: "You Don't Know Victoria",
+    identity: selfIdentity,
+    defaultCode: coopSession?.code,
+    startLabel: "Start Group Show",
+    description: "Answer the same 6 Victoria trivia rounds together, write Fibs, and throw Screws at rivals.",
+    onStartMatch: () => {
+      const nextSeed = Math.floor(Math.random() * 100000) + 1
+      sbTriviaActive = true
+      selfId = selfIdentity.id
+      remotePlayers = []
+      remoteLies = []
+      sbLobby.client.send("match_start", { seed: nextSeed })
+      startShow(nextSeed, true)
+    },
+    onMessage: (env) => {
+      const p = (env.payload ?? {}) as Record<string, unknown>
+      if (env.type === "match_start") {
+        const nextSeed = Number(p.seed) || 1
+        sbTriviaActive = true
+        selfId = selfIdentity.id
+        remotePlayers = []
+        remoteLies = []
+        startShow(nextSeed, true)
+      } else if (env.type === "trivia_score") {
+        sbTriviaActive = true
+        partyMode = true
+        const entry = {
+          id: env.from,
+          name: typeof p.name === "string" ? p.name : "Contestant",
+          trivia: {
+            score: Number(p.score) || 0,
+            round: Number(p.round) || 1,
+            title: typeof p.title === "string" ? p.title : "",
+          },
+          triviaAt: Date.now(),
+        }
+        const idx = remotePlayers.findIndex((r) => r.id === env.from)
+        if (idx >= 0) remotePlayers[idx] = entry
+        else remotePlayers.push(entry)
+      } else if (env.type === "trivia_lie") {
+        remoteLies.push({
+          id: env.from,
+          name: typeof p.name === "string" ? p.name : "Rival",
+          text: typeof p.text === "string" ? p.text : "",
+        })
+      } else if (env.type === "trivia_screw") {
+        if (p.targetId === selfIdentity.id) activeScrewTarget = selfIdentity.id
+      }
+    },
+  })
 
   const onKeyDown = (e: KeyboardEvent) => {
     const targetTag = (e.target as HTMLElement | null)?.tagName
@@ -1197,6 +1278,7 @@ export function openTriviaShowOverlay(
     pendingTimeouts.clear()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
+    sbLobby.dispose()
     window.removeEventListener("keydown", onKeyDown, true)
     if (audioCtx) void audioCtx.close().catch(() => {})
     scene.traverse((obj) => {

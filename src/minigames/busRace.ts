@@ -14,6 +14,12 @@ import {
   mountMinigameOverlay,
   unmountMinigameOverlay,
 } from "./viewport"
+import {
+  fallbackMinigameIdentity,
+  ThrottledSender,
+  type MinigamePlayerIdentity,
+} from "./netRoom"
+import { mountMinigameMultiplayerUi } from "./lobbyUi"
 
 export interface BusRaceResult {
   won: boolean
@@ -392,7 +398,9 @@ export function openBusRaceOverlay(
   onFinish: (result: BusRaceResult) => void,
   onClose: () => void,
   coopSession: PartySession | null = null,
+  playerIdentity?: MinigamePlayerIdentity,
 ): () => void {
+  const selfIdentity = playerIdentity ?? fallbackMinigameIdentity("Driver", "#f4d06f")
   const overlay = mountMinigameOverlay("bus-overlay", "Route 30 Douglas Grand Prix")
   overlay.innerHTML = `
     <div class="mg-stage">
@@ -853,6 +861,62 @@ export function openBusRaceOverlay(
     if (!coopSession) return
     void startPartyRace(coopSession).catch(() => {})
   })
+  const sbRaceSender = new ThrottledSender(120)
+  let sbRaceActive = false
+  const sbLobby = mountMinigameMultiplayerUi({
+    overlay,
+    stageEl: overlay.querySelector<HTMLElement>(".mg-stage")!,
+    topbarGroup: overlay.querySelector<HTMLElement>(".mg-topbar-group")!,
+    gameId: "bus-race",
+    gameTitle: "Douglas Bus Race",
+    identity: selfIdentity,
+    defaultCode: coopSession?.code,
+    startLabel: "Start PvP Race",
+    description: "Race up Douglas Street live against family and friends with coffee boosts and pothole drops.",
+    onStartMatch: () => {
+      const startAt = Date.now() + 2600
+      sbRaceActive = true
+      pvpMode = true
+      selfId = selfIdentity.id
+      remoteRacers = []
+      sbLobby.client.send("match_start", { startAt })
+      resetRace(true)
+      countdown = 2.6
+    },
+    onMessage: (env) => {
+      const p = (env.payload ?? {}) as Record<string, unknown>
+      if (env.type === "match_start") {
+        sbRaceActive = true
+        pvpMode = true
+        selfId = selfIdentity.id
+        remoteRacers = []
+        resetRace(true)
+        countdown = Math.max(0.4, ((Number(p.startAt) || Date.now() + 2000) - Date.now()) / 1000)
+      } else if (env.type === "race_state") {
+        sbRaceActive = true
+        pvpMode = true
+        const id = env.from
+        const name = typeof p.name === "string" ? p.name : "Racer"
+        const entry = {
+          id,
+          name,
+          race: {
+            dist: Number(p.dist) || 0,
+            laneX: Number(p.laneX) || 0,
+            speed: Number(p.speed) || 0,
+            finishedSec: typeof p.finishedSec === "number" ? p.finishedSec : null,
+            attack: typeof p.attack === "string" ? p.attack : "",
+            attackLane: Number(p.attackLane) || 0,
+            attackDist: Number(p.attackDist) || 0,
+          },
+          raceAt: Date.now(),
+        }
+        const idx = remoteRacers.findIndex((r) => r.id === id)
+        if (idx >= 0) remoteRacers[idx] = entry
+        else remoteRacers.push(entry)
+      }
+    },
+  })
   itemBtn.addEventListener("click", () => useHeldItem(performance.now() / 1000))
 
   const keys = new Set<string>()
@@ -1045,19 +1109,34 @@ export function openBusRaceOverlay(
       }
     }
 
-    if (pvpMode && coopSession && now - lastRaceSyncMs >= 80) {
-      lastRaceSyncMs = now
-      const atk = pendingAttack
-      pendingAttack = ""
-      void sendPartyRace(coopSession, {
-        dist: playerDist,
-        laneX: playerX,
-        speed: playerSpeed,
-        finishedSec: finished ? elapsed : null,
-        attack: atk,
-        attackLane: pendingAttackLane,
-        attackDist: pendingAttackDist,
-      }).catch(() => {})
+    if (pvpMode && (sbRaceActive || coopSession)) {
+      if (sbRaceActive && sbRaceSender.canSend(now, Boolean(pendingAttack) || finished)) {
+        const atk = pendingAttack
+        pendingAttack = ""
+        sbLobby.client.send("race_state", {
+          name: selfIdentity.name,
+          dist: playerDist,
+          laneX: playerX,
+          speed: playerSpeed,
+          finishedSec: finished ? elapsed : null,
+          attack: atk,
+          attackLane: pendingAttackLane,
+          attackDist: pendingAttackDist,
+        })
+      } else if (coopSession && now - lastRaceSyncMs >= 80) {
+        lastRaceSyncMs = now
+        const atk = pendingAttack
+        pendingAttack = ""
+        void sendPartyRace(coopSession, {
+          dist: playerDist,
+          laneX: playerX,
+          speed: playerSpeed,
+          finishedSec: finished ? elapsed : null,
+          attack: atk,
+          attackLane: pendingAttackLane,
+          attackDist: pendingAttackDist,
+        }).catch(() => {})
+      }
     }
 
     // Update 3D world relative to playerDist
@@ -1246,6 +1325,7 @@ export function openBusRaceOverlay(
     unbindBoost()
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
+    sbLobby.dispose()
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
     disposeThreeScene(scene, renderer)

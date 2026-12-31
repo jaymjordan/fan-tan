@@ -15,6 +15,12 @@ import {
   mountMinigameOverlay,
   unmountMinigameOverlay,
 } from "./viewport"
+import {
+  fallbackMinigameIdentity,
+  ThrottledSender,
+  type MinigamePlayerIdentity,
+} from "./netRoom"
+import { mountMinigameMultiplayerUi } from "./lobbyUi"
 
 export interface HeritageLiftResult {
   survivedAll: boolean
@@ -251,7 +257,9 @@ export function openHeritageLiftOverlay(
   onFinish: (result: HeritageLiftResult) => void,
   onClose: () => void,
   coopSession: PartySession | null = null,
+  playerIdentity?: MinigamePlayerIdentity,
 ): () => void {
+  const selfIdentity = playerIdentity ?? fallbackMinigameIdentity("Rider", "#f4d06f")
   const overlay = mountMinigameOverlay("lift-overlay", "The Heritage Lift")
   overlay.innerHTML = `
     <div class="mg-stage">
@@ -687,6 +695,59 @@ export function openHeritageLiftOverlay(
     if (!coopSession) return
     void startPartyLift(coopSession).catch(() => {})
   })
+  const sbLiftSender = new ThrottledSender(120)
+  let sbLiftActive = false
+  const sbLobby = mountMinigameMultiplayerUi({
+    overlay,
+    stageEl: overlay.querySelector<HTMLElement>(".mg-stage")!,
+    topbarGroup: overlay.querySelector<HTMLElement>(".mg-topbar-group")!,
+    gameId: "heritage-lift",
+    gameTitle: "The Heritage Lift",
+    identity: selfIdentity,
+    defaultCode: coopSession?.code,
+    startLabel: "Start Crew Ride",
+    description: "Ride the same 5 chaotic Market Square floors together and watch live crew silhouettes survive.",
+    onStartMatch: () => {
+      const floors = pickRandomFloors()
+      const startAt = Date.now() + 2000
+      sbLiftActive = true
+      selfId = selfIdentity.id
+      remotePlayers = []
+      sbLobby.client.send("match_start", { floors, startAt })
+      startNewRun(floors, true)
+      phaseTimer = 2.0
+    },
+    onMessage: (env) => {
+      const p = (env.payload ?? {}) as Record<string, unknown>
+      if (env.type === "match_start") {
+        const floors = Array.isArray(p.floors) ? (p.floors as number[]) : pickRandomFloors()
+        sbLiftActive = true
+        selfId = selfIdentity.id
+        remotePlayers = []
+        startNewRun(floors, true)
+        phaseTimer = Math.max(0.4, ((Number(p.startAt) || Date.now() + 1800) - Date.now()) / 1000)
+      } else if (env.type === "lift_state") {
+        sbLiftActive = true
+        partyMode = true
+        const id = env.from
+        const entry = {
+          id,
+          name: typeof p.name === "string" ? p.name : "Rider",
+          lift: {
+            x: Number(p.x) || 0,
+            y: Number(p.y) || 0,
+            alive: p.alive !== false,
+            floor: Number(p.floor) || 0,
+            score: Number(p.score) || 0,
+          },
+          liftAt: Date.now(),
+        }
+        const idx = remotePlayers.findIndex((r) => r.id === id)
+        if (idx >= 0) remotePlayers[idx] = entry
+        else remotePlayers.push(entry)
+      }
+    },
+  })
 
   const keys = new Set<string>()
   let touchLeft = false
@@ -994,15 +1055,20 @@ export function openHeritageLiftOverlay(
       }
     }
 
-    if (partyMode && coopSession && now - lastSyncMs >= 90) {
-      lastSyncMs = now
-      void sendPartyLift(coopSession, {
+    if (partyMode && (sbLiftActive || coopSession)) {
+      const payload = {
         x: (px - W * 0.5) / ((LIFT_RIGHT - LIFT_LEFT) * 0.5),
         y: (LIFT_FLOOR - py) / (LIFT_FLOOR - LIFT_TOP),
         alive,
         floor: floorIdx,
         score,
-      }).catch(() => {})
+      }
+      if (sbLiftActive && sbLiftSender.canSend(now)) {
+        sbLobby.client.send("lift_state", { name: selfIdentity.name, ...payload })
+      } else if (coopSession && now - lastSyncMs >= 90) {
+        lastSyncMs = now
+        void sendPartyLift(coopSession, payload).catch(() => {})
+      }
     }
 
     // Update 3D elevator scene
@@ -1164,6 +1230,7 @@ export function openHeritageLiftOverlay(
     jBtn.removeEventListener("pointerdown", onJumpDown)
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)
+    sbLobby.dispose()
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
     if (audioCtx) void audioCtx.close().catch(() => {})

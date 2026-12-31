@@ -1,3 +1,5 @@
+import type { MinigamePlayerIdentity } from "../netRoom"
+
 export type DepartmentId = "bridge" | "engine" | "galley"
 
 export type ControlKind = "slider" | "toggle" | "button" | "dial"
@@ -127,4 +129,5 @@ export interface FerryLaunchOpts {
   room?: string | null
   view?: string | null
   preview?: string | null
+  playerIdentity?: MinigamePlayerIdentity
 }

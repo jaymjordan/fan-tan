@@ -24,10 +24,13 @@ import {
   orderTimeLeft,
   previewDebrief,
   resetLobbyState,
+  seatVoyagePlayer,
   startVoyage,
   tapEmergency,
   tickVoyage,
 } from "./ferry/voyage"
+import { fallbackMinigameIdentity, ThrottledSender, type RoomMember } from "./netRoom"
+import { mountMinigameMultiplayerUi } from "./lobbyUi"
 
 export interface SalishCrossingResult {
   score: number
@@ -218,7 +221,7 @@ export function openSalishCrossingOverlay(
         <div class="ferry-kicker">JUAN DE FUCA STRAIT</div>
         <div class="ferry-title">MV SALISH CROSSING</div>
       </div>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:8px;align-items:center;" data-ferry-topbar-group>
         <button type="button" class="ferry-mute" data-ferry-mute>Mute</button>
         <button type="button" class="ferry-leave" data-ferry-leave>Leave ferry</button>
       </div>
@@ -255,9 +258,74 @@ export function openSalishCrossingOverlay(
   let joinError = ""
   let pendingJoinCode = (opts.room ?? "").toUpperCase()
   const controlValues = new Map<string, string>()
-  const selfId = () => net?.selfId ?? state.players.find((p) => p.human)?.id ?? "host"
-  const isCrewView = () => Boolean(opts.room) || (Boolean(net) && selfId() !== state.hostId)
-  const canLaunch = () => canCastOff(state, selfId())
+  const selfIdentity = opts.playerIdentity ?? fallbackMinigameIdentity(loadCrewName() || "First Mate", "#e0b84a")
+  const sbFerrySender = new ThrottledSender(220)
+  let sbFerryActive = false
+  let sbFerryIsHost = false
+  const selfId = () => (sbFerryActive ? selfIdentity.id : net?.selfId ?? state.players.find((p) => p.human)?.id ?? "host")
+  const isCrewView = () =>
+    (sbFerryActive && !sbFerryIsHost) || Boolean(opts.room) || (Boolean(net) && selfId() !== state.hostId)
+  const canLaunch = () => (sbFerryActive ? sbFerryIsHost : canCastOff(state, selfId()))
+
+  function rebuildSbCrewLobby(code: string, members: RoomMember[]): void {
+    const hostId = sbLobby.getHostId() ?? selfIdentity.id
+    const hostMember = members.find((m) => m.id === hostId) ?? selfIdentity
+    let next = createLobbyState(code, hostMember.name)
+    next.hostId = hostId
+    next.vipId = hostId
+    if (next.players[0]) {
+      next.players[0].id = hostId
+      next.players[0].name = hostMember.name
+      next.players[0].human = true
+    }
+    for (const m of members) {
+      if (m.id === hostId) continue
+      next = seatVoyagePlayer(next, m.name, m.id)
+    }
+    state = next
+  }
+
+  const sbLobby = mountMinigameMultiplayerUi({
+    overlay,
+    stageEl: stage,
+    topbarGroup: overlay.querySelector<HTMLElement>("[data-ferry-topbar-group]")!,
+    gameId: "ferry",
+    gameTitle: "MV Salish Crossing",
+    identity: selfIdentity,
+    startLabel: "Cast Off Crew!",
+    idleLabel: "Instant Crew",
+    description: "Board instantly over Supabase Realtime with zero Render server wait. Host runs the bridge.",
+    onStartMatch: ({ members, isHost, roomCode }) => {
+      sbFerryActive = true
+      sbFerryIsHost = isHost
+      net = null
+      stream?.close()
+      rebuildSbCrewLobby(roomCode, members)
+      state = startVoyage(state, members.length <= 1)
+      ready = true
+      lastPhase = state.phase
+      sbLobby.client.send("ferry_state", { state })
+      renderPlay()
+    },
+    onMessage: (env) => {
+      const p = (env.payload ?? {}) as Record<string, unknown>
+      if (env.type === "ferry_state" && p.state) {
+        sbFerryActive = true
+        if (!sbFerryIsHost) {
+          state = p.state as FerryState
+          ready = true
+        }
+      } else if (env.type === "ferry_action" && sbFerryIsHost && state.phase === "playing") {
+        if (p.action === "control") {
+          state = applyControl(state, env.from, String(p.controlId ?? ""), String(p.value ?? ""))
+        } else if (p.action === "emergency") {
+          state = tapEmergency(state, env.from)
+        }
+        sbLobby.client.send("ferry_state", { state })
+      }
+    },
+  })
+  sbLobby.button.className = "ferry-mini"
 
   function currentPlayer(): FerryPlayer {
     return state.players.find((p) => p.id === selfId()) ?? state.players[0]
@@ -425,10 +493,12 @@ export function openSalishCrossingOverlay(
         <h2>Waking party server...</h2>
         <p>The harbour radio sleeps when idle. This usually takes under a minute.</p>
         <p data-ferry-wake-status>Attempt ${wakeAttempt || 1} of 8. ${escapeHtml(wakeError)}</p>
-        <button type="button" class="ferry-gold" data-ferry-retry>Retry now</button>
+        <button type="button" class="ferry-gold" data-ferry-instant>Instant Victoria Crew (Zero Wait)</button>
+        <button type="button" class="ferry-ghost" data-ferry-retry>Retry Party Server</button>
         <button type="button" class="ferry-ghost" data-ferry-solo>Solo Practice if offline</button>
       </div>
     `
+    stage.querySelector("[data-ferry-instant]")?.addEventListener("click", () => sbLobby.open())
     stage.querySelector("[data-ferry-retry]")?.addEventListener("click", () => {
       void bootNetwork()
     })
@@ -443,11 +513,13 @@ export function openSalishCrossingOverlay(
         <div class="ferry-kicker">PHONE CREW</div>
         <h2>BOARD MV SALISH CROSSING</h2>
         <p>Host from this phone, or join a room already on the water.</p>
-        <button type="button" class="ferry-gold" data-ferry-host>Host a Room</button>
+        <button type="button" class="ferry-gold" data-ferry-instant>Instant Victoria Crew (Zero Wait)</button>
+        <button type="button" class="ferry-ghost" data-ferry-host>Host TV / QR Room</button>
         <button type="button" class="ferry-ghost" data-ferry-join>Join a Room</button>
         <button type="button" class="ferry-ghost" data-ferry-solo>Solo Practice (No TV Needed)</button>
       </div>
     `
+    stage.querySelector("[data-ferry-instant]")?.addEventListener("click", () => sbLobby.open())
     stage.querySelector("[data-ferry-host]")?.addEventListener("click", () => {
       void hostFromPhone()
     })
@@ -788,8 +860,14 @@ export function openSalishCrossingOverlay(
           slot.querySelector("[data-ferry-brace]")?.addEventListener("click", () => {
             audio.klaxon()
             buzz(40)
-            if (net) void sendNet({ action: "emergency" })
-            else state = tapEmergency(state, selfId())
+            if (sbFerryActive && !sbFerryIsHost) {
+              sbLobby.client.send("ferry_action", { action: "emergency" })
+            } else if (net) {
+              void sendNet({ action: "emergency" })
+            } else {
+              state = tapEmergency(state, selfId())
+              if (sbFerryActive && sbFerryIsHost) sbLobby.client.send("ferry_state", { state })
+            }
           })
         } else slot.innerHTML = ""
       }
@@ -818,7 +896,10 @@ export function openSalishCrossingOverlay(
     scene?.pulseControl(controlId, value)
     const feedback = stage.querySelector("[data-ferry-feedback]")
     let result: "hit" | "miss" | "idle" = "idle"
-    if (net) {
+    if (sbFerryActive && !sbFerryIsHost) {
+      sbLobby.client.send("ferry_action", { action: "control", controlId, value })
+      result = "hit"
+    } else if (net) {
       const before = state.ordersNailed
       const data = await sendNet({ action: "input", controlId, value })
       const remote = data && typeof data.result === "string" ? data.result : state.ordersNailed > before ? "hit" : "miss"
@@ -830,6 +911,7 @@ export function openSalishCrossingOverlay(
       if (state.ordersNailed > before) result = "hit"
       else if (order) result = "miss"
       else result = "miss"
+      if (sbFerryActive && sbFerryIsHost) sbLobby.client.send("ferry_state", { state })
     }
     if (result === "hit") {
       audio.success()
@@ -963,7 +1045,12 @@ export function openSalishCrossingOverlay(
     if (closed) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
-    if (state.phase === "playing" && !net) state = tickVoyage(state, dt, Date.now())
+    if (state.phase === "playing" && !net && (!sbFerryActive || sbFerryIsHost)) {
+      state = tickVoyage(state, dt, Date.now())
+      if (sbFerryActive && sbFerryIsHost && sbFerrySender.canSend(now)) {
+        sbLobby.client.send("ferry_state", { state })
+      }
+    }
     if (ready && screen !== "join" && screen !== "entry" && screen !== "wake" && state.phase !== lastPhase) {
       lastPhase = state.phase
       lastPhoneKey = ""
@@ -1099,6 +1186,7 @@ export function openSalishCrossingOverlay(
     resizeObs.disconnect()
     stream?.close()
     if (pollTimer) window.clearInterval(pollTimer)
+    sbLobby.dispose()
     scene?.dispose()
     scene = null
     audio.dispose()

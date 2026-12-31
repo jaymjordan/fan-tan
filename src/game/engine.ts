@@ -8,6 +8,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { CLUES, finalReveal, POSTERS } from "../content/config"
 import {
   defaultCharacterSelection,
+  familyPresetById,
   hasInvitedFamilyAccess,
   loadCharacterSelection,
   resolveCharacterModelUrl,
@@ -706,6 +707,28 @@ export function boot(root: HTMLElement): void {
     if (result.addedStamp) pushToast("New Victoria Passport stamp earned!")
   }
 
+  function currentMinigameIdentity() {
+    const sel = savedCharacter ?? defaultCharacterSelection(activePlayerName())
+    const preset = familyPresetById(sel.presetId)
+    const id = accountProfile?.userId || undefined
+    return {
+      id: id ?? (() => {
+        try {
+          const k = "lantern-days-mg-guest-id"
+          const prev = localStorage.getItem(k)
+          if (prev && prev.length >= 6) return prev
+          const next = `guest_${Math.random().toString(36).slice(2, 10)}`
+          localStorage.setItem(k, next)
+          return next
+        } catch {
+          return `guest_${Math.random().toString(36).slice(2, 10)}`
+        }
+      })(),
+      name: sel.name.trim().slice(0, 18) || activePlayerName(),
+      colour: sel.scarfColour || preset?.defaults.scarfColour || "#f4d06f",
+    }
+  }
+
   function launchBusRace(): void {
     const seq = prepMinigameLaunch()
     void import("../minigames/busRace")
@@ -729,6 +752,7 @@ export function boot(root: HTMLElement): void {
             resumeFromMinigame()
           },
           multiplayer.getSession(),
+          currentMinigameIdentity(),
         )
       })
       .catch(() => handleMinigameLoadError(seq))
@@ -755,6 +779,8 @@ export function boot(root: HTMLElement): void {
           () => {
             resumeFromMinigame()
           },
+          multiplayer.getSession(),
+          currentMinigameIdentity(),
         )
       })
       .catch(() => handleMinigameLoadError(seq))
@@ -786,6 +812,7 @@ export function boot(root: HTMLElement): void {
             resumeFromMinigame()
           },
           multiplayer.getSession(),
+          currentMinigameIdentity(),
         )
       })
       .catch(() => handleMinigameLoadError(seq))
@@ -813,6 +840,7 @@ export function boot(root: HTMLElement): void {
             resumeFromMinigame()
           },
           multiplayer.getSession(),
+          currentMinigameIdentity(),
         )
       })
       .catch(() => handleMinigameLoadError(seq))
@@ -840,6 +868,7 @@ export function boot(root: HTMLElement): void {
             resumeFromMinigame()
           },
           multiplayer.getSession(),
+          currentMinigameIdentity(),
         )
       })
       .catch(() => handleMinigameLoadError(seq))
@@ -872,6 +901,7 @@ export function boot(root: HTMLElement): void {
             room: previewParams?.get("room"),
             view: previewParams?.get("view"),
             preview: previewParams?.get("preview"),
+            playerIdentity: currentMinigameIdentity(),
           },
         )
       })
@@ -886,6 +916,7 @@ export function boot(root: HTMLElement): void {
         loadingMinigame = false
         closeMinigame = launchFanTanMystery({
           coopSession: multiplayer.getSession(),
+          playerIdentity: currentMinigameIdentity(),
           onFinish: (res) => {
             if (save && gameMode === "story") {
               save.mood = Math.min(100, save.mood + (res.playerWon ? 8 : 3))
