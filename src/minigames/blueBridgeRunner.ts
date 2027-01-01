@@ -17,18 +17,22 @@ import { mountMinigameMultiplayerUi } from "./lobbyUi"
 import {
   BRIDGE_FINISH_M,
   createRunnerState,
+  drawbridgeAngleDeg,
+  drawbridgePhase,
   generateBridgeCourse,
   laneToX,
   obstacleCurrentZ,
   sortBridgeStandings,
   stepBridgeBot,
   stepBridgeRunner,
+  type BasculeZone,
   type BridgeCourse,
   type BridgeLane,
   type BridgeObstacle,
   type BridgeRunnerState,
   type BridgeStanding,
 } from "./blueBridgeLogic"
+import { buildJohnsonRingRib } from "../world/blueBridge"
 import type { PartySession } from "../game/party"
 
 export interface BlueBridgeResult {
@@ -72,21 +76,18 @@ function makeDeckTexture(): THREE.CanvasTexture {
   c.width = 256
   c.height = 256
   const g = c.getContext("2d")!
-  g.fillStyle = "#3a4048"
+  g.fillStyle = "#2d343e"
   g.fillRect(0, 0, 256, 256)
-  // Subtle deck asphalt grain
   for (let i = 0; i < 240; i++) {
-    g.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.05)"
+    g.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.06)"
     g.fillRect((i * 53) % 256, (i * 29) % 256, 6, 4)
   }
-  // Lane dividers (3 running lanes)
   g.fillStyle = "rgba(245, 224, 130, 0.85)"
   for (let y = 0; y < 256; y += 64) {
     g.fillRect(83, y + 8, 6, 36)
     g.fillRect(167, y + 8, 6, 36)
   }
-  // Crisp outer blue-white steel deck edges
-  g.fillStyle = "#d9e8f5"
+  g.fillStyle = "#e6eff7"
   g.fillRect(4, 0, 5, 256)
   g.fillRect(247, 0, 5, 256)
   const tex = new THREE.CanvasTexture(c)
@@ -102,15 +103,15 @@ function makeWaterTexture(): THREE.CanvasTexture {
   c.width = 256
   c.height = 256
   const g = c.getContext("2d")!
-  g.fillStyle = "#164666"
+  g.fillStyle = "#081c33"
   g.fillRect(0, 0, 256, 256)
   for (let y = 0; y < 256; y += 22) {
-    g.fillStyle = y % 44 === 0 ? "rgba(130,205,235,0.22)" : "rgba(32,112,148,0.28)"
-    g.fillRect(0, y, 256, 8)
+    g.fillStyle = y % 44 === 0 ? "rgba(42,138,255,0.22)" : "rgba(18,74,148,0.24)"
+    g.fillRect(0, y, 256, 6)
   }
-  for (let i = 0; i < 32; i++) {
-    g.fillStyle = "rgba(255,230,185,0.16)"
-    g.fillRect((i * 67) % 256, (i * 43) % 256, 22, 3)
+  for (let i = 0; i < 36; i++) {
+    g.fillStyle = "rgba(110,190,255,0.18)"
+    g.fillRect((i * 67) % 256, (i * 43) % 256, 24, 3)
   }
   const tex = new THREE.CanvasTexture(c)
   tex.wrapS = THREE.RepeatWrapping
@@ -127,14 +128,17 @@ function makeFinishBannerTexture(): THREE.CanvasTexture {
   const g = c.getContext("2d")!
   for (let x = 0; x < 256; x += 16) {
     for (let y = 0; y < 64; y += 16) {
-      g.fillStyle = ((x + y) / 16) % 2 === 0 ? "#f7eedb" : "#162434"
+      g.fillStyle = ((x + y) / 16) % 2 === 0 ? "#f7eedb" : "#0b1a2e"
       g.fillRect(x, y, 16, 16)
     }
   }
-  g.fillStyle = "rgba(22,36,52,0.82)"
-  g.fillRect(36, 14, 184, 36)
+  g.fillStyle = "rgba(11,26,46,0.88)"
+  g.fillRect(28, 12, 200, 40)
+  g.strokeStyle = "#2ea8ff"
+  g.lineWidth = 3
+  g.strokeRect(28, 12, 200, 40)
   g.font = "700 22px Georgia, serif"
-  g.fillStyle = "#ffd97d"
+  g.fillStyle = "#eaf4ff"
   g.textAlign = "center"
   g.textBaseline = "middle"
   g.fillText("WHARF ST FINISH", 128, 33)
@@ -188,7 +192,7 @@ function createRunnerRig(colour: string, isSelf: boolean): RunnerRig {
 
   const boostRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.46, 0.05, 6, 18),
-    new THREE.MeshBasicMaterial({ color: isSelf ? "#ffd97d" : colour, transparent: true, opacity: 0.7 }),
+    new THREE.MeshBasicMaterial({ color: isSelf ? "#5ab8ff" : colour, transparent: true, opacity: 0.78 }),
   )
   boostRing.rotation.x = Math.PI / 2
   boostRing.position.y = 0.08
@@ -265,6 +269,17 @@ type RivalEntry = {
   skill: number
 }
 
+type DrawbridgeVisual = {
+  zone: BasculeZone
+  leafGroup: THREE.Group
+  gateArmL: THREE.Group
+  gateArmR: THREE.Group
+  beaconL: THREE.Mesh
+  beaconR: THREE.Mesh
+  kickerMat: THREE.MeshStandardMaterial
+  boatGroup: THREE.Group
+}
+
 export function openBlueBridgeOverlay(
   _host: HTMLElement,
   onFinish: (result: BlueBridgeResult) => void,
@@ -272,7 +287,7 @@ export function openBlueBridgeOverlay(
   coopSession: PartySession | null = null,
   playerIdentity?: MinigamePlayerIdentity,
 ): () => void {
-  const selfIdentity = playerIdentity ?? fallbackMinigameIdentity("Runner", "#4d9cd0")
+  const selfIdentity = playerIdentity ?? fallbackMinigameIdentity("Runner", "#2ea8ff")
   let muted = false
   let audioCtx: AudioContext | null = null
 
@@ -304,7 +319,7 @@ export function openBlueBridgeOverlay(
         <div class="mg-topbar-row">
           <div class="mg-title-wrap">
             <div class="mg-title">Blue Bridge Dash</div>
-            <div class="mg-subtitle">Johnson Street Bridge · Leap Rising Bascule Spans</div>
+            <div class="mg-subtitle">Johnson Street Drawbridge · White Steel Ribs &amp; Blue Night Lights</div>
           </div>
           <div class="mg-topbar-group" data-bb-topbar>
             <button type="button" class="mg-btn" data-bb-mute>Sound: On</button>
@@ -315,6 +330,7 @@ export function openBlueBridgeOverlay(
           <span class="mg-pill"><strong data-bb-dist>0</strong> / ${BRIDGE_FINISH_M} m</span>
           <span class="mg-pill">Time <strong data-bb-time>0.0s</strong></span>
           <span class="mg-pill">Gears <strong data-bb-gears>0</strong></span>
+          <span class="mg-pill" data-bb-bridge style="color:#6ec4ff;">Bridge: Flat</span>
           <span class="mg-pill">Best <strong data-bb-best>${initialBest !== null ? `${initialBest.toFixed(1)}s` : "None"}</strong></span>
           <span class="mg-pill" data-bb-turbo style="display:none;color:#ffd97d;">TURBO!</span>
         </div>
@@ -329,16 +345,16 @@ export function openBlueBridgeOverlay(
         </div>
       </div>
       <div class="mg-modal" data-bb-lobby>
-        <div style="color:#6ec4ff;font-size:0.78rem;letter-spacing:0.1em;text-transform:uppercase;">Johnson Street · Iconic Blue Bridge</div>
-        <h2 style="margin:0;font-family:Georgia,serif;font-size:1.55rem;color:#f7eedb;">Blue Bridge Dash</h2>
-        <p style="margin:0;max-width:500px;font-size:0.86rem;color:#d6e2ec;line-height:1.45;">
-          Sprint 400 metres across Victoria's bright blue steel bascule bridge toward Wharf Street. Dodge barricades and cyclists, slide beneath steel beams and seagulls, grab harbour coffees for turbo bursts, and launch off lifting drawbridge leaves!
+        <div style="color:#4caeff;font-size:0.78rem;letter-spacing:0.1em;text-transform:uppercase;">Victoria Inner Harbour · Night Drawbridge</div>
+        <h2 style="margin:0;font-family:Georgia,serif;font-size:1.55rem;color:#f4f8fc;">Blue Bridge Dash</h2>
+        <p style="margin:0;max-width:520px;font-size:0.86rem;color:#d6e4f2;line-height:1.45;">
+          Sprint 400 metres across Victoria's white rolling-ring drawbridge glowing electric blue at night. When a leaf rises between <strong>6° and 36°</strong>, launch off its tip for a <strong>+150 Drawbridge Leap</strong>! When it towers upright at <strong>64°</strong> for sailboats, hit the glowing <strong>cyan bypass kicker</strong> lane.
         </p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
           <button type="button" class="mg-btn accent" data-bb-solo style="min-height:44px;padding:8px 18px;">Play Solo (+ Runners)</button>
-          <button type="button" class="mg-btn" data-bb-mp style="min-height:44px;padding:8px 18px;border-color:#6ec4ff;color:#6ec4ff;">Play Together (Online)</button>
+          <button type="button" class="mg-btn" data-bb-mp style="min-height:44px;padding:8px 18px;border-color:#4caeff;color:#4caeff;">Play Together (Online)</button>
         </div>
-        <div style="font-size:0.74rem;color:#a8bfd4;">A/D or Swipe L/R switch lane · W/Space/Swipe Up jump · S/Swipe Down slide</div>
+        <div style="font-size:0.74rem;color:#a0bdd8;">Slider or A/D switch lane · W/Space/Swipe Up jump · S/Swipe Down slide</div>
       </div>
       <div class="mg-modal" data-bb-gameover style="display:none;z-index:26;"></div>
     </div>
@@ -350,6 +366,7 @@ export function openBlueBridgeOverlay(
   const distEl = overlay.querySelector<HTMLElement>("[data-bb-dist]")!
   const timeEl = overlay.querySelector<HTMLElement>("[data-bb-time]")!
   const gearsEl = overlay.querySelector<HTMLElement>("[data-bb-gears]")!
+  const bridgeEl = overlay.querySelector<HTMLElement>("[data-bb-bridge]")!
   const bestEl = overlay.querySelector<HTMLElement>("[data-bb-best]")!
   const turboEl = overlay.querySelector<HTMLElement>("[data-bb-turbo]")!
   const boardEl = overlay.querySelector<HTMLElement>("[data-bb-board]")!
@@ -358,99 +375,100 @@ export function openBlueBridgeOverlay(
   const gameOverEl = overlay.querySelector<HTMLElement>("[data-bb-gameover]")!
   const muteBtn = overlay.querySelector<HTMLButtonElement>("[data-bb-mute]")!
 
-  // Three.js coastal twilight Blue Bridge scene
+  // Nighttime Victoria Inner Harbour scene with electric-blue architectural glow
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" })
   renderer.setPixelRatio(minigamePixelRatio())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.08
+  renderer.toneMappingExposure = 1.12
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color("#1f3b5c")
-  scene.fog = new THREE.FogExp2("#284a6e", 0.0085)
+  scene.background = new THREE.Color("#0b182c")
+  scene.fog = new THREE.FogExp2("#0f223d", 0.0078)
 
-  const camera = new THREE.PerspectiveCamera(56, 1, 0.1, 220)
-  const hemi = new THREE.HemisphereLight("#ffdfc2", "#1e3c58", 1.15)
+  const camera = new THREE.PerspectiveCamera(56, 1, 0.1, 240)
+  const hemi = new THREE.HemisphereLight("#7ab8ff", "#10233d", 1.05)
   scene.add(hemi)
-  const sun = new THREE.DirectionalLight("#ffe4bd", 1.2)
-  sun.position.set(22, 28, -14)
-  sun.castShadow = true
+  const moon = new THREE.DirectionalLight("#dceaff", 0.95)
+  moon.position.set(22, 34, -18)
+  moon.castShadow = true
   const sSize = minigameShadowMapSize()
-  sun.shadow.mapSize.set(sSize, sSize)
-  scene.add(sun)
+  moon.shadow.mapSize.set(sSize, sSize)
+  scene.add(moon)
 
-  // Warm sunset horizon glow plane at the far Wharf Street end
-  const sunOrb = new THREE.Mesh(
-    new THREE.CircleGeometry(22, 24),
-    new THREE.MeshBasicMaterial({ color: "#ffc282", fog: false }),
+  const blueFill = new THREE.DirectionalLight("#1e88ff", 0.85)
+  blueFill.position.set(-18, 12, 16)
+  scene.add(blueFill)
+
+  // Glowing moon over the Inner Harbour far horizon
+  const moonOrb = new THREE.Mesh(
+    new THREE.CircleGeometry(14, 24),
+    new THREE.MeshBasicMaterial({ color: "#dcecff", fog: false }),
   )
-  sunOrb.position.set(28, 30, BRIDGE_FINISH_M + 115)
-  sunOrb.lookAt(0, 4, 0)
-  scene.add(sunOrb)
+  moonOrb.position.set(-28, 42, BRIDGE_FINISH_M + 125)
+  moonOrb.lookAt(0, 4, 0)
+  scene.add(moonOrb)
 
-  // Inner Harbour Salish Sea water below the bridge
+  // Dark reflective Salish Sea water with blue night shimmer
   const waterTex = makeWaterTexture()
   const waterMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(180, BRIDGE_FINISH_M + 180),
-    new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.25, metalness: 0.35 }),
+    new THREE.PlaneGeometry(200, BRIDGE_FINISH_M + 180),
+    new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.22, metalness: 0.42 }),
   )
   waterMesh.rotation.x = -Math.PI / 2
   waterMesh.position.set(0, -3.8, BRIDGE_FINISH_M * 0.5)
   scene.add(waterMesh)
 
-  // Low-poly harbour floatplane/ferry cruising beneath the bascule spans
-  const ferryGroup = new THREE.Group()
-  const hull = new THREE.Mesh(
-    new THREE.BoxGeometry(10, 1.4, 3.6),
-    new THREE.MeshStandardMaterial({ color: "#f4f2ec", roughness: 0.55 }),
-  )
-  const cabin = new THREE.Mesh(
-    new THREE.BoxGeometry(5.6, 1.6, 2.8),
-    new THREE.MeshStandardMaterial({ color: "#1d6fa5", roughness: 0.4 }),
-  )
-  cabin.position.y = 1.4
-  ferryGroup.add(hull, cabin)
-  ferryGroup.position.set(-28, -3.0, 99)
-  scene.add(ferryGroup)
-
-  // Shared vibrant Blue Bridge steel materials
-  const blueSteel = new THREE.MeshStandardMaterial({
-    color: "#2b88c4",
-    emissive: "#0c3554",
-    emissiveIntensity: 0.35,
-    roughness: 0.34,
-    metalness: 0.55,
-  })
-  const paleBlueSteel = new THREE.MeshStandardMaterial({
-    color: "#5fb4ea",
-    emissive: "#114166",
-    emissiveIntensity: 0.25,
+  // Authentic 2018 Johnson Street Bridge materials (satin white steel + vivid blue night LEDs)
+  const whiteSteelMat = new THREE.MeshStandardMaterial({
+    color: "#eef3f8",
+    emissive: "#0c56db",
+    emissiveIntensity: 0.48,
     roughness: 0.32,
-    metalness: 0.5,
+    metalness: 0.34,
+    side: THREE.DoubleSide,
   })
-  const darkBlueSteel = new THREE.MeshStandardMaterial({
-    color: "#16527c",
-    emissive: "#082338",
-    emissiveIntensity: 0.3,
-    roughness: 0.44,
-    metalness: 0.58,
+  const innerBlueGlowMat = new THREE.MeshStandardMaterial({
+    color: "#d4ebff",
+    emissive: "#0d74ff",
+    emissiveIntensity: 2.0,
+    roughness: 0.24,
+  })
+  const ledStripMat = new THREE.MeshStandardMaterial({
+    color: "#bfe0ff",
+    emissive: "#289eff",
+    emissiveIntensity: 2.5,
+    roughness: 0.2,
+    side: THREE.DoubleSide,
+  })
+  const gearMat = new THREE.MeshStandardMaterial({ color: "#1e252e", roughness: 0.55, metalness: 0.68 })
+  const concreteMat = new THREE.MeshStandardMaterial({ color: "#767c82", roughness: 0.88 })
+  const zincMat = new THREE.MeshStandardMaterial({ color: "#9aa3ab", roughness: 0.44, metalness: 0.46 })
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: "#5c9298",
+    emissive: "#ffdca8",
+    emissiveIntensity: 0.55,
+    roughness: 0.16,
+    metalness: 0.6,
+  })
+  const walkMat = new THREE.MeshStandardMaterial({ color: "#cfd5dc", roughness: 0.78 })
+  const railMat = new THREE.MeshStandardMaterial({ color: "#3d4652", roughness: 0.45, metalness: 0.6 })
+  const bollardGlowMat = new THREE.MeshStandardMaterial({
+    color: "#fff4d6",
+    emissive: "#ffd580",
+    emissiveIntensity: 1.7,
   })
   const deckTex = makeDeckTexture()
   const deckMat = new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.85 })
-  const timberMat = new THREE.MeshStandardMaterial({ color: "#7b654d", roughness: 0.85 })
-  const lampGlobeMat = new THREE.MeshStandardMaterial({
-    color: "#fff1c7",
-    emissive: "#ffca6b",
-    emissiveIntensity: 1.4,
-  })
   const hazardMat = new THREE.MeshStandardMaterial({
     color: "#ff5247",
     emissive: "#ff2d20",
     emissiveIntensity: 0.9,
   })
+  const gateRedMat = new THREE.MeshStandardMaterial({ color: "#d93829", roughness: 0.4 })
+  const gateWhiteMat = new THREE.MeshStandardMaterial({ color: "#f7f9fc", roughness: 0.4 })
 
-  // Dynamic course container rebuilt on each match start
   const courseGroup = new THREE.Group()
   scene.add(courseGroup)
   const runnersGroup = new THREE.Group()
@@ -462,9 +480,9 @@ export function openBlueBridgeOverlay(
 
   let course: BridgeCourse = generateBridgeCourse(101)
   let rivals: RivalEntry[] = []
+  let drawbridges: DrawbridgeVisual[] = []
   let obstacleMeshes = new Map<number, THREE.Group>()
   let pickupMeshes = new Map<number, THREE.Mesh>()
-  let basculeBeacons: THREE.Mesh[] = []
   let phase: "lobby" | "play" | "over" = "lobby"
   let isMultiplayer = false
   let elapsed = 0
@@ -473,6 +491,8 @@ export function openBlueBridgeOverlay(
   let raf = 0
   let lastMs = performance.now()
   let lastHudMs = 0
+  let bannerText = ""
+  let bannerUntil = 0
   let laneDeltaQueued: -1 | 0 | 1 = 0
   let jumpQueued = false
   let slideQueued = false
@@ -485,126 +505,195 @@ export function openBlueBridgeOverlay(
     }
     obstacleMeshes.clear()
     pickupMeshes.clear()
-    basculeBeacons = []
+    drawbridges = []
   }
 
-  function buildDeckSegment(zStart: number, zEnd: number): void {
+  function buildFixedApproachSegment(zStart: number, zEnd: number): void {
     const len = zEnd - zStart
     if (len <= 0.1) return
     const segTex = makeDeckTexture()
     ;(segTex as unknown as { repeat: { set(x: number, y: number): void } }).repeat.set(1, Math.max(1, len / 10))
     const segMat = new THREE.MeshStandardMaterial({ map: segTex, roughness: 0.86 })
+    const midZ = (zStart + zEnd) * 0.5
+
     const deck = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.36, len), segMat)
-    deck.position.set(0, -0.18, (zStart + zEnd) * 0.5)
+    deck.position.set(0, -0.18, midZ)
     deck.receiveShadow = true
     courseGroup.add(deck)
 
-    // Timber side walkways
-    const walkGeo = new THREE.BoxGeometry(0.9, 0.24, len)
+    // Modern cantilevered outer pedestrian/bike walkways with cable railings (NO boxy cage!)
+    const walkGeo = new THREE.BoxGeometry(1.15, 0.24, len)
+    const railGeo = new THREE.BoxGeometry(0.08, 0.08, len)
+    const postGeo = new THREE.BoxGeometry(0.08, 1.15, 0.08)
+    const poleGeo = new THREE.CylinderGeometry(0.05, 0.065, 3.1, 6)
+    const fixtureGeo = new THREE.BoxGeometry(0.32, 0.12, 0.2)
+
     for (const s of [-1, 1] as const) {
-      const w = new THREE.Mesh(walkGeo, timberMat)
-      w.position.set(s * 4.25, -0.06, (zStart + zEnd) * 0.5)
+      const w = new THREE.Mesh(walkGeo, walkMat)
+      w.position.set(s * 4.38, -0.06, midZ)
       courseGroup.add(w)
+      const topRail = new THREE.Mesh(railGeo, railMat)
+      topRail.position.set(s * 4.9, 1.05, midZ)
+      courseGroup.add(topRail)
+      const midRail = new THREE.Mesh(railGeo, railMat)
+      midRail.position.set(s * 4.9, 0.58, midZ)
+      courseGroup.add(midRail)
+
+      for (let z = Math.ceil(zStart / 8) * 8; z < zEnd; z += 8) {
+        const post = new THREE.Mesh(postGeo, railMat)
+        post.position.set(s * 4.9, 0.55, z)
+        courseGroup.add(post)
+        if (z % 24 === 0) {
+          const pole = new THREE.Mesh(poleGeo, railMat)
+          pole.position.set(s * 4.78, 1.55, z)
+          courseGroup.add(pole)
+          const lamp = new THREE.Mesh(fixtureGeo, bollardGlowMat)
+          lamp.position.set(s * 4.68, 3.12, z)
+          courseGroup.add(lamp)
+        }
+      }
     }
+  }
+
+  function buildDrawbridgeVisual(bz: BasculeZone): DrawbridgeVisual {
+    // Concrete bascule pier beneath the rolling ring hinge
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(12.2, 4.4, 5.2), concreteMat)
+    pier.position.set(0, -2.3, bz.hingeZ - 0.5)
+    courseGroup.add(pier)
+
+    // Rest pier on far side of the open harbour channel
+    const restPier = new THREE.Mesh(new THREE.BoxGeometry(11.4, 4.4, 3.0), concreteMat)
+    restPier.position.set(0, -2.3, bz.gapEndZ + 1.0)
+    courseGroup.add(restPier)
+
+    // Cantilevered silver-zinc & green-glass operator control house perched beside hinge
+    const house = new THREE.Group()
+    house.position.set(-6.8, 3.2, bz.hingeZ - 0.5)
+    house.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 6.2), zincMat))
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.8, 4.8), glassMat)
+    win.position.set(1.58, 0.1, 0)
+    house.add(win)
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 6.6), railMat)
+    roof.position.y = 1.48
+    house.add(roof)
+    courseGroup.add(house)
+
+    // Pivoting single-leaf drawbridge assembly (hinged cleanly at local z = 0)
+    const leafGroup = new THREE.Group()
+    leafGroup.position.set(0, 0, bz.hingeZ)
+
+    const leafTex = makeDeckTexture()
+    ;(leafTex as unknown as { repeat: { set(x: number, y: number): void } }).repeat.set(1, 1.4)
+    const leafDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(7.6, 0.34, bz.leafLen + 8.5),
+      new THREE.MeshStandardMaterial({ map: leafTex, roughness: 0.85 }),
+    )
+    leafDeck.position.set(0, -0.17, (bz.leafLen + 8.5) * 0.5)
+    leafGroup.add(leafDeck)
+
+    // Cantilevered outer walkways attached directly to the lifting leaf
+    for (const s of [-1, 1] as const) {
+      const lw = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.24, bz.leafLen + 8.5), walkMat)
+      lw.position.set(s * 4.32, -0.05, (bz.leafLen + 8.5) * 0.5)
+      leafGroup.add(lw)
+    }
+
+    // Twin iconic 2018 white rolling-ring tapered trusses lit electric blue!
+    for (const s of [-1, 1] as const) {
+      const rib = buildJohnsonRingRib({
+        spanLen: bz.leafLen + 7.2,
+        ringRadius: 4.1,
+        maxHeight: 8.8,
+        ribThickness: 0.72,
+        whiteMat: whiteSteelMat,
+        innerBlueGlowMat,
+        ledStripMat,
+        gearMat,
+      })
+      rib.rotation.y = -Math.PI * 0.5
+      rib.position.set(s * 4.05, 0.05, 0)
+      leafGroup.add(rib)
+    }
+    courseGroup.add(leafGroup)
+
+    // Animated red/white striped crossing gate arms + flashing warning beacons
+    const makeGateArm = (side: -1 | 1): THREE.Group => {
+      const pivot = new THREE.Group()
+      pivot.position.set(side * 4.05, 1.25, bz.hingeZ - 1.6)
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.25, 0.24), railMat)
+      post.position.set(side * 4.05, 0.62, bz.hingeZ - 1.6)
+      courseGroup.add(post)
+      for (let i = 0; i < 4; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.95, 0.14),
+          i % 2 === 0 ? gateRedMat : gateWhiteMat,
+        )
+        seg.position.set(0, 0.5 + i * 0.95, 0)
+        pivot.add(seg)
+      }
+      courseGroup.add(pivot)
+      return pivot
+    }
+    const gateArmL = makeGateArm(1)
+    const gateArmR = makeGateArm(-1)
+
+    const beaconL = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), hazardMat.clone())
+    beaconL.position.set(4.15, 3.0, bz.hingeZ - 1.6)
+    const beaconR = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), hazardMat.clone())
+    beaconR.position.set(-4.15, 3.0, bz.hingeZ - 1.6)
+    courseGroup.add(beaconL, beaconR)
+
+    // Glowing cyan-blue bypass kicker ramp in bz.bypassLane for beating 64 deg open drawbridges
+    const kickerMat = new THREE.MeshStandardMaterial({
+      color: "#38c6ff",
+      emissive: "#0d8eff",
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+    })
+    const kicker = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.26, 2.8), kickerMat)
+    kicker.position.set(laneToX(bz.bypassLane), 0.36, bz.hingeZ - 2.6)
+    kicker.rotation.x = -0.34
+    courseGroup.add(kicker)
+
+    // Tall-masted Victoria sailboat gliding through the open harbour channel when bridge is high
+    const boatGroup = new THREE.Group()
+    const hull = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 1.1, 2.4),
+      new THREE.MeshStandardMaterial({ color: "#f4f7fa", roughness: 0.45 }),
+    )
+    const mast = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.12, 13.5, 6),
+      new THREE.MeshStandardMaterial({ color: "#d4dde6", roughness: 0.4 }),
+    )
+    mast.position.set(0, 6.8, 0)
+    const sail = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8, 8.6, 0.12),
+      new THREE.MeshStandardMaterial({ color: "#eaf4ff", emissive: "#1a68c8", emissiveIntensity: 0.22 }),
+    )
+    sail.position.set(1.9, 6.6, 0)
+    boatGroup.add(hull, mast, sail)
+    boatGroup.position.set(-34, -3.1, bz.gapStartZ + 4.2)
+    boatGroup.visible = false
+    courseGroup.add(boatGroup)
+
+    return { zone: bz, leafGroup, gateArmL, gateArmR, beaconL, beaconR, kickerMat, boatGroup }
   }
 
   function buildBridgeEnvironment(activeCourse: BridgeCourse): void {
     clearCourseGroup()
 
-    // Deck segments interrupted by the 4 rising bascule gaps
     let cursor = -10
     for (const bz of activeCourse.basculeZones) {
-      buildDeckSegment(cursor, bz.gapStartZ)
+      buildFixedApproachSegment(cursor, bz.hingeZ)
+      drawbridges.push(buildDrawbridgeVisual(bz))
       cursor = bz.gapEndZ
-
-      // Tilting blue steel launch ramp leaf
-      const rampLen = Math.hypot(bz.gapStartZ - bz.rampStartZ, 2.2)
-      const rampPitch = Math.atan2(2.2, bz.gapStartZ - bz.rampStartZ)
-      const rampMesh = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.32, rampLen), blueSteel)
-      rampMesh.position.set(0, 0.94, (bz.rampStartZ + bz.gapStartZ) * 0.5)
-      rampMesh.rotation.x = -rampPitch
-      courseGroup.add(rampMesh)
-
-      // Yellow caution stripe lip right before the water gap
-      const lip = new THREE.Mesh(
-        new THREE.BoxGeometry(7.6, 0.22, 0.45),
-        new THREE.MeshStandardMaterial({ color: "#ffd97d", emissive: "#d99b26", emissiveIntensity: 0.45 }),
-      )
-      lip.position.set(0, 2.18, bz.gapStartZ - 0.15)
-      courseGroup.add(lip)
-
-      // Twin towering blue counterweight rings flanking the open bascule span
-      const wheelGeo = new THREE.TorusGeometry(4.2, 0.38, 8, 24)
-      const towerGeo = new THREE.BoxGeometry(0.95, 11, 0.95)
-      for (const s of [-1, 1] as const) {
-        const wheel = new THREE.Mesh(wheelGeo, paleBlueSteel)
-        wheel.rotation.y = Math.PI / 2
-        wheel.position.set(s * 5.05, 4.3, bz.gapStartZ - 1.5)
-        courseGroup.add(wheel)
-        const tower = new THREE.Mesh(towerGeo, darkBlueSteel)
-        tower.position.set(s * 5.05, 5.4, bz.gapEndZ + 1.0)
-        courseGroup.add(tower)
-        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), hazardMat.clone())
-        beacon.position.set(s * 4.2, 3.6, bz.rampStartZ - 0.4)
-        courseGroup.add(beacon)
-        basculeBeacons.push(beacon)
-      }
-
-      // Opposite raised leaf pointing down toward landing deck for dramatic silhouette
-      const farLeaf = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.3, 4.2), darkBlueSteel)
-      farLeaf.position.set(0, 1.05, bz.gapEndZ + 0.8)
-      farLeaf.rotation.x = 0.42
-      courseGroup.add(farLeaf)
     }
-    buildDeckSegment(cursor, activeCourse.lengthM + 26)
+    buildFixedApproachSegment(cursor, activeCourse.lengthM + 26)
 
-    // Iconic repeating blue steel truss side frames, arches & warm bridge lamps
-    // Raised clear height (9.6 m) so the chase camera never clips overhead cross-beams on big bascule jumps
-    const postGeo = new THREE.BoxGeometry(0.38, 9.6, 0.38)
-    const chordGeo = new THREE.BoxGeometry(0.42, 0.42, 16)
-    const crossGeo = new THREE.BoxGeometry(9.8, 0.34, 0.34)
-    const diagGeo = new THREE.BoxGeometry(0.22, 10.6, 0.22)
-    const poleGeo = new THREE.CylinderGeometry(0.06, 0.08, 3.0, 6)
-    const globeGeo = new THREE.SphereGeometry(0.2, 8, 6)
-
-    for (let z = 0; z <= activeCourse.lengthM + 10; z += 16) {
-      const inGap = activeCourse.basculeZones.some((b) => z > b.gapStartZ - 1 && z < b.gapEndZ + 1)
-      if (inGap) continue
-
-      const cross = new THREE.Mesh(crossGeo, blueSteel)
-      cross.position.set(0, 9.5, z)
-      courseGroup.add(cross)
-
-      for (const s of [-1, 1] as const) {
-        const px = s * 4.75
-        const post = new THREE.Mesh(postGeo, blueSteel)
-        post.position.set(px, 4.7, z)
-        courseGroup.add(post)
-
-        const topChord = new THREE.Mesh(chordGeo, paleBlueSteel)
-        topChord.position.set(px, 9.5, z + 8)
-        courseGroup.add(topChord)
-
-        const d1 = new THREE.Mesh(diagGeo, darkBlueSteel)
-        d1.position.set(px, 4.8, z + 8)
-        d1.rotation.x = 0.78
-        courseGroup.add(d1)
-
-        if (z % 32 === 0) {
-          const pole = new THREE.Mesh(poleGeo, darkBlueSteel)
-          pole.position.set(s * 4.15, 1.5, z)
-          courseGroup.add(pole)
-          const globe = new THREE.Mesh(globeGeo, lampGlobeMat)
-          globe.position.set(s * 4.15, 3.05, z)
-          courseGroup.add(globe)
-        }
-      }
-    }
-
-    // Wharf Street checkered Finish Arch at z = 400 m
+    // Wharf Street checkered Finish Arch glowing electric blue
     const finishPillarGeo = new THREE.BoxGeometry(0.75, 6.2, 0.75)
     for (const s of [-1, 1] as const) {
-      const fp = new THREE.Mesh(finishPillarGeo, paleBlueSteel)
+      const fp = new THREE.Mesh(finishPillarGeo, whiteSteelMat)
       fp.position.set(s * 4.3, 3.1, activeCourse.lengthM)
       courseGroup.add(fp)
     }
@@ -628,7 +717,7 @@ export function openBlueBridgeOverlay(
     const gearMat = new THREE.MeshStandardMaterial({
       color: "#ffd97d",
       emissive: "#d99b26",
-      emissiveIntensity: 0.65,
+      emissiveIntensity: 0.7,
       metalness: 0.8,
       roughness: 0.25,
     })
@@ -636,7 +725,7 @@ export function openBlueBridgeOverlay(
     const cupMat = new THREE.MeshStandardMaterial({
       color: "#f7eedb",
       emissive: "#ff9b42",
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.5,
       roughness: 0.4,
     })
     for (const p of activeCourse.pickups) {
@@ -661,9 +750,9 @@ export function openBlueBridgeOverlay(
       const mid = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.22, 0.48), stripe)
       mid.position.y = 0.68
       const legGeo = new THREE.BoxGeometry(0.16, 0.9, 0.42)
-      const l1 = new THREE.Mesh(legGeo, darkBlueSteel)
+      const l1 = new THREE.Mesh(legGeo, railMat)
       l1.position.set(-0.75, 0.45, 0)
-      const l2 = new THREE.Mesh(legGeo, darkBlueSteel)
+      const l2 = new THREE.Mesh(legGeo, railMat)
       l2.position.set(0.75, 0.45, 0)
       g.add(bar, mid, l1, l2)
     } else if (obs.kind === "overhead_beam") {
@@ -675,9 +764,9 @@ export function openBlueBridgeOverlay(
       beam.position.y = 1.48
       beam.castShadow = true
       const postGeo = new THREE.BoxGeometry(0.18, 2.4, 0.18)
-      const lp = new THREE.Mesh(postGeo, darkBlueSteel)
+      const lp = new THREE.Mesh(postGeo, railMat)
       lp.position.set(-width * 0.5, 1.2, 0)
-      const rp = new THREE.Mesh(postGeo, darkBlueSteel)
+      const rp = new THREE.Mesh(postGeo, railMat)
       rp.position.set(width * 0.5, 1.2, 0)
       g.add(beam, lp, rp)
     } else if (obs.kind === "seagulls") {
@@ -729,6 +818,13 @@ export function openBlueBridgeOverlay(
     rivals = []
   }
 
+  function flashBanner(text: string, durationMs = 1100): void {
+    bannerText = text
+    bannerUntil = performance.now() + durationMs
+    bannerEl.style.display = "flex"
+    bannerEl.textContent = text
+  }
+
   function startMatch(seed: number, mp: boolean, members: RoomMember[]): void {
     isMultiplayer = mp
     course = generateBridgeCourse(seed)
@@ -743,7 +839,7 @@ export function openBlueBridgeOverlay(
     lobbyEl.style.display = "none"
     gameOverEl.style.display = "none"
     boardEl.style.display = "block"
-    bannerEl.style.display = "none"
+    flashBanner("GO!", 1100)
 
     if (mp) {
       const others = members.filter((m) => m.id !== selfIdentity.id)
@@ -804,16 +900,16 @@ export function openBlueBridgeOverlay(
     bestEl.textContent = best !== null ? `${best.toFixed(1)}s` : "None"
     gameOverEl.style.display = "flex"
     gameOverEl.innerHTML = `
-      <div style="color:#6ec4ff;font-size:0.84rem;letter-spacing:0.08em;text-transform:uppercase;">
+      <div style="color:#4caeff;font-size:0.84rem;letter-spacing:0.08em;text-transform:uppercase;">
         Wharf Street Reached!
       </div>
-      <h2 style="margin:0;font-family:Georgia,serif;font-size:1.6rem;color:#f7eedb;">
+      <h2 style="margin:0;font-family:Georgia,serif;font-size:1.6rem;color:#f4f8fc;">
         #${place} · ${runTime.toFixed(1)}s
       </h2>
-      <div style="font-size:0.84rem;color:#d6e2ec;">
+      <div style="font-size:0.84rem;color:#d6e4f2;">
         ${selfRunner.gears} golden gears · Score ${Math.round(selfRunner.score).toLocaleString()}
       </div>
-      <div style="width:min(360px,92%);background:rgba(16,24,34,0.9);border:1px solid rgba(110,196,255,0.35);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:5px;">
+      <div style="width:min(360px,92%);background:rgba(12,22,38,0.92);border:1px solid rgba(76,174,255,0.4);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:5px;">
         ${standings
           .map(
             (s, i) => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82rem;">
@@ -859,7 +955,7 @@ export function openBlueBridgeOverlay(
     identity: selfIdentity,
     defaultCode: coopSession?.code,
     startLabel: "Start Dash!",
-    description: "Race friends across Victoria's Johnson Street Blue Bridge while bascule spans lift over the Inner Harbour.",
+    description: "Race friends across Victoria's white rolling-ring drawbridge glowing electric blue at night.",
     onStartMatch: ({ members }) => {
       const seed = Math.floor(Math.random() * 1_000_000) + 1
       lobby.client.send("match_start", { seed, members })
@@ -877,7 +973,7 @@ export function openBlueBridgeOverlay(
       } else if (env.type === "bb_state") {
         let rival = rivals.find((r) => r.state.id === env.from)
         if (!rival) {
-          const col = typeof p.colour === "string" ? p.colour : "#6ec4ff"
+          const col = typeof p.colour === "string" ? p.colour : "#4caeff"
           const name = typeof p.name === "string" ? p.name : "Runner"
           const state = createRunnerState(env.from, name, col, false, 0)
           const rig = createRunnerRig(col, false)
@@ -897,7 +993,6 @@ export function openBlueBridgeOverlay(
     },
   })
 
-  // Build preview bridge right away so the lobby backdrop looks awesome
   buildBridgeEnvironment(course)
 
   overlay.querySelector("[data-bb-solo]")?.addEventListener("click", () => {
@@ -916,8 +1011,7 @@ export function openBlueBridgeOverlay(
     onClose()
   })
 
-  // Horizontal thumbstick slider with re-arming step thresholds so releasing never snaps back a lane.
-  // Screen-left is +X when running toward +Z.
+  // Horizontal thumbstick slider with re-arming step thresholds (screen-left = +X)
   let stickStep: -2 | -1 | 0 | 1 | 2 = 0
   const unbindStick = bindMinigameJoystick(
     overlay.querySelector("[data-bb-stick]")!,
@@ -959,7 +1053,6 @@ export function openBlueBridgeOverlay(
   slideBtn.addEventListener("pointerdown", onSlideDown)
   jumpBtn.addEventListener("pointerdown", onJumpDown)
 
-  // Touch swipe controls on the canvas
   let touchStartX = 0
   let touchStartY = 0
   const onTouchStart = (e: TouchEvent) => {
@@ -1020,15 +1113,34 @@ export function openBlueBridgeOverlay(
     const dt = Math.min(0.05, (now - lastMs) / 1000)
     lastMs = now
 
-    // Gentle harbour water ripple and ferry cruise
     ;(waterTex as unknown as { offset: { x: number; y: number } }).offset.y = (now * 0.00018) % 1
-    ferryGroup.position.x = -34 + ((now * 0.0045) % 68)
 
-    // Flashing red crossing beacons at lifting bascule spans
+    const animSec = phase === "lobby" ? now * 0.001 : elapsed
     const blink = Math.sin(now * 0.012) > 0
-    for (const b of basculeBeacons) {
-      const mat = b.material as THREE.MeshStandardMaterial
-      mat.emissiveIntensity = blink ? 1.8 : 0.25
+
+    // Animate every live rolling-bascule drawbridge leaf, barrier arm, warning beacon, kicker & sailboat
+    for (const db of drawbridges) {
+      const angDeg = drawbridgeAngleDeg(db.zone, animSec)
+      const bridgePhase = drawbridgePhase(angDeg)
+      // Negative X rotation curls the far +Z tip cleanly UPWARD into the night sky
+      db.leafGroup.rotation.x = -(angDeg * Math.PI) / 180
+
+      const gateDrop = Math.min(1, angDeg / 10)
+      db.gateArmL.rotation.z = gateDrop * Math.PI * 0.48
+      db.gateArmR.rotation.z = -gateDrop * Math.PI * 0.48
+
+      const flashIntensity = angDeg > 4 && blink ? 2.1 : 0.2
+      ;(db.beaconL.material as THREE.MeshStandardMaterial).emissiveIntensity = flashIntensity
+      ;(db.beaconR.material as THREE.MeshStandardMaterial).emissiveIntensity = flashIntensity
+
+      db.kickerMat.emissiveIntensity =
+        bridgePhase === "open_high" ? 1.55 + Math.sin(now * 0.015) * 0.45 : bridgePhase === "launch" ? 0.9 : 0.35
+
+      db.boatGroup.visible = angDeg > 22
+      if (db.boatGroup.visible) {
+        const boatU = (((animSec + db.zone.phaseOffset) % db.zone.cycleSec) / db.zone.cycleSec)
+        db.boatGroup.position.x = -30 + ((boatU - 0.32) / 0.46) * 60
+      }
     }
 
     if (phase === "play") {
@@ -1046,9 +1158,14 @@ export function openBlueBridgeOverlay(
 
       if (events.jumped) tone(360, 0.12, "triangle", 0.04)
       if (events.slid) tone(210, 0.12, "sine", 0.035)
-      if (events.rampLaunched) {
-        tone(523.25, 0.22, "triangle", 0.06)
-        window.setTimeout(() => tone(783.99, 0.26, "sine", 0.05), 90)
+      if (events.drawbridgeBonus) {
+        flashBanner("DRAWBRIDGE LEAP! +150", 1200)
+        tone(523.25, 0.2, "triangle", 0.06)
+        window.setTimeout(() => tone(783.99, 0.28, "sine", 0.06), 90)
+      } else if (events.bypassLaunched) {
+        flashBanner("BYPASS KICKER! +100", 1100)
+        tone(587.33, 0.18, "triangle", 0.055)
+        window.setTimeout(() => tone(987.77, 0.24, "sine", 0.05), 80)
       }
       if (events.pickedGear) tone(940, 0.09, "sine", 0.04)
       if (events.pickedCoffee) {
@@ -1058,16 +1175,15 @@ export function openBlueBridgeOverlay(
       if (events.hitObstacle) tone(155, 0.22, "sawtooth", 0.045)
       if (events.splashed) tone(110, 0.34, "sawtooth", 0.055)
 
-      // Warning bell chime as runner approaches a lifting bascule span
       for (const bz of course.basculeZones) {
-        if (!playedGapBell.has(bz.id) && selfRunner.z > bz.rampStartZ - 18 && selfRunner.z < bz.gapStartZ) {
+        if (!playedGapBell.has(bz.id) && selfRunner.z > bz.hingeZ - 20 && selfRunner.z < bz.gapStartZ) {
           playedGapBell.add(bz.id)
           tone(1046.5, 0.28, "sine", 0.05)
           window.setTimeout(() => tone(1046.5, 0.28, "sine", 0.045), 260)
         }
       }
 
-      if (isMultiplayer && posSender.canSend(now, events.finishedNow || events.splashed)) {
+      if (isMultiplayer && posSender.canSend(now, events.finishedNow || events.splashed || events.rampLaunched)) {
         lobby.client.send("bb_state", {
           name: selfIdentity.name,
           colour: selfIdentity.colour,
@@ -1082,7 +1198,6 @@ export function openBlueBridgeOverlay(
         })
       }
 
-      // Move cyclists & flap seagulls; spin pickups
       for (const obs of course.obstacles) {
         if (obs.kind === "cyclist") {
           const m = obstacleMeshes.get(obs.id)
@@ -1101,7 +1216,6 @@ export function openBlueBridgeOverlay(
         }
       }
 
-      // Update AI & remote rivals
       for (const r of rivals) {
         if (r.state.isBot) {
           stepBridgeBot(r.state, course, dt, elapsed, r.skill)
@@ -1116,10 +1230,8 @@ export function openBlueBridgeOverlay(
 
       animateRunnerRig(selfRig, selfRunner, elapsed, true)
 
-      if (elapsed < 1.2) {
-        bannerEl.style.display = "flex"
-        bannerEl.textContent = "GO!"
-      } else {
+      if (bannerText && now > bannerUntil) {
+        bannerText = ""
         bannerEl.style.display = "none"
       }
 
@@ -1136,9 +1248,30 @@ export function openBlueBridgeOverlay(
         timeEl.textContent = `${elapsed.toFixed(1)}s`
         gearsEl.textContent = `${selfRunner.gears}`
         turboEl.style.display = selfRunner.boostT > 0 ? "inline-flex" : "none"
+
+        // Update live drawbridge telemetry pill for the nearest upcoming leaf
+        const nextDb = course.basculeZones.find((b) => b.gapEndZ > selfRunner.z)
+        if (nextDb) {
+          const ang = Math.round(drawbridgeAngleDeg(nextDb, elapsed))
+          const bp = drawbridgePhase(ang)
+          if (bp === "closed") {
+            bridgeEl.textContent = "Bridge: Flat"
+            bridgeEl.style.color = "#8fd4a4"
+          } else if (bp === "launch") {
+            bridgeEl.textContent = `RISING ${ang}° · LAUNCH!`
+            bridgeEl.style.color = "#52c4ff"
+          } else {
+            bridgeEl.textContent = `OPEN ${ang}° · KICKER!`
+            bridgeEl.style.color = "#ffba5a"
+          }
+        } else {
+          bridgeEl.textContent = "Sprint to Finish!"
+          bridgeEl.style.color = "#ffd97d"
+        }
+
         const standings = currentStandings()
         boardEl.innerHTML = `
-          <div style="color:#6ec4ff;font-weight:700;font-size:0.72rem;margin-bottom:3px;">BRIDGE RACE</div>
+          <div style="color:#4caeff;font-weight:700;font-size:0.72rem;margin-bottom:3px;">BRIDGE RACE</div>
           ${standings
             .slice(0, 5)
             .map(
@@ -1151,17 +1284,17 @@ export function openBlueBridgeOverlay(
         `
       }
 
-      // Dynamic chase camera slightly elevated behind the runner looking toward Wharf Street (+Z)
       const camGoalX = selfRunner.x * 0.42
-      const camGoalY = Math.min(7.8, 4.9 + selfRunner.y * 0.48)
-      const camGoalZ = selfRunner.z - (selfRunner.boostT > 0 ? 10.0 : 8.4)
+      const camGoalY = Math.min(8.2, 4.9 + selfRunner.y * 0.48)
+      const camGoalZ = selfRunner.z - (selfRunner.boostT > 0 ? 10.2 : 8.6)
       camera.position.lerp(new THREE.Vector3(camGoalX, camGoalY, camGoalZ), 1 - Math.exp(-dt * 8))
       camera.lookAt(selfRunner.x * 0.28, selfRunner.y + 1.45, selfRunner.z + 18)
     } else if (phase === "lobby") {
-      // Sweeping scenic glide down the Blue Bridge while in lobby
-      const glideZ = 42 + Math.sin(now * 0.00028) * 32
-      camera.position.set(Math.sin(now * 0.00022) * 3.8, 5.8, glideZ)
-      camera.lookAt(0, 2.5, glideZ + 48)
+      // Sweeping hero angle showcasing the rising white steel rolling-ring drawbridge glowing blue!
+      const baseZ = course.basculeZones[0]?.hingeZ ?? 82
+      const orbit = Math.sin(now * 0.00032) * 10.5
+      camera.position.set(11.5 + orbit * 0.3, 6.2, baseZ - 26 + orbit * 0.4)
+      camera.lookAt(0, 4.2, baseZ + 12)
       animateRunnerRig(selfRig, selfRunner, now * 0.001, true)
     }
 

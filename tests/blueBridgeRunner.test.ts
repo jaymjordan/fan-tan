@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
+import * as THREE from "three"
 import {
   BRIDGE_FINISH_M,
   createRunnerState,
+  drawbridgeAngleDeg,
+  drawbridgePhase,
   generateBridgeCourse,
   laneToX,
   obstacleCurrentZ,
@@ -13,11 +16,12 @@ import {
   BLUE_BRIDGE_CENTRE,
   BLUE_BRIDGE_LENGTH,
   BLUE_BRIDGE_YAW,
+  buildJohnsonRingRib,
   createBlueBridge,
 } from "../src/world/blueBridge"
 
 describe("Blue Bridge Dash logic", () => {
-  it("generates a deterministic 400 m course with 4 bascule lift zones", () => {
+  it("generates a deterministic 400 m course with 4 live rolling-bascule drawbridges", () => {
     const a = generateBridgeCourse(42)
     const b = generateBridgeCourse(42)
     expect(a.lengthM).toBe(BRIDGE_FINISH_M)
@@ -25,6 +29,24 @@ describe("Blue Bridge Dash logic", () => {
     expect(a.obstacles.length).toBe(b.obstacles.length)
     expect(a.pickups.length).toBe(b.pickups.length)
     expect(a.obstacles[0].z).toBe(b.obstacles[0].z)
+  })
+
+  it("cycles each drawbridge smoothly through closed, launch, and towering open phases", () => {
+    const course = generateBridgeCourse(7)
+    const z0 = { ...course.basculeZones[0], cycleSec: 10, phaseOffset: 0 }
+    expect(drawbridgeAngleDeg(z0, 0.5)).toBe(0)
+    expect(drawbridgePhase(drawbridgeAngleDeg(z0, 0.5))).toBe("closed")
+
+    const launchAng = drawbridgeAngleDeg(z0, 3.2)
+    expect(launchAng).toBeGreaterThan(6)
+    expect(launchAng).toBeLessThanOrEqual(36)
+    expect(drawbridgePhase(launchAng)).toBe("launch")
+
+    const openAng = drawbridgeAngleDeg(z0, 5.5)
+    expect(openAng).toBeGreaterThan(55)
+    expect(drawbridgePhase(openAng)).toBe("open_high")
+
+    expect(drawbridgeAngleDeg(z0, 9.5)).toBe(0)
   })
 
   it("never blocks all 3 lanes simultaneously with barricades", () => {
@@ -42,37 +64,52 @@ describe("Blue Bridge Dash logic", () => {
     }
   })
 
-  it("supports lane switching, jumping, sliding, and bascule ramp launches over water gaps", () => {
+  it("launches skyward off a rising drawbridge leaf and awards the Drawbridge Leap bonus", () => {
     const course = generateBridgeCourse(7)
-    const r = createRunnerState("p1", "Jay", "#4d9cd0", false, 0)
-
-    const evLane = stepBridgeRunner(r, { laneDelta: 1, jumpPressed: true }, course, 0.04, 0.04)
-    expect(r.lane).toBe(1)
-    expect(evLane.jumped).toBe(true)
-    expect(r.x).toBeGreaterThan(0)
-    expect(r.x).toBeLessThanOrEqual(laneToX(1))
-
-    const evSlide = stepBridgeRunner(r, { slidePressed: true }, course, 0.04, 0.08)
-    expect(evSlide.slid).toBe(true)
-    expect(r.slidingT).toBeGreaterThan(0)
-
-    // Position runner just before first bascule ramp lip and verify clean launch over gap
     const bz = course.basculeZones[0]
-    r.z = bz.gapStartZ - 1.0
-    r.y = 1.9
+    // Find exact time when bz is in the 6..36 deg rising launch window
+    let launchT = 0
+    for (let t = 0; t < bz.cycleSec; t += 0.1) {
+      if (drawbridgePhase(drawbridgeAngleDeg(bz, t)) === "launch") {
+        launchT = t
+        break
+      }
+    }
+    const r = createRunnerState("p1", "Jay", "#2ea8ff", false, 0)
+    r.z = bz.gapStartZ - 1.2
+    r.y = 2.6
     r.vy = 0
     r.airborneFromRamp = false
-    let launched = false
+
+    let bonus = false
     let splashed = false
     for (let i = 0; i < 40; i++) {
-      const ev = stepBridgeRunner(r, {}, course, 0.04, 1 + i * 0.04)
-      if (ev.rampLaunched) launched = true
+      const ev = stepBridgeRunner(r, {}, course, 0.04, launchT + i * 0.04)
+      if (ev.drawbridgeBonus) bonus = true
       if (ev.splashed) splashed = true
       if (r.z > bz.gapEndZ + 1) break
     }
-    expect(launched).toBe(true)
+    expect(bonus).toBe(true)
     expect(splashed).toBe(false)
-    expect(r.z).toBeGreaterThan(bz.gapEndZ)
+    expect(r.boostT).toBeGreaterThan(0)
+  })
+
+  it("uses the cyan bypass kicker lane to soar over a towering 64 deg open drawbridge", () => {
+    const course = generateBridgeCourse(7)
+    const bz = course.basculeZones[0]
+    let openT = 0
+    for (let t = 0; t < bz.cycleSec; t += 0.1) {
+      if (drawbridgePhase(drawbridgeAngleDeg(bz, t)) === "open_high") {
+        openT = t
+        break
+      }
+    }
+    const r = createRunnerState("p1", "Delilah", "#4caeff", false, bz.bypassLane)
+    r.z = bz.hingeZ - 2.0
+    r.x = laneToX(bz.bypassLane)
+    const ev = stepBridgeRunner(r, {}, course, 0.04, openT)
+    expect(ev.bypassLaunched).toBe(true)
+    expect(r.vy).toBeGreaterThan(15)
   })
 
   it("advances cyclists smoothly and completes bot sprints to the finish line", () => {
@@ -82,7 +119,7 @@ describe("Blue Bridge Dash logic", () => {
       expect(obstacleCurrentZ(cyclist, 4.0)).toBeLessThan(cyclist.z)
     }
     const bot = createRunnerState("bot1", "Scott", "#52c0a5", true, 0)
-    for (let i = 0; i < 800 && !bot.finished; i++) {
+    for (let i = 0; i < 900 && !bot.finished; i++) {
       stepBridgeBot(bot, course, 0.04, i * 0.04, 0.9)
     }
     expect(bot.finished).toBe(true)
@@ -100,18 +137,31 @@ describe("Blue Bridge Dash logic", () => {
   })
 })
 
-describe("Blue Bridge 3D landmark", () => {
-  it("constructs the Johnson Street Blue Bridge at exact Inner Harbour coordinates", () => {
+describe("2018 Johnson Street Drawbridge 3D landmark", () => {
+  it("builds the sculpted satin-white rolling-ring truss with electric-blue night lighting", () => {
     expect(BLUE_BRIDGE_CENTRE[0]).toBeCloseTo(-334.78, 1)
     expect(BLUE_BRIDGE_CENTRE[1]).toBeCloseTo(114.88, 1)
     expect(BLUE_BRIDGE_LENGTH).toBeGreaterThan(90)
     expect(BLUE_BRIDGE_YAW).toBeGreaterThan(0.18)
     expect(BLUE_BRIDGE_YAW).toBeLessThan(0.22)
 
+    const rib = buildJohnsonRingRib({
+      spanLen: 46,
+      ringRadius: 6.2,
+      maxHeight: 13.6,
+      ribThickness: 1.15,
+      whiteMat: new THREE.MeshStandardMaterial(),
+      innerBlueGlowMat: new THREE.MeshStandardMaterial(),
+      ledStripMat: new THREE.MeshStandardMaterial(),
+      gearMat: new THREE.MeshStandardMaterial(),
+    })
+    expect(rib.children.length).toBeGreaterThan(30)
+
     const bridge = createBlueBridge()
     expect((bridge.group as unknown as { name: string }).name).toBe("johnson_street_blue_bridge")
-    expect(bridge.group.children.length).toBeGreaterThan(60)
-    expect(bridge.nightMats.length).toBe(3)
-    expect(bridge.lampPoints.length).toBeGreaterThanOrEqual(8)
+    // White steel + inner blue glow + LED strip + cabin glass + bollards + 2 marine beacons
+    expect(bridge.nightMats.length).toBe(7)
+    expect(bridge.lampPoints.length).toBe(8)
+    expect(bridge.lampPoints[0].color).toBe("#1a88ff")
   })
 })

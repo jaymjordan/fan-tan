@@ -900,7 +900,7 @@ export const SCRIPTS: Record<string, Action[]> = {
   douglas_bus_race: [say("Route 30 sits ready along Douglas Street. A brass starter lantern marks the express run.")],
   carillon_tsunami: [say("Fifty-two Dutch bronze bells hang above the Royal BC Museum lawn. A rising wave waits below.")],
   empress_lava: [say("Warm light glows inside the Fairmont Empress parlour. The velvet sofas are looking awfully inviting.")],
-  blue_bridge_dash: [say("Victoria's bright blue steel bascule bridge spans the Inner Harbour mouth. When the crossing bells ring, leap!")],
+  blue_bridge_dash: [say("Victoria's new white rolling-ring drawbridge spans the Inner Harbour and glows electric blue at night. Time the lift or hit the cyan bypass kicker!")],
 
   bus_window: [
     onDest({

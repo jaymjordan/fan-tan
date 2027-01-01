@@ -1,6 +1,6 @@
 /**
- * Pure deterministic logic for Blue Bridge Dash (Victoria's Johnson Street Bridge
- * 3-lane 3D sprint minigame). Zero DOM or Three.js dependencies so Vitest runs fast.
+ * Pure deterministic logic for Blue Bridge Dash (Victoria's new 2018 Johnson Street
+ * rolling-bascule drawbridge 3-lane 3D sprint). Zero DOM or Three.js dependencies.
  */
 
 export const BRIDGE_FINISH_M = 400
@@ -9,12 +9,15 @@ export const BASE_RUN_SPEED = 14.5
 export const MAX_RUN_SPEED = 22.5
 export const COFFEE_BOOST_MULT = 1.38
 export const COFFEE_BOOST_SEC = 3.5
+export const DRAWBRIDGE_BOOST_SEC = 2.5
 export const GRAVITY = 26.0
 export const JUMP_VEL = 10.6
-export const RAMP_LAUNCH_VEL = 14.2
+export const RAMP_LAUNCH_VEL = 14.6
 export const SLIDE_DURATION = 0.65
 
 export type BridgeLane = -1 | 0 | 1
+
+export type DrawbridgePhase = "closed" | "launch" | "open_high"
 
 export type BridgeObstacleKind =
   | "barricade"
@@ -45,9 +48,14 @@ export interface BridgePickup {
 
 export interface BasculeZone {
   id: number
+  hingeZ: number
   rampStartZ: number
+  leafLen: number
   gapStartZ: number
   gapEndZ: number
+  cycleSec: number
+  phaseOffset: number
+  bypassLane: -1 | 1
 }
 
 export interface BridgeCourse {
@@ -89,6 +97,8 @@ export interface BridgeStepInput {
 export interface BridgeStepEvents {
   jumped: boolean
   rampLaunched: boolean
+  drawbridgeBonus: boolean
+  bypassLaunched: boolean
   slid: boolean
   hitObstacle: boolean
   splashed: boolean
@@ -145,9 +155,37 @@ export function createRunnerState(
 }
 
 /**
- * Generates a deterministic 400 m sprint across the Johnson Street Blue Bridge
- * with 4 lifting bascule drawbridge zones, barricades (never blocking all 3 lanes),
- * overhead caution beams, swooping seagulls, approaching cyclists, gears, and coffee.
+ * Deterministic rolling-bascule drawbridge angle cycle (0 deg flat -> 64 deg towering upright):
+ * - 0.00..0.22: closed flat (0 deg)
+ * - 0.22..0.46: rising (0 -> 64 deg)
+ * - 0.46..0.66: held high (64 deg) while tall harbour vessels pass beneath
+ * - 0.66..0.88: lowering (64 -> 0 deg)
+ * - 0.88..1.00: locked closed (0 deg)
+ */
+export function drawbridgeAngleDeg(zone: BasculeZone, elapsedSec: number): number {
+  const maxDeg = 64
+  const u = (((elapsedSec + zone.phaseOffset) % zone.cycleSec) + zone.cycleSec) % zone.cycleSec
+  const t = u / zone.cycleSec
+  if (t < 0.22 || t >= 0.88) return 0
+  if (t < 0.46) {
+    const k = (t - 0.22) / 0.24
+    return maxDeg * (0.5 - 0.5 * Math.cos(Math.PI * k))
+  }
+  if (t < 0.66) return maxDeg
+  const k = (t - 0.66) / 0.22
+  return maxDeg * (0.5 + 0.5 * Math.cos(Math.PI * k))
+}
+
+export function drawbridgePhase(angleDeg: number): DrawbridgePhase {
+  if (angleDeg < 6) return "closed"
+  if (angleDeg <= 36) return "launch"
+  return "open_high"
+}
+
+/**
+ * Generates a deterministic 400 m sprint across Victoria's new 2018 Johnson Street
+ * rolling-bascule drawbridge with 4 live rising/lowering white steel leaves,
+ * glowing cyan bypass kickers, barricades, overhead caution beams, seagulls, and cyclists.
  */
 export function generateBridgeCourse(seed: number): BridgeCourse {
   const rng = mulberry32(seed || 1)
@@ -158,31 +196,48 @@ export function generateBridgeCourse(seed: number): BridgeCourse {
   let nextObsId = 1
   let nextPickId = 1
 
-  const basculeCentres = [95, 185, 275, 355]
-  for (let i = 0; i < basculeCentres.length; i++) {
-    const gapStartZ = basculeCentres[i]
-    const rampStartZ = gapStartZ - 7.5
-    const gapLen = 8.5
-    const gapEndZ = gapStartZ + gapLen
-    basculeZones.push({ id: i + 1, rampStartZ, gapStartZ, gapEndZ })
+  const hinges = [82, 174, 266, 344]
+  for (let i = 0; i < hinges.length; i++) {
+    const hingeZ = hinges[i]
+    const leafLen = 14
+    const gapStartZ = hingeZ + leafLen
+    const gapEndZ = gapStartZ + 8.5
+    const cycleSec = 9.5 + (i % 2) * 1.5
+    // Stagger phases so players experience closed, rising launch windows, and towering 64 deg openings
+    const phaseOffset = i === 0 ? 1.8 : i === 1 ? 4.4 : i === 2 ? 0.6 : 3.2
+    const bypassLane: -1 | 1 = i % 2 === 0 ? 1 : -1
+
+    basculeZones.push({
+      id: i + 1,
+      hingeZ,
+      rampStartZ: hingeZ,
+      leafLen,
+      gapStartZ,
+      gapEndZ,
+      cycleSec,
+      phaseOffset,
+      bypassLane,
+    })
+
     obstacles.push({
       id: nextObsId++,
       z: gapStartZ,
       lane: "all",
       kind: "bascule_gap",
       widthLanes: 3,
-      rampZ: rampStartZ,
-      gapLen,
+      rampZ: hingeZ,
+      gapLen: 8.5,
     })
-    // Arc of 4 golden bridge gears hovering above the open bascule gap
+
+    // Arc of 4 golden bridge gears hovering above the open harbour channel
     const arcLane = LANES[Math.floor(rng() * LANES.length)]
     for (let g = 0; g < 4; g++) {
       const t = (g + 0.5) / 4
       pickups.push({
         id: nextPickId++,
-        z: gapStartZ + t * gapLen,
+        z: gapStartZ + t * 8.5,
         lane: arcLane,
-        y: 1.9 + Math.sin(t * Math.PI) * 2.1,
+        y: 2.2 + Math.sin(t * Math.PI) * 2.4,
         kind: "gear",
         collected: false,
       })
@@ -190,15 +245,14 @@ export function generateBridgeCourse(seed: number): BridgeCourse {
   }
 
   const nearBascule = (z: number): boolean =>
-    basculeZones.some((b) => z >= b.rampStartZ - 11 && z <= b.gapEndZ + 11)
+    basculeZones.some((b) => z >= b.hingeZ - 12 && z <= b.gapEndZ + 11)
 
-  let nextCoffeeZ = 56
-  for (let z = 26; z < BRIDGE_FINISH_M - 16; z += 16 + rng() * 6) {
+  let nextCoffeeZ = 52
+  for (let z = 24; z < BRIDGE_FINISH_M - 16; z += 16 + rng() * 6) {
     if (nearBascule(z)) continue
 
     const roll = rng()
     if (roll < 0.42) {
-      // Barricades: at most 2 of 3 lanes blocked so 1 lane is ALWAYS open
       const openLane = LANES[Math.floor(rng() * 3)]
       const blockCount = rng() < 0.55 ? 2 : 1
       const candidates = LANES.filter((l) => l !== openLane)
@@ -211,7 +265,6 @@ export function generateBridgeCourse(seed: number): BridgeCourse {
           widthLanes: 1,
         })
       }
-      // Reward gears along the open lane
       pickups.push({
         id: nextPickId++,
         z,
@@ -221,9 +274,8 @@ export function generateBridgeCourse(seed: number): BridgeCourse {
         collected: false,
       })
     } else if (roll < 0.68) {
-      // Overhead steel beam or swooping seagulls (duckable or dodgeable)
       const kind: BridgeObstacleKind = rng() < 0.55 ? "overhead_beam" : "seagulls"
-      if (kind === "overhead_beam" && rng() < 0.4) {
+      if (kind === "overhead_beam" && rng() < 0.35) {
         obstacles.push({
           id: nextObsId++,
           z,
@@ -242,7 +294,6 @@ export function generateBridgeCourse(seed: number): BridgeCourse {
         })
       }
     } else {
-      // Approaching commuter cyclist in 1 lane
       const cycLane = LANES[Math.floor(rng() * 3)]
       obstacles.push({
         id: nextObsId++,
@@ -277,7 +328,6 @@ export function generateBridgeCourse(seed: number): BridgeCourse {
     }
   }
 
-  // Opening line of 3 welcoming gears down the centre lane
   for (let i = 0; i < 3; i++) {
     pickups.push({
       id: nextPickId++,
@@ -298,10 +348,13 @@ export function generateBridgeCourse(seed: number): BridgeCourse {
   }
 }
 
-export function rampSurfaceHeightAt(z: number, zone: BasculeZone): number {
-  if (z < zone.rampStartZ || z > zone.gapStartZ) return 0
-  const t = (z - zone.rampStartZ) / Math.max(0.01, zone.gapStartZ - zone.rampStartZ)
-  return t * 2.2
+export function rampSurfaceHeightAt(z: number, zone: BasculeZone, elapsedSec = 0): number {
+  if (z < zone.hingeZ || z > zone.gapStartZ) return 0
+  const angleDeg = drawbridgeAngleDeg(zone, elapsedSec)
+  const phase = drawbridgePhase(angleDeg)
+  if (phase === "closed") return 0
+  const clampedRad = (Math.min(angleDeg, 26) * Math.PI) / 180
+  return Math.min(3.6, (z - zone.hingeZ) * Math.tan(clampedRad))
 }
 
 export function obstacleCurrentZ(obs: BridgeObstacle, elapsedSec: number): number {
@@ -328,6 +381,8 @@ export function stepBridgeRunner(
   const events: BridgeStepEvents = {
     jumped: false,
     rampLaunched: false,
+    drawbridgeBonus: false,
+    bypassLaunched: false,
     slid: false,
     hitObstacle: false,
     splashed: false,
@@ -355,7 +410,7 @@ export function stepBridgeRunner(
   if (input.slidePressed && runner.slidingT <= 0.08) {
     runner.slidingT = SLIDE_DURATION
     if (runner.y > 0.2 && runner.vy > -14) {
-      runner.vy = -14.5 // crisp fast-fall slam into slide
+      runner.vy = -14.5
     }
     events.slid = true
   }
@@ -372,21 +427,64 @@ export function stepBridgeRunner(
   runner.z += speed * safeDt
   runner.score += speed * safeDt * 1.5
 
-  // Bascule launch ramp check (tilting blue leaf boosts you skyward over the harbour gap!)
+  // Live single-leaf rolling-bascule drawbridge checks
   let activeFloorY = 0
   let overOpenGap: BasculeZone | null = null
+
   for (const zone of course.basculeZones) {
-    if (runner.z >= zone.rampStartZ && runner.z <= zone.gapStartZ) {
-      activeFloorY = rampSurfaceHeightAt(runner.z, zone)
-      if (!runner.airborneFromRamp && runner.z >= zone.gapStartZ - 1.2 && runner.y <= activeFloorY + 0.85) {
-        runner.vy = Math.max(runner.vy, RAMP_LAUNCH_VEL)
-        runner.y = Math.max(runner.y, activeFloorY + 0.1)
-        runner.jumpCount = 1
-        runner.airborneFromRamp = true
-        events.rampLaunched = true
+    const angleDeg = drawbridgeAngleDeg(zone, elapsedSec)
+    const phase = drawbridgePhase(angleDeg)
+
+    // Glowing cyan bypass kicker right before the hinge when the drawbridge towers high (> 36 deg)
+    if (
+      phase === "open_high" &&
+      !runner.airborneFromRamp &&
+      runner.z >= zone.hingeZ - 2.6 &&
+      runner.z <= zone.hingeZ + 1.2 &&
+      Math.abs(runner.x - laneToX(zone.bypassLane)) < 1.15
+    ) {
+      runner.vy = Math.max(runner.vy, RAMP_LAUNCH_VEL * 1.18)
+      runner.y = Math.max(runner.y, 0.35)
+      runner.jumpCount = 1
+      runner.airborneFromRamp = true
+      runner.score += 100
+      runner.boostT = Math.max(runner.boostT, 2.0)
+      events.rampLaunched = true
+      events.bypassLaunched = true
+    }
+
+    if (runner.z >= zone.hingeZ && runner.z <= zone.gapStartZ) {
+      if (phase === "closed") {
+        // Flat continuous roadway
+        activeFloorY = 0
+      } else if (phase === "launch") {
+        // Sweet spot! Ride smoothly up the rising white steel leaf and launch across the channel
+        activeFloorY = rampSurfaceHeightAt(runner.z, zone, elapsedSec)
+        if (!runner.airborneFromRamp && runner.z >= zone.gapStartZ - 1.6 && runner.y <= activeFloorY + 0.9) {
+          runner.vy = Math.max(runner.vy, RAMP_LAUNCH_VEL)
+          runner.y = Math.max(runner.y, activeFloorY + 0.15)
+          runner.jumpCount = 1
+          runner.airborneFromRamp = true
+          runner.score += 150
+          runner.boostT = Math.max(runner.boostT, DRAWBRIDGE_BOOST_SEC)
+          events.rampLaunched = true
+          events.drawbridgeBonus = true
+        }
+      } else {
+        // Towering open drawbridge (> 36 deg): road lanes are open water unless airborne from bypass kicker
+        if (runner.y < 1.6 && !runner.airborneFromRamp && prevZ < zone.hingeZ + 0.5 && runner.stumbleT <= 0) {
+          runner.stumbleT = 0.85
+          runner.streak = 0
+          events.hitObstacle = true
+        }
+        overOpenGap = zone
       }
     } else if (runner.z > zone.gapStartZ && runner.z < zone.gapEndZ) {
-      overOpenGap = zone
+      if (phase === "closed") {
+        activeFloorY = 0
+      } else {
+        overOpenGap = zone
+      }
     } else if (runner.z >= zone.gapEndZ && prevZ < zone.gapEndZ) {
       runner.airborneFromRamp = false
     }
@@ -400,12 +498,11 @@ export function stepBridgeRunner(
 
   if (overOpenGap) {
     if (runner.y <= -0.35) {
-      // Splashed into the Inner Harbour! Quick bounce-back onto the far leaf.
       runner.z = overOpenGap.gapEndZ + 1.5
       runner.y = 0
       runner.vy = 0
       runner.jumpCount = 0
-      runner.stumbleT = 1.1
+      runner.stumbleT = 1.0
       runner.streak = 0
       runner.airborneFromRamp = false
       events.splashed = true
@@ -417,7 +514,7 @@ export function stepBridgeRunner(
     if (activeFloorY === 0) runner.airborneFromRamp = false
   }
 
-  // Obstacle collisions (skip while recovering from a stumble)
+  // Obstacle collisions
   if (runner.stumbleT <= 0) {
     for (const obs of course.obstacles) {
       if (obs.kind === "bascule_gap") continue
@@ -444,7 +541,7 @@ export function stepBridgeRunner(
       if (p.collected) continue
       if (Math.abs(runner.z - p.z) > 1.35) continue
       if (Math.abs(runner.x - laneToX(p.lane)) > 1.25) continue
-      if (Math.abs(runner.y + 0.9 - p.y) > 2.2) continue
+      if (Math.abs(runner.y + 0.9 - p.y) > 2.4) continue
       p.collected = true
       if (p.kind === "gear") {
         runner.gears += 1
@@ -471,8 +568,9 @@ export function stepBridgeRunner(
 }
 
 /**
- * Smart AI runner controller: looks ahead 15 m to pick open lanes, slides under
- * overhead beams and gulls, launches off bascule ramps, and chases coffee boosts.
+ * Smart AI runner controller: dodges obstacles, slides under beams/seagulls,
+ * rides rising drawbridges during the launch sweet spot, and swerves into
+ * the glowing cyan bypass kicker lane whenever a drawbridge towers upright.
  */
 export function stepBridgeBot(
   bot: BridgeRunnerState,
@@ -483,36 +581,48 @@ export function stepBridgeBot(
 ): BridgeStepEvents {
   const input: BridgeStepInput = { laneDelta: 0, jumpPressed: false, slidePressed: false }
   if (!bot.finished) {
-    const laneBlocked = (lane: BridgeLane, horizon = 14): BridgeObstacle | null => {
-      for (const obs of course.obstacles) {
-        if (obs.kind === "bascule_gap") continue
-        const oz = obstacleCurrentZ(obs, elapsedSec)
-        const dz = oz - bot.z
-        if (dz > -0.5 && dz < horizon && (obs.lane === "all" || obs.lane === lane)) {
-          return obs
+    let steeredForDrawbridge = false
+    for (const b of course.basculeZones) {
+      const dist = b.hingeZ - bot.z
+      if (dist > -2 && dist < 20) {
+        const ang = drawbridgeAngleDeg(b, elapsedSec)
+        const phase = drawbridgePhase(ang)
+        if (phase === "open_high" && bot.lane !== b.bypassLane) {
+          input.laneDelta = b.bypassLane < bot.lane ? -1 : 1
+          steeredForDrawbridge = true
+          break
         }
-      }
-      return null
-    }
-
-    const ahead = laneBlocked(bot.lane, 14)
-    if (ahead) {
-      if ((ahead.kind === "overhead_beam" || ahead.kind === "seagulls") && ahead.z - bot.z < 5.5) {
-        input.slidePressed = true
-      } else if (ahead.lane !== "all") {
-        const alt = LANES.find((l) => !laneBlocked(l, 14))
-        if (alt !== undefined) {
-          input.laneDelta = alt < bot.lane ? -1 : alt > bot.lane ? 1 : 0
-        } else if (ahead.kind === "barricade" && ahead.z - bot.z < 4.5 && skill > 0.5) {
+        if (phase === "launch" && bot.z > b.gapStartZ - 1.8 && bot.z < b.gapStartZ && bot.y < 3.0) {
           input.jumpPressed = true
         }
       }
     }
 
-    // Jump slightly on bascule launch lips for extra flair
-    for (const b of course.basculeZones) {
-      if (bot.z > b.gapStartZ - 1.4 && bot.z < b.gapStartZ && bot.y < 2.3) {
-        input.jumpPressed = true
+    if (!steeredForDrawbridge) {
+      const laneBlocked = (lane: BridgeLane, horizon = 14): BridgeObstacle | null => {
+        for (const obs of course.obstacles) {
+          if (obs.kind === "bascule_gap") continue
+          const oz = obstacleCurrentZ(obs, elapsedSec)
+          const dz = oz - bot.z
+          if (dz > -0.5 && dz < horizon && (obs.lane === "all" || obs.lane === lane)) {
+            return obs
+          }
+        }
+        return null
+      }
+
+      const ahead = laneBlocked(bot.lane, 14)
+      if (ahead) {
+        if ((ahead.kind === "overhead_beam" || ahead.kind === "seagulls") && ahead.z - bot.z < 5.5) {
+          input.slidePressed = true
+        } else if (ahead.lane !== "all") {
+          const alt = LANES.find((l) => !laneBlocked(l, 14))
+          if (alt !== undefined) {
+            input.laneDelta = alt < bot.lane ? -1 : alt > bot.lane ? 1 : 0
+          } else if (ahead.kind === "barricade" && ahead.z - bot.z < 4.5 && skill > 0.5) {
+            input.jumpPressed = true
+          }
+        }
       }
     }
   }
