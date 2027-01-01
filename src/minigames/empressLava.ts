@@ -1,9 +1,10 @@
 import * as THREE from "three"
 import {
-  bindHoldButton,
+  bindMinigameJoystick,
   minigamePixelRatio,
   minigameShadowMapSize,
   mountMinigameOverlay,
+  renderMinigameJoystickMarkup,
   unmountMinigameOverlay,
 } from "./viewport"
 import {
@@ -223,12 +224,7 @@ export function openEmpressLavaOverlay(
       <div class="mg-leaderboard" data-el-board style="display:none;"></div>
       <div data-el-countdown style="position:absolute;inset:0;z-index:12;display:none;align-items:center;justify-content:center;pointer-events:none;text-align:center;padding:0 16px;font-size:clamp(1.35rem,6vw,2.6rem);font-weight:800;color:#ffae66;text-shadow:0 4px 24px rgba(0,0,0,0.85);"></div>
       <div class="mg-controls">
-        <div class="mg-pad-group">
-          <button type="button" class="mg-pad small" data-el-left aria-label="Move left">◀</button>
-          <button type="button" class="mg-pad small" data-el-up aria-label="Move forward">▲</button>
-          <button type="button" class="mg-pad small" data-el-down aria-label="Move back">▼</button>
-          <button type="button" class="mg-pad small" data-el-right aria-label="Move right">▶</button>
-        </div>
+        ${renderMinigameJoystickMarkup("data-el-stick", { axis: "both", ariaLabel: "Move around ballroom" })}
         <div class="mg-pad-group">
           <button type="button" class="mg-pad primary" data-el-jump aria-label="Jump or double-jump">JUMP</button>
         </div>
@@ -372,7 +368,8 @@ export function openEmpressLavaOverlay(
   const posSender = new ThrottledSender(120)
 
   const keys = new Set<string>()
-  const touch = { left: false, right: false, up: false, down: false }
+  let joyX = 0
+  let joyY = 0
 
   function rebuildParlour(): void {
     while (furnitureGroup.children.length) furnitureGroup.remove(furnitureGroup.children.pop()!)
@@ -627,10 +624,14 @@ export function openEmpressLavaOverlay(
   closeBtn.addEventListener("click", onLeave)
 
   const unbinds = [
-    bindHoldButton(overlay.querySelector("[data-el-left]")!, (h) => (touch.left = h)),
-    bindHoldButton(overlay.querySelector("[data-el-right]")!, (h) => (touch.right = h)),
-    bindHoldButton(overlay.querySelector("[data-el-up]")!, (h) => (touch.up = h)),
-    bindHoldButton(overlay.querySelector("[data-el-down]")!, (h) => (touch.down = h)),
+    bindMinigameJoystick(
+      overlay.querySelector("[data-el-stick]")!,
+      (vec) => {
+        joyX = vec.x
+        joyY = vec.y
+      },
+      { axis: "both" },
+    ),
   ]
   const jumpBtn = overlay.querySelector("[data-el-jump]")!
   const onJumpDown = (ev: Event) => {
@@ -675,12 +676,12 @@ export function openEmpressLavaOverlay(
       stepParlourItems(items, dt, elapsed)
       const lava = lavaStateAt(elapsed)
 
-      let mx = 0
-      let mz = 0
-      if (keys.has("KeyA") || keys.has("ArrowLeft") || touch.left) mx -= 1
-      if (keys.has("KeyD") || keys.has("ArrowRight") || touch.right) mx += 1
-      if (keys.has("KeyW") || keys.has("ArrowUp") || touch.up) mz -= 1
-      if (keys.has("KeyS") || keys.has("ArrowDown") || touch.down) mz += 1
+      let mx = joyX
+      let mz = joyY
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1
+      if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1
+      if (keys.has("KeyW") || keys.has("ArrowUp")) mz -= 1
+      if (keys.has("KeyS") || keys.has("ArrowDown")) mz += 1
       const mlen = Math.hypot(mx, mz)
       if (mlen > 1) {
         mx /= mlen

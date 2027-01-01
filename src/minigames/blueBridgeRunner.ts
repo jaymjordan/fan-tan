@@ -1,9 +1,10 @@
 import * as THREE from "three"
 import {
-  bindHoldButton,
+  bindMinigameJoystick,
   minigamePixelRatio,
   minigameShadowMapSize,
   mountMinigameOverlay,
+  renderMinigameJoystickMarkup,
   unmountMinigameOverlay,
 } from "./viewport"
 import {
@@ -321,12 +322,9 @@ export function openBlueBridgeOverlay(
       <div class="mg-leaderboard" data-bb-board style="display:none;"></div>
       <div data-bb-banner style="position:absolute;inset:0;z-index:12;display:none;align-items:center;justify-content:center;pointer-events:none;text-align:center;padding:0 16px;font-size:clamp(1.35rem,6vw,2.5rem);font-weight:800;color:#7de3ff;text-shadow:0 4px 24px rgba(0,0,0,0.85);"></div>
       <div class="mg-controls">
+        ${renderMinigameJoystickMarkup("data-bb-stick", { axis: "x", ariaLabel: "Slide left or right to change lanes" })}
         <div class="mg-pad-group">
-          <button type="button" class="mg-pad small" data-bb-left aria-label="Move left">◀</button>
           <button type="button" class="mg-pad small" data-bb-slide aria-label="Slide under obstacle">SLIDE</button>
-          <button type="button" class="mg-pad small" data-bb-right aria-label="Move right">▶</button>
-        </div>
-        <div class="mg-pad-group">
           <button type="button" class="mg-pad primary" data-bb-jump aria-label="Jump or double jump">JUMP</button>
         </div>
       </div>
@@ -918,12 +916,36 @@ export function openBlueBridgeOverlay(
     onClose()
   })
 
-  const unbindL = bindHoldButton(overlay.querySelector("[data-bb-left]")!, (held) => {
-    if (held) laneDeltaQueued = 1 // +X is screen-left when looking toward +Z!
-  })
-  const unbindR = bindHoldButton(overlay.querySelector("[data-bb-right]")!, (held) => {
-    if (held) laneDeltaQueued = -1
-  })
+  // Horizontal thumbstick slider with re-arming step thresholds so releasing never snaps back a lane.
+  // Screen-left is +X when running toward +Z.
+  let stickStep: -2 | -1 | 0 | 1 | 2 = 0
+  const unbindStick = bindMinigameJoystick(
+    overlay.querySelector("[data-bb-stick]")!,
+    ({ x }) => {
+      if (Math.abs(x) < 0.16) {
+        stickStep = 0
+        return
+      }
+      if (x < -0.32) {
+        if (stickStep >= 0) {
+          laneDeltaQueued = 1
+          stickStep = -1
+        } else if (x < -0.78 && stickStep === -1) {
+          laneDeltaQueued = 1
+          stickStep = -2
+        }
+      } else if (x > 0.32) {
+        if (stickStep <= 0) {
+          laneDeltaQueued = -1
+          stickStep = 1
+        } else if (x > 0.78 && stickStep === 1) {
+          laneDeltaQueued = -1
+          stickStep = 2
+        }
+      }
+    },
+    { axis: "x" },
+  )
   const slideBtn = overlay.querySelector("[data-bb-slide]")!
   const jumpBtn = overlay.querySelector("[data-bb-jump]")!
   const onSlideDown = (ev: Event) => {
@@ -1151,8 +1173,7 @@ export function openBlueBridgeOverlay(
     if (closed) return
     closed = true
     cancelAnimationFrame(raf)
-    unbindL()
-    unbindR()
+    unbindStick()
     slideBtn.removeEventListener("pointerdown", onSlideDown)
     jumpBtn.removeEventListener("pointerdown", onJumpDown)
     canvas.removeEventListener("touchstart", onTouchStart)

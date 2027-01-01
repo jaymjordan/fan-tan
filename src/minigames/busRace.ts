@@ -9,9 +9,11 @@ import {
 } from "../game/party"
 import {
   bindHoldButton,
+  bindMinigameJoystick,
   minigamePixelRatio,
   minigameShadowMapSize,
   mountMinigameOverlay,
+  renderMinigameJoystickMarkup,
   unmountMinigameOverlay,
 } from "./viewport"
 import {
@@ -427,11 +429,8 @@ export function openBusRaceOverlay(
       </div>
       <div data-race-countdown style="position:absolute;inset:0;z-index:12;display:none;align-items:center;justify-content:center;pointer-events:none;font-size:4rem;font-weight:800;color:#f0d78a;text-shadow:0 4px 24px rgba(0,0,0,0.85);"></div>
       <div class="mg-controls">
-        <div class="mg-pad-group">
-          <button type="button" class="mg-pad" data-race-left aria-label="Steer left">◀</button>
-          <button type="button" class="mg-pad" data-race-right aria-label="Steer right">▶</button>
-        </div>
-        <div class="mg-pad-group">
+        ${renderMinigameJoystickMarkup("data-race-stick", { axis: "x", ariaLabel: "Steer bus left or right" })}
+        <div class="mg-pad-group" style="flex-wrap:wrap;justify-content:flex-end;">
           <button type="button" class="mg-pad small" data-race-brake aria-label="Brake">Brake</button>
           <button type="button" class="mg-pad small" data-race-item disabled>No Item</button>
           <button type="button" class="mg-pad primary" data-race-boost-btn aria-label="Turbo boost">BOOST</button>
@@ -667,8 +666,7 @@ export function openBusRaceOverlay(
     bestPillEl.style.display = "inline-flex"
     bestEl.textContent = `${bestBefore.toFixed(2)}s`
   }
-  let touchLeft = false
-  let touchRight = false
+  let joyX = 0
   let touchBrake = false
   let touchBoost = false
   let autoGas = false
@@ -940,14 +938,14 @@ export function openBusRaceOverlay(
   window.addEventListener("keydown", onKeyDown)
   window.addEventListener("keyup", onKeyUp)
 
-  const unbindLeft = bindHoldButton(overlay.querySelector("[data-race-left]")!, (held) => {
-    touchLeft = held
-    if (held) autoGas = true
-  })
-  const unbindRight = bindHoldButton(overlay.querySelector("[data-race-right]")!, (held) => {
-    touchRight = held
-    if (held) autoGas = true
-  })
+  const unbindStick = bindMinigameJoystick(
+    overlay.querySelector("[data-race-stick]")!,
+    (vec) => {
+      joyX = vec.x
+      if (Math.abs(vec.x) > 0.08) autoGas = true
+    },
+    { axis: "x" },
+  )
   const unbindBrake = bindHoldButton(overlay.querySelector("[data-race-brake]")!, (held) => {
     touchBrake = held
   })
@@ -986,8 +984,8 @@ export function openBusRaceOverlay(
         elapsed += dt
         const accel = keys.has("KeyW") || keys.has("ArrowUp") || (autoGas && !touchBrake)
         const brake = keys.has("KeyS") || keys.has("ArrowDown") || touchBrake
-        const left = keys.has("KeyA") || keys.has("ArrowLeft") || touchLeft
-        const right = keys.has("KeyD") || keys.has("ArrowRight") || touchRight
+        const kbSteer = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0)
+        const steerInput = kbSteer !== 0 ? kbSteer : joyX
         const boosting = (keys.has("Space") || touchBoost) && boost > 0.05
         const turbo = nowSec < turboUntil
         const spun = nowSec < spinUntil
@@ -1004,13 +1002,9 @@ export function openBusRaceOverlay(
         playerBus.brakeMat.emissiveIntensity = brake ? 2.6 : 1.0
 
         const steerRate = (spun ? 0.8 : 1.95) * Math.min(1, playerSpeed / 10 + 0.35)
-        if (left) {
-          playerX = Math.max(-0.82, playerX - steerRate * dt)
-          steerDir = -1
-        }
-        if (right) {
-          playerX = Math.min(0.82, playerX + steerRate * dt)
-          steerDir = 1
+        if (Math.abs(steerInput) > 0.02) {
+          playerX = Math.max(-0.82, Math.min(0.82, playerX + steerInput * steerRate * dt))
+          steerDir = steerInput < 0 ? -1 : 1
         }
 
         playerDist += playerSpeed * dt
@@ -1319,8 +1313,7 @@ export function openBusRaceOverlay(
   function cleanup(): void {
     cancelAnimationFrame(raf)
     resizeObs.disconnect()
-    unbindLeft()
-    unbindRight()
+    unbindStick()
     unbindBrake()
     unbindBoost()
     if (closeStream) closeStream()

@@ -8,11 +8,12 @@ import {
   type PartySession,
 } from "../game/party"
 import {
-  bindHoldButton,
+  bindMinigameJoystick,
   fitCameraForHorizontalSpan,
   minigamePixelRatio,
   minigameShadowMapSize,
   mountMinigameOverlay,
+  renderMinigameJoystickMarkup,
   unmountMinigameOverlay,
 } from "./viewport"
 import {
@@ -286,10 +287,7 @@ export function openHeritageLiftOverlay(
       </div>
       <div data-lift-banner style="position:absolute;inset:0;z-index:12;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:rgba(14,11,9,0.78);backdrop-filter:blur(5px);text-align:center;padding:calc(env(safe-area-inset-top) + 64px) 18px calc(env(safe-area-inset-bottom) + 84px);pointer-events:none;"></div>
       <div class="mg-controls">
-        <div class="mg-pad-group">
-          <button type="button" class="mg-pad" data-lift-left aria-label="Move left">◀</button>
-          <button type="button" class="mg-pad" data-lift-right aria-label="Move right">▶</button>
-        </div>
+        ${renderMinigameJoystickMarkup("data-lift-stick", { axis: "x", ariaLabel: "Move left or right" })}
         <div class="mg-pad-group">
           <button type="button" class="mg-pad primary" data-lift-jump aria-label="Jump and dash">JUMP</button>
         </div>
@@ -750,8 +748,7 @@ export function openHeritageLiftOverlay(
   })
 
   const keys = new Set<string>()
-  let touchLeft = false
-  let touchRight = false
+  let joyX = 0
 
   function triggerJump(): void {
     if (phase !== "playing" || !alive) return
@@ -762,7 +759,12 @@ export function openHeritageLiftOverlay(
       grounded = false
       tone(330, 0.1, "sine", 0.03)
     } else if (dashCooldown <= 0) {
-      const dir = keys.has("KeyA") || keys.has("ArrowLeft") || touchLeft ? -1 : keys.has("KeyD") || keys.has("ArrowRight") || touchRight ? 1 : 0
+      const dir =
+        keys.has("KeyA") || keys.has("ArrowLeft") || joyX < -0.15
+          ? -1
+          : keys.has("KeyD") || keys.has("ArrowRight") || joyX > 0.15
+            ? 1
+            : 0
       if (dir !== 0) vx = dir * 420
       vy = Math.min(vy, -180)
       dashCooldown = 1.0
@@ -791,11 +793,14 @@ export function openHeritageLiftOverlay(
     cleanup()
     onClose()
   })
-  const lBtn = overlay.querySelector("[data-lift-left]")!
-  const rBtn = overlay.querySelector("[data-lift-right]")!
   const jBtn = overlay.querySelector("[data-lift-jump]")!
-  const unbindLeft = bindHoldButton(lBtn, (held) => { touchLeft = held })
-  const unbindRight = bindHoldButton(rBtn, (held) => { touchRight = held })
+  const unbindStick = bindMinigameJoystick(
+    overlay.querySelector("[data-lift-stick]")!,
+    (vec) => {
+      joyX = vec.x
+    },
+    { axis: "x" },
+  )
   const onJumpDown = (ev: Event): void => {
     ev.preventDefault()
     triggerJump()
@@ -1000,9 +1005,8 @@ export function openHeritageLiftOverlay(
       dashCooldown = Math.max(0, dashCooldown - dt)
       invulnTimer = Math.max(0, invulnTimer - dt)
 
-      const moveL = keys.has("KeyA") || keys.has("ArrowLeft") || touchLeft
-      const moveR = keys.has("KeyD") || keys.has("ArrowRight") || touchRight
-      const targetVx = (moveR ? 1 : 0) - (moveL ? 1 : 0)
+      const kbDir = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0)
+      const targetVx = Math.max(-1, Math.min(1, kbDir + joyX))
       vx += (targetVx * 270 - vx) * Math.min(1, dt * 12)
 
       const grav = floorId === 2 ? 420 : 1280
@@ -1225,8 +1229,7 @@ export function openHeritageLiftOverlay(
   function cleanup(): void {
     cancelAnimationFrame(raf)
     resizeObs.disconnect()
-    unbindLeft()
-    unbindRight()
+    unbindStick()
     jBtn.removeEventListener("pointerdown", onJumpDown)
     if (closeStream) closeStream()
     if (pollTimer) window.clearInterval(pollTimer)

@@ -1,9 +1,10 @@
 import * as THREE from "three"
 import {
-  bindHoldButton,
+  bindMinigameJoystick,
   minigamePixelRatio,
   minigameShadowMapSize,
   mountMinigameOverlay,
+  renderMinigameJoystickMarkup,
   unmountMinigameOverlay,
 } from "./viewport"
 import {
@@ -182,10 +183,7 @@ export function openCarillonTsunamiOverlay(
       <div class="mg-leaderboard" data-ct-board style="display:none;"></div>
       <div data-ct-countdown style="position:absolute;inset:0;z-index:12;display:none;align-items:center;justify-content:center;pointer-events:none;font-size:3.2rem;font-weight:800;color:#7de3ff;text-shadow:0 4px 24px rgba(0,0,0,0.85);"></div>
       <div class="mg-controls">
-        <div class="mg-pad-group">
-          <button type="button" class="mg-pad" data-ct-left aria-label="Move counter-clockwise">◀</button>
-          <button type="button" class="mg-pad" data-ct-right aria-label="Move clockwise">▶</button>
-        </div>
+        ${renderMinigameJoystickMarkup("data-ct-stick", { axis: "x", ariaLabel: "Orbit tower left or right" })}
         <div class="mg-pad-group">
           <button type="button" class="mg-pad primary" data-ct-jump aria-label="Jump or double-jump">JUMP</button>
         </div>
@@ -330,8 +328,7 @@ export function openCarillonTsunamiOverlay(
   const posSender = new ThrottledSender(120)
 
   const keys = new Set<string>()
-  let touchLeft = false
-  let touchRight = false
+  let joyX = 0
 
   function rebuildPlatformMeshes(): void {
     while (platformGroup.children.length) {
@@ -604,12 +601,13 @@ export function openCarillonTsunamiOverlay(
   }
   closeBtn.addEventListener("click", onLeave)
 
-  const unbindL = bindHoldButton(overlay.querySelector("[data-ct-left]")!, (h) => {
-    touchLeft = h
-  })
-  const unbindR = bindHoldButton(overlay.querySelector("[data-ct-right]")!, (h) => {
-    touchRight = h
-  })
+  const unbindStick = bindMinigameJoystick(
+    overlay.querySelector("[data-ct-stick]")!,
+    (vec) => {
+      joyX = vec.x
+    },
+    { axis: "x" },
+  )
   const jumpBtn = overlay.querySelector("[data-ct-jump]")!
   const onJumpDown = (ev: Event) => {
     ev.preventDefault()
@@ -653,9 +651,10 @@ export function openCarillonTsunamiOverlay(
       stepPlatforms(platforms, dt, elapsed)
       const waveY = tsunamiHeightAt(elapsed)
 
-      let move = 0
-      if (keys.has("KeyA") || keys.has("ArrowLeft") || touchLeft) move -= 1
-      if (keys.has("KeyD") || keys.has("ArrowRight") || touchRight) move += 1
+      let move = joyX
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) move -= 1
+      if (keys.has("KeyD") || keys.has("ArrowRight")) move += 1
+      move = Math.max(-1, Math.min(1, move))
 
       const res = stepClimberPhysics(climber, { move, jumpPressed: jumpQueued }, platforms, waveY, elapsed, dt)
       jumpQueued = false
@@ -778,8 +777,7 @@ export function openCarillonTsunamiOverlay(
     if (closed) return
     closed = true
     cancelAnimationFrame(raf)
-    unbindL()
-    unbindR()
+    unbindStick()
     jumpBtn.removeEventListener("pointerdown", onJumpDown)
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)

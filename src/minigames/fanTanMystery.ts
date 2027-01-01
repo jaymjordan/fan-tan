@@ -1,8 +1,10 @@
 import * as THREE from "three"
 import {
+  bindMinigameJoystick,
   minigamePixelRatio,
   minigameShadowMapSize,
   mountMinigameOverlay,
+  renderMinigameJoystickMarkup,
   unmountMinigameOverlay,
 } from "./viewport"
 import {
@@ -371,7 +373,10 @@ export function launchFanTanMystery(opts: {
       </div>
 
       <div class="mg-controls">
-        <div class="mg-hint" data-my-place>Fan Tan Alley</div>
+        <div class="mg-stick-stack">
+          <div class="mg-hint" data-my-place>Fan Tan Alley</div>
+          ${renderMinigameJoystickMarkup("data-my-stick", { axis: "both", ariaLabel: "Move through Chinatown" })}
+        </div>
         <div class="mg-pad-group" style="flex-wrap:wrap;justify-content:flex-end;">
           <button type="button" class="mg-pad small" data-my-vent style="display:none;background:rgba(26,92,68,0.92);border-color:#7dcea0;">Shortcut</button>
           <button type="button" class="mg-pad small" data-my-sab style="display:none;background:rgba(140,42,36,0.92);border-color:#f2a65a;">Blackout</button>
@@ -548,6 +553,7 @@ export function launchFanTanMystery(opts: {
   const keys = new Set<string>()
   let touchStart: { id: number; x: number; y: number } | null = null
   let touchMove = { x: 0, y: 0 }
+  let stickMove = { x: 0, y: 0 }
 
   function selfSuspect(): Suspect | undefined {
     return suspects.find((s) => s.id === selfIdentity.id) ?? suspects[0]
@@ -1270,6 +1276,14 @@ export function launchFanTanMystery(opts: {
     touchMove = { x: 0, y: 0 }
   })
 
+  const unbindStick = bindMinigameJoystick(
+    overlay.querySelector("[data-my-stick]")!,
+    (vec) => {
+      stickMove = vec
+    },
+    { axis: "both" },
+  )
+
   const closeBtn = overlay.querySelector("[data-my-close]")!
   const onLeaveClick = () => {
     cleanup()
@@ -1393,8 +1407,8 @@ export function launchFanTanMystery(opts: {
       if (me.cooldown > 0) me.cooldown = Math.max(0, me.cooldown - dt)
       if (me.sabotageCooldown > 0) me.sabotageCooldown = Math.max(0, me.sabotageCooldown - dt)
 
-      let ix = touchMove.x
-      let iy = touchMove.y
+      let ix = touchMove.x + stickMove.x
+      let iy = touchMove.y + stickMove.y
       if (keys.has("a") || keys.has("arrowleft")) ix -= 1
       if (keys.has("d") || keys.has("arrowright")) ix += 1
       if (keys.has("w") || keys.has("arrowup")) iy -= 1
@@ -1507,6 +1521,7 @@ export function launchFanTanMystery(opts: {
     if (closed) return
     closed = true
     cancelAnimationFrame(raf)
+    unbindStick()
     window.removeEventListener("keydown", onKeyDown)
     window.removeEventListener("keyup", onKeyUp)
     window.removeEventListener("resize", resize)

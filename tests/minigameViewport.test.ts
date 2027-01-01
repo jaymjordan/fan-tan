@@ -3,7 +3,11 @@ import fs from "node:fs"
 // @ts-expect-error node:path used in Vitest only
 import path from "node:path"
 import { describe, expect, it } from "vitest"
-import { fitCameraForHorizontalSpan } from "../src/minigames/viewport"
+import {
+  computeJoystickVector,
+  fitCameraForHorizontalSpan,
+  renderMinigameJoystickMarkup,
+} from "../src/minigames/viewport"
 
 declare const process: { cwd(): string }
 
@@ -72,5 +76,47 @@ describe("minigame viewport framing", () => {
     expect(ferrySrc).toContain("env(safe-area-inset-bottom)")
     expect(sceneSrc).toContain("minigamePixelRatio()")
     expect(sceneSrc).toContain("minigameShadowMapSize()")
+  })
+
+  it("computes clamped analogue vectors and pixel offsets for 2D and horizontal joysticks", () => {
+    // Inside deadzone stays strictly zero
+    const dead = computeJoystickVector(0.03, -0.02, 108, 108, "both", 0.12)
+    expect(dead.x).toBe(0)
+    expect(dead.y).toBe(0)
+
+    // Diagonal outside 0.42 travel radius clamps to unit circle
+    const clamped2d = computeJoystickVector(0.6, 0.6, 100, 100, "both", 0.12)
+    expect(Math.hypot(clamped2d.x, clamped2d.y)).toBeCloseTo(1, 4)
+    expect(Math.hypot(clamped2d.px, clamped2d.py)).toBeCloseTo(42, 3)
+
+    // Horizontal slider zeroes Y and clamps X to +/-42% width
+    const slider = computeJoystickVector(-0.9, 0.4, 146, 58, "x", 0.12)
+    expect(slider.x).toBeCloseTo(-1, 4)
+    expect(slider.y).toBe(0)
+    expect(slider.py).toBe(0)
+    expect(slider.px).toBeCloseTo(-0.42 * 146, 3)
+
+    expect(renderMinigameJoystickMarkup("data-test-stick", { axis: "x" })).toContain("mg-stick mg-stick-x")
+    expect(renderMinigameJoystickMarkup("data-test-stick", { axis: "both" })).toContain("mg-stick")
+  })
+
+  it("replaces arrow buttons with the shared joystick across all 6 movement minigames", () => {
+    const joystickGames = [
+      "src/minigames/empressLava.ts",
+      "src/minigames/carillonTsunami.ts",
+      "src/minigames/blueBridgeRunner.ts",
+      "src/minigames/heritageLift.ts",
+      "src/minigames/busRace.ts",
+      "src/minigames/fanTanMystery.ts",
+    ]
+    for (const rel of joystickGames) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8")
+      expect(src, `${rel} should use bindMinigameJoystick`).toContain("bindMinigameJoystick(")
+      expect(src, `${rel} should render joystick markup`).toContain("renderMinigameJoystickMarkup(")
+      expect(src, `${rel} should not keep arrow buttons`).not.toContain(">◀<")
+      expect(src, `${rel} should not keep arrow buttons`).not.toContain(">▶<")
+      expect(src, `${rel} should not keep arrow buttons`).not.toContain(">▲<")
+      expect(src, `${rel} should not keep arrow buttons`).not.toContain(">▼<")
+    }
   })
 })
